@@ -1,0 +1,44 @@
+import { requireStaff, authFailure, handleError, ok, fail } from "@/lib/advertising/http";
+import { PERMISSIONS } from "@/lib/permissions";
+import { findAdminAccount } from "@/lib/advertising/service";
+import { updateCampaignStatus } from "@/lib/advertising/metaClient";
+import { createAdvertisingSyncLog } from "@/lib/advertising/models";
+
+export const dynamic = "force-dynamic";
+
+export async function POST(request) {
+  const startedAt = new Date();
+  try {
+    const auth = await requireStaff(request, PERMISSIONS.MANAGE_AD_ACCOUNTS);
+    if (!auth.ok) return authFailure(auth);
+    const body = await request.json().catch(() => ({}));
+    const access = await findAdminAccount(body.accountId);
+    if (!access.ok) return fail(access.message, access.status);
+    if (!body.campaignId || !["ACTIVE", "PAUSED"].includes(String(body.status || "").toUpperCase())) {
+      return fail("A valid campaign and status are required.", 400);
+    }
+    const result = await updateCampaignStatus(body.campaignId, body.status);
+    await createAdvertisingSyncLog({
+      type: "campaign_status",
+      status: "success",
+      scope: "admin",
+      metaAccountId: access.account.metaAccountId,
+      uid: auth.uid,
+      customerLabel: auth.user?.displayName || auth.user?.email || "",
+      recordsFetched: 1,
+      durationMs: Date.now() - startedAt.getTime(),
+      startedAt,
+    }).catch(() => null);
+    return ok({ campaign: result, message: `Campaign ${result.status === "ACTIVE" ? "enabled" : "paused"} successfully.` });
+  } catch (error) {
+    await createAdvertisingSyncLog({
+      type: "campaign_status",
+      status: "error",
+      scope: "admin",
+      error: error?.message || "Campaign status update failed",
+      durationMs: Date.now() - startedAt.getTime(),
+      startedAt,
+    }).catch(() => null);
+    return handleError(error);
+  }
+}

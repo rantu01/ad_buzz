@@ -619,3 +619,195 @@ this environment) — see the report for the required staging checks.
   clicks, failure reset, archive + delete dialogs, list refresh) and a database
   integrity check (tombstone + preserved ack, hard-deleted draft, users
   untouched). All test data used an isolated DB that was dropped.
+
+---
+
+# Advertising Management System — Delivery Report (2026-12-01)
+
+## 1. What has been implemented
+A complete, production-shaped Meta advertising module: 3 customer pages, 8 admin
+pages, 2 sidebars, 17 new API routes, a server-only Meta Marketing API service
+layer, encrypted credential storage, TTL caching with explicit live/cached
+labelling, isolated assignment/sync-log/settings collections, ownership and RBAC
+enforcement, CSV export and campaign status control through Meta (never
+optimistic). Existing pages, wallet/payment/top-up logic, auth, roles and
+database records were not changed.
+
+## 2. Customer-side routes
+- `/user-dashboard/advertising/overview`
+- `/user-dashboard/advertising/campaigns`
+- `/user-dashboard/advertising/performance`
+
+## 3. Admin-side routes
+- `/admin/advertising/overview`
+- `/admin/advertising/accounts`
+- `/admin/advertising/campaigns`
+- `/admin/advertising/performance`
+- `/admin/advertising/integration`
+- `/admin/advertising/assignments`
+- `/admin/advertising/sync-logs`
+- `/admin/advertising/settings`
+
+## 4. New API endpoints
+Customer (verified Firebase token, role must be `customer`):
+`GET /api/advertising/overview`, `GET /api/advertising/accounts`,
+`GET /api/advertising/campaigns`, `GET /api/advertising/performance`,
+`GET /api/advertising/breakdowns`, `POST /api/advertising/campaigns/status`,
+`POST /api/advertising/refresh`.
+
+Admin (`requireAdmin` with existing permissions; admin/director bypass):
+`GET /api/admin/advertising/overview`, `accounts`, `campaigns`, `performance`,
+`integration`, `sync-logs`, `settings`, `assignments`;
+`POST /api/admin/advertising/integration/test`, `integration/credentials`,
+`assignments`, `campaigns/status`; `PUT /api/admin/advertising/settings`;
+`DELETE /api/admin/advertising/assignments`.
+
+## 5. Meta Marketing API integration status
+Code-complete service layer (`lib/advertising/metaClient.js`) using Graph API
+`v22.0` by default: accessible ad accounts, account details, campaigns, ad sets,
+ads, account/campaign insights, placement/age/gender/device breakdowns, campaign
+ACTIVE/PAUSED updates, permissions and connection test. Timeout, usage-header
+backoff, bounded retries, pagination and field-permission fallback implemented.
+**Not verified against live Meta**: no configured Meta app/token in this
+environment, so no real spend/campaign values could be confirmed.
+
+## 6. Required Meta App permissions
+`ads_read`, `ads_management`, `business_management`, `read_insights` (plus MANAGE
+task access on ad accounts for prepaid `funding_source_details`; without it,
+credit is honestly reported as unavailable).
+
+## 7. Required environment variables
+Optional but recommended: `META_ACCESS_TOKEN`, `META_APP_ID`, `META_APP_SECRET`,
+`META_BUSINESS_MANAGER_ID`, `META_CREDENTIALS_KEY` (base64 32-byte key or
+passphrase), `META_API_VERSION`, `META_CACHE_TTL_MS`, `META_FETCH_TIMEOUT_MS`.
+Existing required variables (`MONGODB_URI`, Firebase config) unchanged.
+
+## 8. New database collections / schemas
+All NEW and isolated; no existing collection is written by this module:
+- ~~`adMetaCredentials`~~ — REMOVED in the follow-up update; Meta credentials now come from the existing `metaSettings` document written by `/admin/meta-api`.
+- `adAdvertisingCache` `{_id:key, payload, fetchedAt, expiresAt, createdAt, updatedAt}`
+- `adAdvertisingAssignments` `{uid, metaAccountId, accountName, active, assignedBy, assignedByName, assignedAt, unassignedAt, timestamps}`
+- `adAdvertisingSyncLogs` `{type, status, scope, metaAccountId, uid, customerLabel, recordsFetched, durationMs, error, startedAt, completedAt, createdAt}`
+- `adAdvertisingSettings` `{_id:"global", apiVersion, defaultRange, cacheTtlMinutes, refreshOnMount, maxRequestsPerMinute, errorNotifications, syncFrequency, accessNotes, timestamps}`
+
+## 9. Database safety confirmation
+No existing record was deleted, updated, overwritten, truncated or seeded. No
+migration ran and no new document was inserted into any existing collection
+during implementation or testing. All new writes are confined to the five
+collections above and only occur from an authenticated admin/customer action.
+Note: the pre-existing `startAutoMetaFetch()` background reconciler is imported
+by legacy routes and logs "[meta-sync] Full reconcile started" during any
+`next build`; that behaviour predates this task and was not modified or invoked
+by any new advertising code path. Pre-existing uncommitted edits in
+`app/user-dashboard/page.jsx` and `app/user-dashboard/components/Topbar.jsx`
+were present in the working tree before this task and were left untouched.
+
+## 10. Features requiring real Meta credentials
+Every live metric: overview spend/platform data, campaign list + insights,
+performance trends and all four breakdowns, accessible-account discovery,
+connection health, campaign enable/pause, and cache refresh.
+
+## 11. Incomplete functionality and reason
+- Live end-to-end verification of Meta calls and campaign writes: no valid token
+  or authorized test ad account is available here.
+- OAuth token generation/refresh UI: implemented as secure entry of an official
+  Meta-generated token plus connection testing; automatic OAuth handshake and
+  token refresh are not invented because no Meta app redirect/token-exchange
+  configuration exists in this repository.
+- Monthly/yearly grouping is derived from real daily rows returned by the
+  Insights API; no synthetic data is generated for gaps.
+
+## 12. Testing results
+- `npm test`: 95/95 pass (13 new pure advertising tests; no DB/network access).
+- `npm run build`: clean compile, 138 routes, no warnings.
+- `npx eslint` on all new/changed files: 0 errors, 0 warnings.
+- No dev/server process was started for verification; no production or financial
+  data was exercised.
+
+---
+
+# Follow-up updates (2026-12-01)
+
+## 1. Single Meta API configuration source
+- `lib/advertising/credentials.js` is now a read-only adapter over the existing
+  `metaSettings` document: it calls `getMetaSettings()` and the existing
+  `metaApiService.getAccessToken()`. Environment-token override, AES-256-GCM
+  store and the second credential input were removed.
+- `lib/metaApiService.js`: `getAccessToken()` exported (additive only) so the
+  advertising layer reads the token through the existing service.
+- Removed `POST /api/admin/advertising/integration/credentials` and the token /
+  app-secret form from `/admin/advertising/integration`. The page now links to
+  `/admin/meta-api` as the only place to configure Meta.
+- `lib/advertising/models.js` + `constants.js`: removed the unused
+  `adMetaCredentials` helpers/constant. No credential collection is created.
+- `metaClient.js` "not configured" message now points to `/admin/meta-api`.
+- All advertising reads (overview, campaigns, performance, ad accounts,
+  breakdowns, admin pages) now use the same token as `/admin/meta-api`.
+
+## 2. Ad Account → Campaigns menu action
+- `/user-dashboard/ad-account`: the three-dot "Campaigns" item now navigates to
+  `/user-dashboard/advertising/campaigns?accountId=<metaAccountId>` instead of
+  the placeholder toast. Accounts without a Meta ID show a clear warning.
+- Customer Campaign Management reads `?accountId=` on load, selects that exact
+  account, and keeps the address bar in sync when the account selector changes.
+  The existing account selector, search, status/date filters, table, export and
+  status controls are unchanged.
+- Isolation is enforced server-side: `GET /api/advertising/campaigns` still
+  calls `assertCustomerAccount(uid, accountId)` before any Meta request, so a
+  forged/unassigned account id returns a 403 with no foreign data.
+
+## Verification after updates
+- Lint: clean on all changed files. `npm test`: 95/95. `npm run build`: clean.
+- No database writes; no server process left running; no credentials entered.
+
+---
+
+# Root-cause fixes: empty account dropdowns / no campaigns (2026-12-01)
+
+Investigated with read-only DB queries and read-only Graph API calls using the
+existing configured token (no writes, no dummy data, no server started).
+
+## Root causes found
+1. **`searchCustomers is not defined`** — `lib/advertising/service.js` called
+   `searchCustomers()` in `getAssignmentsView()` but never imported it from
+   `./models`. Every route that builds the account dropdown
+   (`GET /api/admin/advertising/accounts`, assignments) threw a ReferenceError,
+   so the admin account list, "All customers" filter and campaign dropdown were
+   all empty. Fixed by adding the missing import.
+2. **Every campaign request failed** — `metaClient.getCampaigns()` requested
+   `delivery_info`, which Meta v22 rejects: `(#100) Tried accessing nonexisting
+   field (delivery_info)`. Removed that field and added a minimal-field fallback
+   for stricter tokens. Verified: 12 real campaigns on a sample account.
+3. **All breakdowns failed** — `getBreakdown()` put the breakdown dimension in
+   both `fields` and `breakdowns`; Meta rejects that
+   (`(#100) ... is not valid for fields param`). Removed it from `fields`.
+   Also mapped `placement` to the supported `publisher_platform` breakdown.
+   Verified live rows for platform, placement, age, gender and device.
+4. **Admin "Total Campaigns —"** — all-or-nothing aggregation blanked the count
+   if any one account failed. Now sums the accounts Meta actually answered and
+   reports how many were queried/unavailable.
+5. **Silent empty dropdown** — customer/admin campaign and performance pages now
+   display the account-loading error instead of an unexplained blank selector.
+
+## Read-only verification results
+- `adminAccounts`: 512 accounts; `customerAccounts`: 1 and 9 for the two assigned
+  customers; `assignmentsView`: 7 customers / 512 accounts, no error.
+- Credentials source `meta-api-settings` (same `metaSettings` doc as
+  `/admin/meta-api`); token never returned.
+- Live Meta calls: `/me` OK, `me/adaccounts` 100 rows, campaigns 12 rows,
+  insights OK, all five breakdowns OK.
+- Existing metaSettings, adAccounts and all other collections were not modified.
+- `npm test`: 95/95. Build: clean. ESLint: clean. No temporary files remain.
+
+## Note on customer-side emptiness
+Customer advertising APIs derive identity from the verified Firebase token and
+accept only `role === "customer"`. The database has 7 customers, of which only 2
+have assigned ad accounts (1 and 9 accounts). A staff login or a customer with
+no assignments will correctly see no accounts; no access rule was relaxed.
+
+## 13. Errors still needing attention
+- Configure Meta credentials and confirm granted permissions before trusting any
+  live dashboard value. Until then the UI shows honest empty/unavailable states.
+- Rate-limit/backoff state is per-process (in-memory) in the new service. A
+  multi-instance deployment would need shared pub/sub or a central limiter —
+  the same limitation already documented for SSE in this repository.

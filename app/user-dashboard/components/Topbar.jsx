@@ -50,7 +50,7 @@ export default function UserTopbar({ onToggle }) {
           </button>
           <div>
             <p className="text-xs font-semibold uppercase tracking-[0.3em]" style={{ color: settings?.secondaryColor || "#F48E2B" }}>Dashboard</p>
-            <h1 className="truncate text-lg font-semibold text-slate-900 sm:text-xl">Welcome{profile?.displayName ? `, ${profile.displayName}` : user?.email ? `, ${user.email.split('@')[0]}` : ''}</h1>
+            <h1 className="truncate text-lg font-semibold text-slate-900 sm:text-xl">Welcome, Adsbuzz Self Service Portal</h1>
           </div>
         </div>
         <div className="flex items-center gap-3 sm:gap-4">

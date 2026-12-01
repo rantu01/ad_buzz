@@ -27,6 +27,7 @@ const ICON_MAP = {
   "top-up-insights": TrendingUp,
   "ad-accounts-topup": ArrowUpCircle,
   "ad-account-requests": ClipboardList,
+  advertising: Megaphone,
   reports: BarChart3,
   "meta-api": RefreshCw,
   whatsapp: MessageSquare,
@@ -57,6 +58,17 @@ const SETTINGS_CHILDREN = [
   { label: "General", href: "/admin/settings", key: "settings" },
   { label: "Meta API", href: "/admin/meta-api", key: "meta-api" },
   { label: "WhatsApp", href: "/admin/whatsapp", key: "whatsapp" },
+];
+
+const ADVERTISING_CHILDREN = [
+  { label: "Overview", href: "/admin/advertising/overview" },
+  // { label: "Ad Accounts", href: "/admin/advertising/accounts" },
+  { label: "Campaigns", href: "/admin/advertising/campaigns" },
+  { label: "Performance", href: "/admin/advertising/performance" },
+  // { label: "Meta Integration", href: "/admin/advertising/integration" },
+  // { label: "Account Assignments", href: "/admin/advertising/assignments" },
+  // { label: "Sync Logs", href: "/admin/advertising/sync-logs" },
+  { label: "Settings", href: "/admin/advertising/settings" },
 ];
 
 export default function DashboardSidebar({ open, onClose }) {
@@ -128,6 +140,7 @@ export default function DashboardSidebar({ open, onClose }) {
     "ad-accounts",
     "ad-accounts-topup",
     "ad-account-requests",
+    "advertising",
     "deposits",
     "support-tickets",
     "payment-methods",
@@ -170,6 +183,11 @@ export default function DashboardSidebar({ open, onClose }) {
       </Link>
     );
   };
+
+  const showAdvertising = allowed.includes("advertising");
+  const advertisingActive = pathname.startsWith("/admin/advertising");
+  const [advertisingOpen, setAdvertisingOpen] = React.useState(false);
+  const advertisingExpanded = advertisingOpen || advertisingActive;
 
   const settingsChildren = SETTINGS_CHILDREN.filter((item) => allowed.includes(item.key));
   const settingsActive = settingsChildren.some((item) => pathname === item.href || pathname.startsWith(item.href + "/"));
@@ -235,6 +253,45 @@ export default function DashboardSidebar({ open, onClose }) {
           <p className="px-2 pb-3 text-xs font-semibold uppercase tracking-[0.3em] text-white/40">Navigation</p>
           <div className="space-y-1">
             {orderedTopItems.map((item) => renderNavItem(item))}
+            {showAdvertising && (
+              <div>
+                <button
+                  onClick={() => setAdvertisingOpen((v) => !v)}
+                  aria-expanded={advertisingExpanded}
+                  className={`group flex w-full items-center gap-3 rounded-2xl px-4 py-3 text-sm font-medium transition-colors ${advertisingActive
+                    ? "text-slate-950 shadow-lg"
+                    : "text-white/70 hover:bg-white/8 hover:text-white"
+                    }`}
+                  style={advertisingActive ? { backgroundColor: secondary, boxShadow: `0 4px 14px ${secondary}33` } : {}}>
+                  <span className={`flex h-9 w-9 items-center justify-center rounded-xl ${advertisingActive ? "bg-white/20" : "bg-white/10 group-hover:bg-white/15"}`}>
+                    <Megaphone size={18} />
+                  </span>
+                  <span className="flex-1 text-left">Advertising</span>
+                  <ChevronDown size={16} className={`transition-transform duration-200 ${advertisingExpanded ? "rotate-0" : "-rotate-90"}`} />
+                </button>
+                <div className={`grid transition-all duration-200 ease-in-out ${advertisingExpanded ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"}`}>
+                  <div className="overflow-hidden">
+                    <div className="ml-4 mt-1 space-y-1 border-l-2 border-white/10 pl-6">
+                      {ADVERTISING_CHILDREN.map((child) => {
+                        const childActive = pathname === child.href || pathname.startsWith(child.href + "/");
+                        return (
+                          <Link key={child.href} href={child.href}
+                            className={`group flex items-center gap-3 rounded-xl px-4 py-2.5 text-sm font-medium transition-colors ${childActive
+                              ? "text-slate-950 shadow-lg"
+                              : "text-white/60 hover:bg-white/8 hover:text-white"
+                              }`}
+                            style={childActive ? { backgroundColor: secondary, boxShadow: `0 4px 14px ${secondary}33` } : {}}
+                            onClick={() => { if (window.innerWidth < 1024) onClose(); }}>
+                            <span className={`h-1.5 w-1.5 rounded-full ${childActive ? "bg-white" : "bg-white/40"}`} style={childActive ? { backgroundColor: "#fff" } : {}} />
+                            <span>{child.label}</span>
+                          </Link>
+                        );
+                      })}
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
             {settingsChildren.length > 0 && (
               <div>
                 <button

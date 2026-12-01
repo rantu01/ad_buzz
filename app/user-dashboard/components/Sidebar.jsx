@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState, useEffect } from "react";
-import { Home, ListChecks, User, CreditCard, X, AppWindowMac, DollarSign, ChevronDown, LifeBuoy, Bell, BellRing, CircleHelp, MessageCircle, FilePlus2 } from "lucide-react";
+import { Home, ListChecks, User, CreditCard, X, AppWindowMac, DollarSign, ChevronDown, LifeBuoy, Bell, BellRing, CircleHelp, MessageCircle, FilePlus2, Megaphone } from "lucide-react";
 import { useSettings } from "@/app/Component/Settings/SettingsProvider";
 import { useUserAlerts } from "./UserAlertProvider";
 import { useAuth } from "@/app/Component/Auth/AuthProvider";
@@ -34,6 +34,12 @@ const paymentChildren = [
 const balanceChildren = [
     { label: "Balance Overview", href: "/user-dashboard/balance" },
     { label: "Balance History", href: "/user-dashboard/balance-history" },
+];
+
+const advertisingChildren = [
+    { label: "Overview", href: "/user-dashboard/advertising/overview" },
+    { label: "Campaigns", href: "/user-dashboard/advertising/campaigns" },
+    { label: "Performance", href: "/user-dashboard/advertising/performance" },
 ];
 
 export default function UserSidebar({ open, onClose }) {
@@ -74,6 +80,9 @@ export default function UserSidebar({ open, onClose }) {
     const [balanceOpen, setBalanceOpen] = useState(
         pathname.startsWith("/user-dashboard/balance")
     );
+    const [advertisingOpen, setAdvertisingOpen] = useState(
+        pathname.startsWith("/user-dashboard/advertising")
+    );
 
     const handleNavClick = () => {
         if (window.innerWidth < 1024) onClose();
@@ -81,6 +90,7 @@ export default function UserSidebar({ open, onClose }) {
 
     const paymentsActive = pathname.startsWith("/user-dashboard/deposits") || pathname.startsWith("/user-dashboard/Payment-History");
     const balanceActive = pathname.startsWith("/user-dashboard/balance");
+    const advertisingActive = pathname.startsWith("/user-dashboard/advertising");
 
     const activeBg = { backgroundColor: activeBlue };
 
@@ -124,6 +134,30 @@ export default function UserSidebar({ open, onClose }) {
                                 </Link>
                             );
                         })}
+
+                        <div>
+                            <button onClick={() => setAdvertisingOpen(!advertisingOpen)}
+                                    aria-expanded={advertisingOpen || advertisingActive}
+                                    className={`group flex w-full items-center gap-3 rounded-lg px-4 py-3 text-sm font-medium transition-colors ${advertisingActive ? "text-white shadow" : "text-white/70 hover:bg-white/10"}`}
+                                    style={advertisingActive ? activeBg : {}}>
+                                <span className={`flex h-9 w-9 items-center justify-center rounded-xl ${advertisingActive ? "bg-white/10" : "bg-white/5"}`}><Megaphone size={18} /></span>
+                                <span className="flex-1 text-left">Advertising</span>
+                                <ChevronDown size={16} className={`transition-transform duration-200 ${advertisingOpen || advertisingActive ? "rotate-0" : "-rotate-90"}`} />
+                            </button>
+                            <div className={`grid transition-all duration-200 ease-in-out ${advertisingOpen || advertisingActive ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"}`}>
+                                <div className="overflow-hidden">
+                                    <div className="ml-4 mt-1 space-y-1 pl-6 border-l-2 border-white/10">
+                                        {advertisingChildren.map((child) => {
+                                            const childActive = pathname === child.href;
+                                            return (<Link key={child.href} href={child.href} onClick={handleNavClick}
+                                                className={`flex items-center gap-2 rounded-lg px-4 py-2.5 text-sm font-medium transition-colors ${childActive ? "text-white" : "text-white/60 hover:bg-white/10 hover:text-white"}`}
+                                                style={childActive ? { backgroundColor: activeBlue } : {}}>
+                                                <span className={`h-1.5 w-1.5 rounded-full ${childActive ? "bg-white" : "bg-white/40"}`} style={childActive ? { backgroundColor: activeBlue } : {}} />{child.label}</Link>);
+                                        })}
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
 
                         <div>
                             <button onClick={() => setPaymentsOpen(!paymentsOpen)}

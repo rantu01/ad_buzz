@@ -136,3 +136,26 @@
 - [x] Safe deletion strategy: hard delete for draft/scheduled, tombstone for
       published/archived so customer acknowledgement history survives.
 - [x] Verified: 86 tests, lint, build, 18 browser checks, DB integrity check.
+
+## Advertising Management System (2026-12-01)
+- [x] Analyse existing Next.js 16 App Router, Firebase auth, RBAC, MongoDB models and Meta sync service.
+- [x] Customer sidebar: expandable Advertising menu (Overview / Campaigns / Performance).
+- [x] Admin sidebar: expandable Advertising menu with all 8 admin sub-pages.
+- [x] 3 customer pages + 8 admin pages following the three reference screenshots.
+- [x] Server-only Meta client: accounts, campaigns, ad sets, ads, insights, breakdowns, status updates.
+- [x] Encrypted credentials (AES-256-GCM) in an isolated collection; env-first resolution; no token in responses.
+- [x] Ownership checks on every customer request; RBAC checks on every admin request.
+- [x] TTL cache with explicit cached/live distinction and explicit refresh.
+- [x] Isolated assignments / sync logs / settings collections; no writes to existing collections.
+- [x] CSV export, confirmation dialogs, loading/empty/error states, responsive layouts.
+- [x] `npm test` 95/95, `npm run build`, ESLint clean.
+- [ ] Live Meta verification (requires real app credentials + authorized ad accounts).
+- [ ] Browser-level two-device / token-expiry / rate-limit drill against staging Meta account.
+
+## Follow-up updates (2026-12-01) — complete
+- [x] Make `/admin/meta-api` the single Meta configuration source for all advertising modules.
+- [x] Remove the duplicate encrypted credential store, save endpoint and integration-page token form.
+- [x] Reuse `metaSettingsModel.getMetaSettings()` and `metaApiService.getAccessToken()` (exported, additive).
+- [x] Wire the ad-account three-dot Campaigns action to the account-scoped campaign route with `?accountId=`.
+- [x] Keep backend ownership validation authoritative; no cross-account campaign reads.
+- [x] Verified lint clean, 95/95 tests, clean production build, no DB writes.

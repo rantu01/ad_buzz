@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
+import { useRouter } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import Swal from "sweetalert2";
 import {
@@ -62,6 +63,7 @@ function timeAgo(date) {
 
 export default function AdAccountPage() {
   const { user, loading: authLoading } = useAuth();
+  const router = useRouter();
   const queryClient = useQueryClient();
   const uid = user?.uid;
 
@@ -227,6 +229,25 @@ export default function AdAccountPage() {
   };
 
   const closeMenu = () => setOpenMenuId(null);
+
+  // Open the existing Campaign Management page pre-filtered to this exact ad
+  // account. Only the Meta account ID is passed; the campaign API re-verifies
+  // that the account belongs to the signed-in customer before calling Meta.
+  const openCampaigns = (account) => {
+    closeMenu();
+    const metaAccountId = String(account?.metaAccountId || account?.accountId || "").trim();
+    // Meta campaign endpoints need a numeric ad account id. Local-only IDs
+    // must not be sent to the advertising API.
+    if (!/\d/.test(metaAccountId.replace(/^act_/i, ""))) {
+      Swal.fire({
+        icon: "warning",
+        title: "No Meta ad account ID",
+        text: "This ad account has no Meta account ID, so its campaigns cannot be loaded.",
+      });
+      return;
+    }
+    router.push(`/user-dashboard/advertising/campaigns?accountId=${encodeURIComponent(metaAccountId)}`);
+  };
 
   const toggleMenu = (event, account) => {
     if (openMenuId === account._id) {
@@ -703,7 +724,7 @@ export default function AdAccountPage() {
           <MenuItem
             icon={Megaphone}
             iconClassName="text-purple-600"
-            onClick={() => { closeMenu(); showComingSoon("Campaigns"); }}
+            onClick={() => openCampaigns(menuAccount)}
           >
             Campaigns
           </MenuItem>

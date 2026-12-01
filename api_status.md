@@ -129,3 +129,52 @@ per-customer notification rows and reconcile from `/api/notices/counts`.
   recipient/read/acknowledgement records are preserved (`mode: "soft"`). Still
   requires `manage_notices` via `requireAdmin`. Tombstones are excluded from
   `GET /api/admin/notices` and from customer eligibility queries.
+
+## Advertising Management APIs (2026-12-01)
+
+All new routes are dynamic (`force-dynamic`). Customer routes require a verified
+Firebase ID token AND `role === "customer"`; admin routes use `requireAdmin`
+with existing permissions (`view_ad_insights`, `view_ad_accounts`,
+`assign_ad_accounts`, `view_meta_api`, `manage_meta_api`, `manage_settings`).
+No client-supplied uid is ever trusted.
+
+| Endpoint | Auth | Purpose |
+|---|---|---|
+| `GET /api/advertising/overview` | customer token | Summary cards, needs attention, platforms, accounts, top-ups, requests, health |
+| `GET /api/advertising/accounts` | customer token | Only this customer's assigned ad accounts |
+| `GET /api/advertising/campaigns` | customer token | Campaigns/ad sets/ads + insight-derived summary |
+| `GET /api/advertising/performance` | customer token | Summary, grouped time series, comparison, 4 breakdowns |
+| `GET /api/advertising/breakdowns` | customer token | Breakdown-only payload for an authorized account |
+| `POST /api/advertising/campaigns/status` | customer token + ownership | Meta ACTIVE/PAUSED update after a confirmation dialog |
+| `POST /api/advertising/refresh` | customer token | Invalidate cached keys for the caller's accounts |
+| `GET /api/admin/advertising/overview` | staff (`view_ad_insights`) | Global metrics, platforms, health, recent sync |
+| `GET /api/admin/advertising/accounts` | staff (`view_ad_accounts`) | All accounts, filters, assignment info |
+| `GET /api/admin/advertising/campaigns` | staff (`view_ad_insights`) | Cross-account campaign view |
+| `GET /api/admin/advertising/performance` | staff (`view_ad_insights`) | Global analytics and breakdowns |
+| `GET /api/admin/advertising/assignments` | staff (`assign_ad_accounts`) | Assignments + customers + accounts |
+| `POST/DELETE /api/admin/advertising/assignments` | staff (`assign_ad_accounts`) | Isolated assignment create/removal (no adAccounts writes) |
+| `GET /api/admin/advertising/integration` | staff (`view_meta_api`) | Connection, token fingerprint, grants, accessible accounts |
+| `POST /api/admin/advertising/integration/test` | staff (`manage_meta_api`) | Live `/me` + `/me/permissions` test |
+| ~~`POST /api/admin/advertising/integration/credentials`~~ | — | REMOVED. Meta configuration is only written by the existing `/api/admin/meta-api` PUT route |
+| `GET /api/admin/advertising/sync-logs` | staff (`view_ad_accounts`) | Searchable, filterable, paginated sync activity |
+| `GET/PUT /api/admin/advertising/settings` | staff (`view_meta_api` / `manage_settings`) | Isolated advertising settings |
+
+Status: code complete; live responses unverified because no Meta credentials are
+configured in this environment. No token or secret is returned by any endpoint.
+
+Update (2026-12-01): all advertising endpoints now resolve Meta credentials from
+the existing `metaSettings` document via `lib/metaSettingsModel.getMetaSettings()`
+and `lib/metaApiService.getAccessToken()` — the same configuration used by
+`/admin/meta-api`. There is no second credential endpoint and no advertising
+credential collection. `GET /api/advertising/campaigns` accepts `?accountId=`
+from the ad-account three-dot menu and re-validates ownership server-side
+(`assertCustomerAccount`) before calling Meta.
+
+Root-cause fix (2026-12-01): `GET /api/admin/advertising/accounts` and
+`/api/admin/advertising/assignments` previously returned 500 with
+`searchCustomers is not defined` because `getAssignmentsView()` missed its
+import; both now return real data (512 accounts). Campaign and breakdown reads
+were failing on invalid Meta fields (`delivery_info`; breakdown dimension in
+`fields`) and now return real Meta rows. Admin overview exposes
+`campaignAccountsQueried` / `campaignAccountsUnavailable` so a partial count is
+labelled honestly instead of showing `—`.

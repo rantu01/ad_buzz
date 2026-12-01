@@ -365,3 +365,74 @@ attempts, duplicate acks, refresh persistence and global independence.
   immediately; the notice document, its bounded `history[]` and every
   recipient's read/acknowledgement state remain intact for audit.
 - Admin list filters `status: { $ne: "deleted" }`; counts are unchanged.
+
+## 12. Advertising Management System (2026-12-01)
+
+### Existing architecture reused
+- Next.js 16 App Router, JS/JSX, Tailwind 4, lucide-react, Recharts (added),
+  Firebase-verified tokens via `lib/apiAuth.js`, RBAC via `lib/permissions.js`,
+  MongoDB native driver via `lib/mongodb.js`.
+- Existing `metaSettings` (global doc with token/appId/appSecret/BM id) is READ
+  ONLY for backwards compatibility. Existing `metaApiService.js`,
+  `autoMetaFetch.js` and `syncLogs` were not modified.
+- Existing `adAccounts.uid` + `unassignedAt: null` is the source of truth for
+  customer ownership; `metaAdAccounts` supplies cached account status/spend;
+  `balanceLogs` (type `ad_account_topup`) supplies real top-ups;
+  `adAccountRequests` supplies real request counts.
+
+### New backend layers (`lib/advertising/`)
+- `constants.js` — API version, status maps, metric fields, account-id normalization.
+- `models.js` — read-only helpers for existing collections + CRUD for the 4
+  new isolated collections only.
+- `credentials.js` — READ-ONLY adapter to the existing `metaSettings` document
+  written by `/admin/meta-api`; delegates the token read to
+  `metaApiService.getAccessToken()` and returns only a SHA-256 fingerprint.
+  No env token override, no encrypted store, no second configuration system.
+- `errors.js` / `dateRange.js` — pure error classification and date logic.
+- `cache.js` — TTL cache with `source: "cache"|"live"`; no cache write on failure.
+- `metaClient.js` — Graph API v22.0, timeout via `fetchWithTimeout`, usage-header
+  backoff, bounded retry, cursor pagination, field-permission fallback, and
+  campaign status writes. URLs containing tokens are never logged/returned.
+- `service.js` — server-side ownership checks (`assertCustomerAccount`),
+  aggregation of all real metrics, overview/campaigns/performance/admin views.
+- `http.js` — consistent auth gates and JSON responses.
+
+### Security model
+- Customer identity comes from the verified token; supplied account ids are
+  checked against `getCustomerAccounts(uid)` before any Meta call.
+- Staff endpoints use `requireAdmin(permission)`; admin/director retain the
+  existing full-access bypass; no role document is modified.
+- New assignments live in `adAdvertisingAssignments` so administering access
+  never touches existing ad-account, wallet or financial records.
+
+### Follow-up: single configuration source + account-scoped campaigns
+- Added `export` to `lib/metaApiService.getAccessToken()` (additive) so the
+  advertising layer reads the token through the existing service. The existing
+  `/admin/meta-api` page and its PUT route remain unchanged and are the only
+  place Meta configuration is written.
+- Deleted the advertising credential-save route and its UI form; the integration
+  page is now status-only and links to `/admin/meta-api`. `adMetaCredentials`
+  is no longer referenced and is never created.
+- `/user-dashboard/ad-account` three-dot "Campaigns" navigates to
+  `/user-dashboard/advertising/campaigns?accountId=<metaAccountId>`; the campaign
+  page honours that parameter and the existing backend ownership check
+  (`assertCustomerAccount`) prevents cross-customer or cross-account reads.
+
+### Root-cause investigation (2026-12-01)
+- Read-only DB inspection: 512 `adAccounts` (all with Meta IDs), 10 assigned to
+  2 real customers, 458 cached `metaAdAccounts`; `metaSettings` has appId,
+  BM id and a token; no advertising credential doc exists.
+- Read-only Graph probes with the existing token proved `/me`, `me/adaccounts`,
+  campaign list, insights and all breakdown dimensions are reachable.
+- Defects were confined to the advertising layer: missing `searchCustomers`
+  import (account dropdown 500), invalid campaign field `delivery_info`, and
+  breakdown dimension duplicated in `fields`/`breakdowns`. No auth or existing
+  Meta integration change was needed.
+
+### Database safety
+Only 4 new collections are written (cache, assignments, sync logs, settings),
+and only on explicit authorized actions.
+No migration, seeding, index bootstrap, bulk update or delete was executed
+against existing collections. Diagnostics were read-only. The pre-existing
+`startAutoMetaFetch()` startup reconcile (imported by legacy routes) is outside
+this module and was left unchanged.
