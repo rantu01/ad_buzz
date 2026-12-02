@@ -16,6 +16,7 @@ export async function GET(request) {
       metric: params.metric,
       groupBy: params.groupBy,
       refresh: params.refresh,
+      breakdown: params.breakdown,
     });
     if (data?.ok === false) return fail(data.message, data.status);
     return ok(data);

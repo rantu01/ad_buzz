@@ -21,7 +21,10 @@ export default function AdminAdvertisingOverview() {
   const query = useMemo(() => {
     const p = new URLSearchParams({ range });
     if (range === "custom") { p.set("from", from); p.set("to", to); }
-    if (revision) p.set("refresh", "1");
+    if (revision) {
+      p.set("refresh", "1");
+      p.set("refreshKey", String(revision));
+    }
     return `/api/admin/advertising/overview?${p.toString()}`;
   }, [range, from, to, revision]);
   const { data, loading, error, reload } = useAdvertisingData(query);

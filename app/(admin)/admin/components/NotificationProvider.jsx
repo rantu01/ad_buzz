@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import useSSE from "@/app/Component/Hooks/useSSE";
 import { useNotificationSound } from "@/app/Component/Notifications/useNotificationSound";
 import { useAdmin } from "./AdminProvider";
@@ -170,10 +170,13 @@ export default function NotificationProvider({ children }) {
     }
   }, [uid, refresh]);
 
+  const value = useMemo(
+    () => ({ unread, items, total, lastEventSeq, refresh, markRead, markAllRead, markReadByRef, soundOn, toggleSound }),
+    [unread, items, total, lastEventSeq, refresh, markRead, markAllRead, markReadByRef, soundOn, toggleSound]
+  );
+
   return (
-    <NotificationContext.Provider
-      value={{ unread, items, total, lastEventSeq, refresh, markRead, markAllRead, markReadByRef, soundOn, toggleSound }}
-    >
+    <NotificationContext.Provider value={value}>
       {children}
     </NotificationContext.Provider>
   );

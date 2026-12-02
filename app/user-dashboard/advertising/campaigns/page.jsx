@@ -10,7 +10,7 @@ import {
   AccountSelector, DateRangeControl, RefreshButton, SearchInput, MetricTabs,
 } from "@/app/Component/Advertising/controls";
 import { CampaignTable, toCsv, downloadCsv } from "@/app/Component/Advertising/CampaignTable";
-import { useAdvertisingData, useAdvertisingAction } from "@/app/Component/Advertising/useAdvertising";
+import { useAdvertisingData, useAdvertisingAction, useDebouncedValue } from "@/app/Component/Advertising/useAdvertising";
 
 const CAMPAIGN_COLUMNS = [
   { label: "Campaign", value: (r) => r.name },
@@ -38,6 +38,7 @@ export default function CustomerCampaignsPage() {
   const [type, setType] = useState("campaigns");
   const [status, setStatus] = useState("all");
   const [search, setSearch] = useState("");
+  const debouncedSearch = useDebouncedValue(search);
   const [range, setRange] = useState("last_30d");
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
@@ -65,11 +66,14 @@ export default function CustomerCampaignsPage() {
 
   const url = useMemo(() => {
     if (!activeAccountId) return null;
-    const p = new URLSearchParams({ accountId: activeAccountId, type, status, search, range });
+    const p = new URLSearchParams({ accountId: activeAccountId, type, status, search: debouncedSearch, range });
     if (range === "custom") { p.set("from", from); p.set("to", to); }
-    if (revision) p.set("refresh", "1");
+    if (revision) {
+      p.set("refresh", "1");
+      p.set("refreshKey", String(revision));
+    }
     return `/api/advertising/campaigns?${p.toString()}`;
-  }, [activeAccountId, type, status, search, range, from, to, revision]);
+  }, [activeAccountId, type, status, debouncedSearch, range, from, to, revision]);
 
   const { data, loading, error, reload } = useAdvertisingData(url);
   const summary = data?.summary || {};
@@ -184,6 +188,7 @@ export default function CustomerCampaignsPage() {
           />
         ) : (
           <CampaignTable
+            key={activeAccountId}
             campaigns={loading && data ? data.campaigns : (data?.campaigns || [])}
             loading={loading && !data}
             error={error}

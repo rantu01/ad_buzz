@@ -9,10 +9,12 @@ export async function GET(request) {
     const page = searchParams.get("page") || "1";
     const limit = searchParams.get("limit") || "30";
 
+    // The same category list is used for slug resolution and for the display
+    // map below. Read it once instead of twice per request.
+    const cats = await listCategories({ activeOnly: true });
     let categoryId = null;
     if (category && category !== "all") {
       // could be slug or id
-      const cats = await listCategories({ activeOnly: true });
       const found = cats.find((c) => c.slug === category || String(c._id) === category);
       if (found) categoryId = found._id;
       else {
@@ -30,7 +32,6 @@ export async function GET(request) {
       summaryOnly: true,
     });
 
-    const cats = await listCategories({ activeOnly: true });
     const catMap = new Map(cats.map((c) => [String(c._id), c]));
     const items = result.items.map((a) => ({
       ...a,

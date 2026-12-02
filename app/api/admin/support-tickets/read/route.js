@@ -24,9 +24,13 @@ export async function POST(request) {
     } else if (Array.isArray(ticketIds) && ticketIds.length > 0) {
       await markTicketsRead(uid, ticketIds);
     }
-    const state = await getUnreadTicketState(uid);
-    const counts = await getUnreadCountsByStage(uid);
-    const totals = await getTicketStageTotals();
+    // These are fresh reads after the mark operations (whose order is
+    // unchanged). They are independent, so fetch them concurrently.
+    const [state, counts, totals] = await Promise.all([
+      getUnreadTicketState(uid),
+      getUnreadCountsByStage(uid),
+      getTicketStageTotals(),
+    ]);
     return NextResponse.json({ success: true, ...state, byStage: counts.byStage || {}, totalUnread: counts.total ?? state.unread ?? 0, stageTotals: totals.byStage || {}, totalTickets: totals.total || 0 });
   } catch (error) {
     return NextResponse.json({ success: false, message: error.message }, { status: 500 });

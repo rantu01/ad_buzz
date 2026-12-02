@@ -78,8 +78,9 @@ export async function PATCH(request) {
 
     if (status === "approved") {
       const balanceBefore = Number(user.availableBalance || 0);
-      await creditUserBalance(deposit.uid, deposit.amount);
-      updatedUser = await getUserByUid(deposit.uid);
+      // creditUserBalance already returns the post-update document; reading
+      // the user again is a redundant round trip. Write order is unchanged.
+      updatedUser = await creditUserBalance(deposit.uid, deposit.amount);
 
       const approver = approverUid ? await getUserByUid(approverUid) : null;
       const effectiveRole = approverRole || approver?.role;

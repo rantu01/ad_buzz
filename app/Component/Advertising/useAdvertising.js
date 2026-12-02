@@ -1,46 +1,50 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { useAuth } from "@/app/Component/Auth/AuthProvider";
 import { authFetch } from "@/lib/authFetch";
 
 /** Authenticated GET for advertising APIs. Never renders fake/placeholder data. */
 export function useAdvertisingData(url, { enabled = true } = {}) {
   const { user, loading: authLoading } = useAuth();
-  const [data, setData] = useState(null);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState(null);
-  const [revision, setRevision] = useState(0);
-  const seq = useRef(0);
-
-  const reload = useCallback(() => setRevision((v) => v + 1), []);
   const active = Boolean(enabled && url && user?.uid && !authLoading);
+  const query = useQuery({
+    queryKey: ["advertising", user?.uid || "", url || ""],
+    enabled: active,
+    queryFn: async ({ signal }) => {
+      const res = await authFetch(url, { signal }, user);
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok || json.success === false) throw new Error(json.message || `Request failed (${res.status})`);
+      return json;
+    },
+    staleTime: 30_000,
+    gcTime: 5 * 60_000,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+    retry: false,
+  });
+  const refetch = query.refetch;
+  const reload = useCallback(() => refetch(), [refetch]);
+
+  return {
+    data: query.data ?? null,
+    loading: active && query.isFetching,
+    error: query.error?.message || null,
+    reload,
+    user,
+  };
+}
+
+export function useDebouncedValue(value, delay = 250) {
+  const [debouncedValue, setDebouncedValue] = useState(value);
 
   useEffect(() => {
-    if (!active) return;
-    const current = ++seq.current;
-    let cancelled = false;
-    queueMicrotask(() => {
-      if (cancelled) return;
-      setLoading(true);
-      setError(null);
-      authFetch(url, {}, user)
-        .then(async (res) => {
-          const json = await res.json().catch(() => ({}));
-          if (!res.ok || json.success === false) throw new Error(json.message || `Request failed (${res.status})`);
-          return json;
-        })
-        .then((json) => { if (!cancelled && current === seq.current) setData(json); })
-        .catch((err) => { if (!cancelled && current === seq.current) setError(err.message || "Unable to load data."); })
-        .finally(() => { if (!cancelled && current === seq.current) setLoading(false); });
-    });
-    return () => { cancelled = true; };
-    // `user` is the Firebase identity object from the stable AuthProvider; it
-    // does not change identity on unrelated re-renders.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [url, enabled, active, authLoading, revision, user?.uid]);
+    const timeout = setTimeout(() => setDebouncedValue(value), delay);
+    return () => clearTimeout(timeout);
+  }, [value, delay]);
 
-  return { data, loading: loading && active, error, reload, user };
+  return debouncedValue;
 }
 
 /** Authenticated mutating request with a consistent {ok,status,data} result. */

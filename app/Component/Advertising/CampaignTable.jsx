@@ -25,7 +25,7 @@ export function CampaignTable({
     setSelected((prev) => (checked ? [...new Set([...prev, ...ids])] : prev.filter((id) => !ids.includes(id))));
   };
 
-  if (loading) return <LoadingRows rows={7} cols={8} />;
+  if (loading) return <LoadingRows rows={7} cols={9} />;
   if (error) return <ErrorState message={error} onRetry={onRetry} />;
   if (!campaigns.length) return <EmptyState title={emptyTitle} message={emptyMessage} />;
 

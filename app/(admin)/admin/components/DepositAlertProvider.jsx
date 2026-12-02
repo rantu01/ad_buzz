@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useCallback, useContext, useEffect, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import useSSE from "@/app/Component/Hooks/useSSE";
 import { hasPermission } from "@/lib/permissions";
 import { useAdmin } from "./AdminProvider";
@@ -77,8 +77,13 @@ export default function DepositAlertProvider({ children }) {
     },
   });
 
+  const value = useMemo(
+    () => ({ canView, pending, items, lastEventSeq, refresh }),
+    [canView, pending, items, lastEventSeq, refresh]
+  );
+
   return (
-    <DepositAlertContext.Provider value={{ canView, pending, items, lastEventSeq, refresh }}>
+    <DepositAlertContext.Provider value={value}>
       {children}
     </DepositAlertContext.Provider>
   );

@@ -4,13 +4,13 @@ import React, { useEffect, useMemo, useState } from "react";
 import Swal from "sweetalert2";
 import { Download, BarChart3, Wallet, MousePointerClick, TrendingUp } from "lucide-react";
 import {
-  Card, MetricCard, ErrorState, EmptyState, Skeleton, SkeletonPage, SkeletonMetric, SkeletonRow, formatMoney, formatNumber, formatPercent,
+  Card, MetricCard, ErrorState, EmptyState, Skeleton, SkeletonPage, SkeletonMetric, formatMoney, formatNumber, formatPercent,
 } from "@/app/Component/Advertising/ui";
 import {
   AccountSelector, DateRangeControl, RefreshButton, SearchInput, MetricTabs,
 } from "@/app/Component/Advertising/controls";
 import { CampaignTable, toCsv, downloadCsv } from "@/app/Component/Advertising/CampaignTable";
-import { useAdvertisingData, useAdvertisingAction } from "@/app/Component/Advertising/useAdvertising";
+import { useAdvertisingData, useAdvertisingAction, useDebouncedValue } from "@/app/Component/Advertising/useAdvertising";
 
 const COLUMNS = [
   { label: "Campaign", value: (r) => r.name }, { label: "Status", value: (r) => r.status },
@@ -31,6 +31,7 @@ export default function AdminCampaignsPage() {
   const [status, setStatus] = useState("all");
   const [type, setType] = useState("campaigns");
   const [search, setSearch] = useState("");
+  const debouncedSearch = useDebouncedValue(search);
   const [range, setRange] = useState("last_30d");
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
@@ -53,11 +54,14 @@ export default function AdminCampaignsPage() {
 
   const url = useMemo(() => {
     if (!activeAccountId) return null;
-    const p = new URLSearchParams({ accountId: activeAccountId, type, status, search, range });
+    const p = new URLSearchParams({ accountId: activeAccountId, type, status, search: debouncedSearch, range });
     if (range === "custom") { p.set("from", from); p.set("to", to); }
-    if (revision) p.set("refresh", "1");
+    if (revision) {
+      p.set("refresh", "1");
+      p.set("refreshKey", String(revision));
+    }
     return `/api/admin/advertising/campaigns?${p.toString()}`;
-  }, [activeAccountId, type, status, search, range, from, to, revision]);
+  }, [activeAccountId, type, status, debouncedSearch, range, from, to, revision]);
   const { data, loading, error, reload } = useAdvertisingData(url);
   const s = data?.summary || {};
   const currency = data?.account?.currency || "USD";
@@ -123,11 +127,7 @@ export default function AdminCampaignsPage() {
                 <Skeleton h="8" w="40" />
               </div>
             </div>
-            <div className="divide-y divide-slate-100">
-              {Array.from({ length: 5 }).map((_, i) => (
-                <SkeletonRow key={i} />
-              ))}
-            </div>
+            <CampaignTable key={activeAccountId} campaigns={[]} loading />
           </Card>
         </>
       ) : (
@@ -168,7 +168,7 @@ export default function AdminCampaignsPage() {
               <div className="w-44 sm:w-56"><SearchInput value={search} onChange={setSearch} placeholder="Search campaigns or ID" /></div>
             </div>
             {!activeAccountId ? <ErrorState message="Select an ad account to load campaigns." onRetry={accountsQ.reload} /> : (
-              <CampaignTable campaigns={loading && data ? data.campaigns : (data?.campaigns || [])} loading={loading && !data} error={error} currency={currency} onToggle={handleToggle} busyId={busyId} canToggle={type === "campaigns"} onRetry={reload} />
+              <CampaignTable key={activeAccountId} campaigns={loading && data ? data.campaigns : (data?.campaigns || [])} loading={loading && !data} error={error} currency={currency} onToggle={handleToggle} busyId={busyId} canToggle={type === "campaigns"} onRetry={reload} />
             )}
           </Card>
         </>

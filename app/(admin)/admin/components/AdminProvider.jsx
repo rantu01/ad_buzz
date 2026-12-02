@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useContext, useEffect, useState } from "react";
+import { createContext, useContext, useEffect, useMemo, useState } from "react";
 import { useAuth } from "@/app/Component/Auth/AuthProvider";
 import { isStaffRole } from "@/lib/permissions";
 
@@ -49,7 +49,12 @@ export default function AdminProvider({ children }) {
   }, [user?.uid, authLoading]);
 
   const isStaff = profile && isStaffRole(profile.role);
-  const value = { profile, loading: loading || authLoading, isStaff, access };
+  // Keep the context value stable across unrelated re-renders so a single
+  // badge/state change does not re-render every consumer in the admin shell.
+  const value = useMemo(
+    () => ({ profile, loading: loading || authLoading, isStaff, access }),
+    [profile, loading, authLoading, isStaff, access]
+  );
 
   return <AdminContext.Provider value={value}>{children}</AdminContext.Provider>;
 }

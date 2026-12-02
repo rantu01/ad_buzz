@@ -16,13 +16,21 @@ export async function GET(request) {
   try {
     const { searchParams } = new URL(request.url);
     const uid = searchParams.get("uid") || null;
-    const totals = await getTicketStageTotals();
     if (!uid) {
-      const pendingOpen = await countAttentionTickets();
+      // Independent read-only aggregations: overlap them.
+      const [totals, pendingOpen] = await Promise.all([
+        getTicketStageTotals(),
+        countAttentionTickets(),
+      ]);
       return NextResponse.json({ success: true, pendingOpen, unread: pendingOpen, items: [], stageTotals: totals.byStage || {}, totalTickets: totals.total || 0 });
     }
-    const state = await getUnreadTicketState(uid);
-    const counts = await getUnreadCountsByStage(uid);
+    // All three are reads (same filters, same semantics); issuing them in
+    // parallel removes two serial DB round trips from every badge refresh.
+    const [totals, state, counts] = await Promise.all([
+      getTicketStageTotals(),
+      getUnreadTicketState(uid),
+      getUnreadCountsByStage(uid),
+    ]);
     return NextResponse.json({ success: true, ...state, byStage: counts.byStage || {}, totalUnread: counts.total ?? state.unread ?? 0, stageTotals: totals.byStage || {}, totalTickets: totals.total || 0 });
   } catch (error) {
     return NextResponse.json({ success: false, message: error.message }, { status: 500 });

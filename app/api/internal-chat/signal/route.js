@@ -27,15 +27,15 @@ export async function POST(request) {
   if (!toUid || toUid === auth.uid || !conv.participants.includes(toUid)) {
     return NextResponse.json({ success: false, message: "Invalid signal recipient" }, { status: 403 });
   }
-  // A signal may never be injected into somebody else's call.
+  // A signal may never be injected into somebody else's call. Read the call
+  // once and reuse it below; validation order and payload are unchanged.
+  const call = callId ? await getInternalCall(callId) : null;
   if (callId) {
-    const call = await getInternalCall(callId);
     if (!call || call.conversationId !== conversationId || ![call.initiatorId, call.receiverId].includes(auth.uid)) {
       return NextResponse.json({ success: false, message: "Invalid call" }, { status: 403 });
     }
   }
 
-  const call = callId ? await getInternalCall(callId) : null;
   if (type === "offer" && callId) {
     const claim = getCallClaim(callId);
     if (claim && claim.byUid !== toUid) {

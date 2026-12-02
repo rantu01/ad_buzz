@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { memo, useCallback, useEffect, useState } from "react";
 import { useAuth } from "@/app/Component/Auth/AuthProvider";
 import { formatDateTime } from "@/lib/dateFormat";
 
@@ -16,6 +16,28 @@ function SkeletonRow() {
   );
 }
 
+const formatMoney = (val) => {
+  const n = Number(val || 0);
+  if (!Number.isFinite(n)) return '0.00';
+  return n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+};
+
+const LogRow = memo(function LogRow({ log }) {
+  return (
+    <tr key={log._id} className="hover:bg-slate-50/50 transition">
+      <td className="px-4 py-3 text-xs text-slate-500 whitespace-nowrap">{formatDateTime(log.createdAt)}</td>
+      <td className="px-4 py-3">
+        <span className={`px-2.5 py-0.5 rounded-full text-xs font-medium capitalize ${log.type === 'deposit' ? 'bg-emerald-50 text-emerald-700' : log.type === 'withdrawal' ? 'bg-red-50 text-red-700' : log.type === 'payment' ? 'bg-blue-50 text-blue-700' : 'bg-slate-50 text-slate-600'}`}>{log.type}</span>
+      </td>
+      <td className={`px-4 py-3 text-right font-bold whitespace-nowrap ${Number(log.amount) >= 0 ? 'text-emerald-600' : 'text-red-600'}`}>
+        {Number(log.amount) >= 0 ? '+' : ''}${formatMoney(log.amount)}
+      </td>
+      <td className="px-4 py-3 text-right text-slate-900 font-medium whitespace-nowrap">${formatMoney(log.balanceAfter)}</td>
+      <td className="px-4 py-3 text-xs text-slate-500 hidden md:table-cell max-w-[250px] truncate">{log.description || '-'}</td>
+    </tr>
+  );
+});
+
 export default function BalanceHistoryPage() {
   const { user, loading: authLoading } = useAuth();
   const [logs, setLogs] = useState([]);
@@ -25,12 +47,6 @@ export default function BalanceHistoryPage() {
   const [totalPages, setTotalPages] = useState(1);
   const [totalLogs, setTotalLogs] = useState(0);
   const [typeFilter, setTypeFilter] = useState("");
-
-  const formatMoney = (val) => {
-    const n = Number(val || 0);
-    if (!Number.isFinite(n)) return '0.00';
-    return n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-  };
 
   const loadLogs = useCallback(async () => {
     if (!user?.uid) return;
@@ -93,17 +109,7 @@ export default function BalanceHistoryPage() {
               ) : logs.length === 0 ? (
                 <tr><td colSpan={5} className="px-4 py-8 text-center text-slate-500">No balance logs found.</td></tr>
               ) : logs.map((log) => (
-                <tr key={log._id} className="hover:bg-slate-50/50 transition">
-                  <td className="px-4 py-3 text-xs text-slate-500 whitespace-nowrap">{formatDateTime(log.createdAt)}</td>
-                  <td className="px-4 py-3">
-                    <span className={`px-2.5 py-0.5 rounded-full text-xs font-medium capitalize ${log.type === 'deposit' ? 'bg-emerald-50 text-emerald-700' : log.type === 'withdrawal' ? 'bg-red-50 text-red-700' : log.type === 'payment' ? 'bg-blue-50 text-blue-700' : 'bg-slate-50 text-slate-600'}`}>{log.type}</span>
-                  </td>
-                  <td className={`px-4 py-3 text-right font-bold whitespace-nowrap ${Number(log.amount) >= 0 ? 'text-emerald-600' : 'text-red-600'}`}>
-                    {Number(log.amount) >= 0 ? '+' : ''}${formatMoney(log.amount)}
-                  </td>
-                  <td className="px-4 py-3 text-right text-slate-900 font-medium whitespace-nowrap">${formatMoney(log.balanceAfter)}</td>
-                  <td className="px-4 py-3 text-xs text-slate-500 hidden md:table-cell max-w-[250px] truncate">{log.description || '-'}</td>
-                </tr>
+                <LogRow key={log._id} log={log} />
               ))}
             </tbody>
           </table>

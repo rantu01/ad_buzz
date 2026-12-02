@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useCallback, useContext, useEffect, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import useSSE from "@/app/Component/Hooks/useSSE";
 import { hasPermission } from "@/lib/permissions";
 import { useAdmin } from "./AdminProvider";
@@ -143,10 +143,15 @@ export default function TicketAlertProvider({ children }) {
     }
   }, [uid, applyState, refresh]);
 
+  // Memoized: identical values, but consumers only re-render when a badge
+  // field actually changes instead of on every provider re-render.
+  const value = useMemo(
+    () => ({ canView, unread, items, pendingOpen, byStage, totalUnread: unread, stageTotals, totalTickets, lastEventSeq, lastTicketId, markAllRead, markRead, refresh }),
+    [canView, unread, items, pendingOpen, byStage, stageTotals, totalTickets, lastEventSeq, lastTicketId, markAllRead, markRead, refresh]
+  );
+
   return (
-    <TicketAlertContext.Provider
-      value={{ canView, unread, items, pendingOpen, byStage, totalUnread: unread, stageTotals, totalTickets, lastEventSeq, lastTicketId, markAllRead, markRead, refresh }}
-    >
+    <TicketAlertContext.Provider value={value}>
       {children}
     </TicketAlertContext.Provider>
   );

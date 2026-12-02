@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useMemo, useState } from "react";
+import dynamic from "next/dynamic";
 import { Wallet, Target, Users, MousePointerClick, TrendingUp, BarChart3 } from "lucide-react";
 import {
   Card, MetricCard, ErrorState, Skeleton, SkeletonPage, SkeletonMetric, SkeletonRow, SkeletonLine, formatMoney, formatNumber, formatPercent,
@@ -8,8 +9,16 @@ import {
 import {
   AccountSelector, DateRangeControl, RefreshButton, MetricTabs,
 } from "@/app/Component/Advertising/controls";
-import { PerformanceChart, BreakdownBars } from "@/app/Component/Advertising/charts";
 import { useAdvertisingData } from "@/app/Component/Advertising/useAdvertising";
+
+const PerformanceChart = dynamic(
+  () => import("@/app/Component/Advertising/charts").then((module) => module.PerformanceChart),
+  { loading: () => <div className="h-[260px] w-full animate-pulse rounded bg-slate-50" /> }
+);
+const BreakdownBars = dynamic(
+  () => import("@/app/Component/Advertising/charts").then((module) => module.BreakdownBars),
+  { loading: () => <div className="space-y-3 p-4"><SkeletonRow count={3} /></div> }
+);
 
 export default function CustomerPerformancePage() {
   const accountsQ = useAdvertisingData("/api/advertising/accounts");
@@ -27,11 +36,27 @@ export default function CustomerPerformancePage() {
     if (!activeAccountId) return null;
     const p = new URLSearchParams({ accountId: activeAccountId, range, metric, groupBy });
     if (range === "custom") { p.set("from", from); p.set("to", to); }
-    if (revision) p.set("refresh", "1");
+    p.set("breakdown", "0");
+    if (revision) {
+      p.set("refresh", "1");
+      p.set("refreshKey", String(revision));
+    }
     return `/api/advertising/performance?${p.toString()}`;
   }, [activeAccountId, range, from, to, metric, groupBy, revision]);
 
   const { data, loading, error, reload } = useAdvertisingData(url);
+  const breakdownsUrl = useMemo(() => {
+    if (!activeAccountId) return null;
+    const p = new URLSearchParams({ accountId: activeAccountId, range });
+    if (range === "custom") { p.set("from", from); p.set("to", to); }
+    if (revision) {
+      p.set("refresh", "1");
+      p.set("refreshKey", String(revision));
+    }
+    return `/api/advertising/breakdowns?${p.toString()}`;
+  }, [activeAccountId, range, from, to, revision]);
+  const breakdownsQ = useAdvertisingData(breakdownsUrl);
+  const breakdowns = breakdownsQ.data?.breakdowns;
   const s = data?.summary || {};
   const currency = data?.account?.currency || "USD";
   const comparison = data?.comparison;
@@ -69,6 +94,9 @@ export default function CustomerPerformancePage() {
       </Card>
 
       {error && !data && <Card><ErrorState message={error} onRetry={reload} /></Card>}
+      {breakdownsQ.error && !breakdownsQ.data && (
+        <Card><ErrorState message={breakdownsQ.error} onRetry={breakdownsQ.reload} /></Card>
+      )}
 
       {accountsQ.loading ? (
         <SkeletonPage title metrics={0} cards={0} />
@@ -128,18 +156,18 @@ export default function CustomerPerformancePage() {
 
           <div className="grid gap-4 lg:grid-cols-3">
             <Card title="Where it ran" icon={BarChart3}>
-              <BreakdownBars rows={data?.breakdowns?.whereItRan || []} loading={loading} currency={currency} />
+              <BreakdownBars rows={breakdowns?.whereItRan || []} loading={loading || breakdownsQ.loading} currency={currency} />
             </Card>
             <Card title="Age" icon={Users}>
-              <BreakdownBars rows={data?.breakdowns?.age || []} loading={loading} currency={currency} />
+              <BreakdownBars rows={breakdowns?.age || []} loading={loading || breakdownsQ.loading} currency={currency} />
             </Card>
             <Card title="Gender" icon={Users}>
-              <BreakdownBars rows={data?.breakdowns?.gender || []} loading={loading} currency={currency} />
+              <BreakdownBars rows={breakdowns?.gender || []} loading={loading || breakdownsQ.loading} currency={currency} />
             </Card>
           </div>
           <div className="grid gap-4 lg:grid-cols-3">
             <Card title="Device" icon={MousePointerClick}>
-              <BreakdownBars rows={data?.breakdowns?.device || []} loading={loading} currency={currency} />
+              <BreakdownBars rows={breakdowns?.device || []} loading={loading || breakdownsQ.loading} currency={currency} />
             </Card>
             <Card title="Period comparison" icon={TrendingUp} className="lg:col-span-2">
               {comparison ? (

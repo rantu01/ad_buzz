@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useMemo, useState } from "react";
+import dynamic from "next/dynamic";
 import {
   Wallet, Eye, Users, MousePointerClick, Target, TrendingUp, BarChart3,
 } from "lucide-react";
@@ -10,8 +11,16 @@ import {
 import {
   AccountSelector, DateRangeControl, RefreshButton, MetricTabs,
 } from "@/app/Component/Advertising/controls";
-import { PerformanceChart, BreakdownBars } from "@/app/Component/Advertising/charts";
 import { useAdvertisingData } from "@/app/Component/Advertising/useAdvertising";
+
+const PerformanceChart = dynamic(
+  () => import("@/app/Component/Advertising/charts").then((module) => module.PerformanceChart),
+  { loading: () => <div className="h-[260px] w-full animate-pulse rounded bg-slate-50" /> }
+);
+const BreakdownBars = dynamic(
+  () => import("@/app/Component/Advertising/charts").then((module) => module.BreakdownBars),
+  { loading: () => <div className="space-y-3 p-4"><SkeletonRow count={3} /></div> }
+);
 
 export default function AdminPerformancePage() {
   const accountsQ = useAdvertisingData("/api/admin/advertising/accounts?limit=500");
@@ -41,7 +50,10 @@ export default function AdminPerformancePage() {
     if (!activeAccountId) return null;
     const p = new URLSearchParams({ accountId: activeAccountId, range, metric, groupBy });
     if (range === "custom") { p.set("from", from); p.set("to", to); }
-    if (revision) p.set("refresh", "1");
+    if (revision) {
+      p.set("refresh", "1");
+      p.set("refreshKey", String(revision));
+    }
     return `/api/admin/advertising/performance?${p.toString()}`;
   }, [activeAccountId, range, from, to, metric, groupBy, revision]);
   const { data, loading, error, reload } = useAdvertisingData(url);

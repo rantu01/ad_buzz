@@ -22,7 +22,10 @@ export default function AdvertisingOverviewPage() {
   const query = useMemo(() => {
     const params = new URLSearchParams({ range });
     if (range === "custom") { params.set("from", from); params.set("to", to); }
-    if (revision) params.set("refresh", "1");
+    if (revision) {
+      params.set("refresh", "1");
+      params.set("refreshKey", String(revision));
+    }
     return `/api/advertising/overview?${params.toString()}`;
   }, [range, from, to, revision]);
 

@@ -17,13 +17,17 @@ export async function POST(request) {
     if (!uid) {
       return NextResponse.json({ success: false, message: "uid required" }, { status: 400 });
     }
+    let tickets = null;
     if (all) {
-      const tickets = await getTicketsByUid(uid);
+      tickets = await getTicketsByUid(uid);
       await markTicketsRead(uid, tickets.map((t) => String(t._id)));
     } else if (Array.isArray(ticketIds) && ticketIds.length > 0) {
       await markTicketsRead(uid, ticketIds);
     }
-    const tickets = await getTicketsByUid(uid);
+    // markTicketsRead only writes read markers; the ticket documents (and
+    // their statuses) are unchanged, so the already-loaded list can be reused
+    // here. Unread still comes from the fresh read set, as before.
+    if (!tickets) tickets = await getTicketsByUid(uid);
     const readSet = await getTicketReadSet(uid);
     const unread = tickets.filter((t) => isTicketUnreadFor(t, readSet)).length;
     return NextResponse.json({ success: true, unread });
