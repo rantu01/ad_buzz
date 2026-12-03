@@ -1,5 +1,5 @@
 import { requireCustomer, authFailure, handleError, ok } from "@/lib/advertising/http";
-import { getCustomerAccounts } from "@/lib/advertising/service";
+import { getCustomerAccounts, invalidateAdvertisingCaches } from "@/lib/advertising/service";
 import { deleteCachedEntries } from "@/lib/advertising/models";
 import { normalizeAccountId } from "@/lib/advertising/constants";
 
@@ -19,6 +19,7 @@ export async function POST(request) {
       const prefix = requested && requested !== id ? null : id;
       if (prefix) cleared += await deleteCachedEntries(prefix);
     }
+    await invalidateAdvertisingCaches({ uid: auth.uid }).catch(() => null);
     return ok({ cleared, message: "Cached advertising data cleared. The next request will read live Meta data." });
   } catch (error) {
     return handleError(error);

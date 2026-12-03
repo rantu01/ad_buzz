@@ -1,6 +1,6 @@
 import { requireStaff, authFailure, handleError, readParams, ok, fail } from "@/lib/advertising/http";
 import { PERMISSIONS } from "@/lib/permissions";
-import { getAssignmentsView, getAdminAccounts } from "@/lib/advertising/service";
+import { getAssignmentsView, getAdminAccounts, invalidateAdvertisingCaches } from "@/lib/advertising/service";
 import {
   getActiveAssignment,
   createAdvertisingAssignment,
@@ -57,6 +57,7 @@ export async function POST(request) {
       assignedBy: auth.uid,
       assignedByName: auth.user?.displayName || auth.user?.email || "",
     });
+    await invalidateAdvertisingCaches({ uid, accountId: `act_${accountId}` }).catch(() => null);
     return ok({ assignment, message: "Ad account assigned successfully." });
   } catch (error) {
     return handleError(error);
@@ -72,6 +73,10 @@ export async function DELETE(request) {
     if (!id) return fail("Assignment id is required.", 400);
     const deactivated = await deactivateAdvertisingAssignment(id);
     if (!deactivated) await deleteAdvertisingAssignment(id);
+    await invalidateAdvertisingCaches({
+      uid: deactivated?.uid || null,
+      accountId: deactivated?.metaAccountId || null,
+    }).catch(() => null);
     return ok({ message: "Assignment removed. The Meta account and all existing records were left untouched." });
   } catch (error) {
     return handleError(error);

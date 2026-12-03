@@ -1,5 +1,5 @@
 import { requireCustomer, authFailure, handleError, ok, fail } from "@/lib/advertising/http";
-import { assertCustomerAccount } from "@/lib/advertising/service";
+import { assertCustomerAccount, invalidateAdvertisingCaches } from "@/lib/advertising/service";
 import { updateCampaignStatus } from "@/lib/advertising/metaClient";
 import { createAdvertisingSyncLog } from "@/lib/advertising/models";
 
@@ -25,6 +25,7 @@ export async function POST(request) {
     }
 
     const result = await updateCampaignStatus(campaignId, status);
+    await invalidateAdvertisingCaches({ uid: auth.uid, accountId: access.account.metaAccountId }).catch(() => null);
     await createAdvertisingSyncLog({
       type: "campaign_status",
       status: "success",

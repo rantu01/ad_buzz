@@ -1,6 +1,6 @@
 import { requireStaff, authFailure, handleError, ok, fail } from "@/lib/advertising/http";
 import { PERMISSIONS } from "@/lib/permissions";
-import { findAdminAccount } from "@/lib/advertising/service";
+import { findAdminAccount, invalidateAdvertisingCaches } from "@/lib/advertising/service";
 import { updateCampaignStatus } from "@/lib/advertising/metaClient";
 import { createAdvertisingSyncLog } from "@/lib/advertising/models";
 
@@ -18,6 +18,7 @@ export async function POST(request) {
       return fail("A valid campaign and status are required.", 400);
     }
     const result = await updateCampaignStatus(body.campaignId, body.status);
+    await invalidateAdvertisingCaches({ uid: auth.uid, accountId: access.account.metaAccountId }).catch(() => null);
     await createAdvertisingSyncLog({
       type: "campaign_status",
       status: "success",
