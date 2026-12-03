@@ -5,17 +5,18 @@ import Swal from "sweetalert2";
 import { UserPlus, UserMinus, ShieldCheck } from "lucide-react";
 import { Card, EmptyState, ErrorState, StatusPill, formatDate } from "@/app/Component/Advertising/ui";
 import { SearchInput, RefreshButton } from "@/app/Component/Advertising/controls";
-import { useAdvertisingData, useAdvertisingAction } from "@/app/Component/Advertising/useAdvertising";
+import { useAdvertisingData, useAdvertisingAction, useDebouncedValue } from "@/app/Component/Advertising/useAdvertising";
 
 export default function AdminAssignmentsPage() {
   const [q, setQ] = useState("");
+  const debouncedQ = useDebouncedValue(q);
   const [status, setStatus] = useState("all");
   const [uid, setUid] = useState("");
   const [accountId, setAccountId] = useState("");
   const [busy, setBusy] = useState(false);
   const action = useAdvertisingAction();
 
-  const query = `?q=${encodeURIComponent(q)}&status=${status}${uid ? `&uid=${encodeURIComponent(uid)}` : ""}`;
+  const query = `?q=${encodeURIComponent(debouncedQ)}&status=${status}${uid ? `&uid=${encodeURIComponent(uid)}` : ""}`;
   const { data, loading, error, reload } = useAdvertisingData(`/api/admin/advertising/assignments${query}`);
   const customers = data?.customers || [];
   const accounts = data?.accounts || [];

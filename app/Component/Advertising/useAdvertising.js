@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "@/app/Component/Auth/AuthProvider";
 import { authFetch } from "@/lib/authFetch";
 
@@ -34,6 +34,29 @@ export function useAdvertisingData(url, { enabled = true } = {}) {
     reload,
     user,
   };
+}
+
+/**
+ * Warm the shared React Query cache on nav hover. Uses exactly the same
+ * query key and fetcher as useAdvertisingData, so the subsequent page mount
+ * reuses the in-flight/cached response instead of starting a new waterfall.
+ */
+export function useAdvertisingPrefetch() {
+  const { user, loading: authLoading } = useAuth();
+  const queryClient = useQueryClient();
+  return useCallback((url) => {
+    if (!url || authLoading || !user?.uid) return;
+    queryClient.prefetchQuery({
+      queryKey: ["advertising", user.uid, url],
+      queryFn: async ({ signal }) => {
+        const res = await authFetch(url, { signal }, user);
+        const json = await res.json().catch(() => ({}));
+        if (!res.ok || json.success === false) throw new Error(json.message || `Request failed (${res.status})`);
+        return json;
+      },
+      staleTime: 30_000,
+    }).catch(() => {});
+  }, [queryClient, user, authLoading]);
 }
 
 export function useDebouncedValue(value, delay = 250) {

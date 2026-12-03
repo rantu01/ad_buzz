@@ -5,7 +5,7 @@ import Link from "next/link";
 import Swal from "sweetalert2";
 import { Megaphone, Search, UserPlus, UserMinus, Activity, ExternalLink } from "lucide-react";
 import {
-  Card, EmptyState, ErrorState, StatusPill, formatDate, formatMoney,
+  Card, EmptyState, ErrorState, StatusPill, SkeletonRow, formatDate, formatMoney,
 } from "@/app/Component/Advertising/ui";
 import { SearchInput, RefreshButton } from "@/app/Component/Advertising/controls";
 import { useAdvertisingData, useAdvertisingAction } from "@/app/Component/Advertising/useAdvertising";
@@ -91,6 +91,11 @@ export default function AdminAdAccountsPage() {
         </div>
 
         {accountsQ.error && !accounts.length ? <ErrorState message={accountsQ.error} onRetry={accountsQ.reload} /> : null}
+        {accountsQ.loading && !accountsQ.data ? (
+          <div className="divide-y divide-slate-100">
+            {[0, 1, 2, 3, 4, 5].map((i) => <SkeletonRow key={i} count={8} />)}
+          </div>
+        ) : null}
         {!accountsQ.loading && !accounts.length ? <EmptyState icon={Megaphone} title="No ad accounts available" message="Fetch accounts from Meta Integration first." /> : null}
         {filtered.length > 0 && (
           <div className="overflow-x-auto">

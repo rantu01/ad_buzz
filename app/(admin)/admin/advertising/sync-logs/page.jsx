@@ -5,16 +5,17 @@ import Swal from "sweetalert2";
 import { Activity, ChevronLeft, ChevronRight, AlertCircle } from "lucide-react";
 import { Card, EmptyState, ErrorState, StatusPill, formatDate } from "@/app/Component/Advertising/ui";
 import { SearchInput, RefreshButton } from "@/app/Component/Advertising/controls";
-import { useAdvertisingData } from "@/app/Component/Advertising/useAdvertising";
+import { useAdvertisingData, useDebouncedValue } from "@/app/Component/Advertising/useAdvertising";
 
 export default function AdminSyncLogsPage() {
   const [q, setQ] = useState("");
+  const debouncedQ = useDebouncedValue(q);
   const [type, setType] = useState("all");
   const [status, setStatus] = useState("all");
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
   const [page, setPage] = useState(1);
-  const query = new URLSearchParams({ q, type, status, from, to, page: String(page), limit: "20" }).toString();
+  const query = new URLSearchParams({ q: debouncedQ, type, status, from, to, page: String(page), limit: "20" }).toString();
   const { data, loading, error, reload } = useAdvertisingData(`/api/admin/advertising/sync-logs?${query}`);
   const logs = data?.logs || [];
 

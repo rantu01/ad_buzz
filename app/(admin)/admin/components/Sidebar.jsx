@@ -13,6 +13,7 @@ import { useDepositAlerts } from "./DepositAlertProvider";
 import { useNotifications } from "./NotificationProvider";
 import { getAllowedRoutes } from "@/lib/permissions";
 import useSSE from "@/app/Component/Hooks/useSSE";
+import { useAdvertisingPrefetch } from "@/app/Component/Advertising/useAdvertising";
 
 const ICON_MAP = {
   overview: LayoutGrid,
@@ -76,6 +77,7 @@ export default function DashboardSidebar({ open, onClose }) {
   const settings = useSettings();
   const { profile, access } = useAdmin();
   const { user } = useAuth();
+  const prefetchAdvertising = useAdvertisingPrefetch();
   const { unread } = useTicketAlerts();
   const { pending: pendingDeposits } = useDepositAlerts();
   const { unread: notifUnread } = useNotifications();
@@ -274,6 +276,9 @@ export default function DashboardSidebar({ open, onClose }) {
                     <div className="ml-4 mt-1 space-y-1 border-l-2 border-white/10 pl-6">
                       {ADVERTISING_CHILDREN.map((child) => {
                         const childActive = pathname === child.href || pathname.startsWith(child.href + "/");
+                        const prefetchUrl = child.label === "Overview"
+                          ? "/api/admin/advertising/overview?range=last_30d"
+                          : "/api/admin/advertising/accounts?limit=500";
                         return (
                           <Link key={child.href} href={child.href}
                             className={`group flex items-center gap-3 rounded-xl px-4 py-2.5 text-sm font-medium transition-colors ${childActive
@@ -281,6 +286,7 @@ export default function DashboardSidebar({ open, onClose }) {
                               : "text-white/60 hover:bg-white/8 hover:text-white"
                               }`}
                             style={childActive ? { backgroundColor: secondary, boxShadow: `0 4px 14px ${secondary}33` } : {}}
+                            onMouseEnter={() => prefetchAdvertising(prefetchUrl)}
                             onClick={() => { if (window.innerWidth < 1024) onClose(); }}>
                             <span className={`h-1.5 w-1.5 rounded-full ${childActive ? "bg-white" : "bg-white/40"}`} style={childActive ? { backgroundColor: "#fff" } : {}} />
                             <span>{child.label}</span>

@@ -9,6 +9,7 @@ import { useUserAlerts } from "./UserAlertProvider";
 import { useAuth } from "@/app/Component/Auth/AuthProvider";
 import useSSE from "@/app/Component/Hooks/useSSE";
 import { useNotices } from "@/app/Component/Notices/NoticeProvider";
+import { useAdvertisingPrefetch } from "@/app/Component/Advertising/useAdvertising";
 
 const navTop = [
     { label: "Dashboard", href: "/user-dashboard", icon: AppWindowMac },
@@ -52,6 +53,7 @@ export default function UserSidebar({ open, onClose }) {
     const { unread, ticketUnread } = useUserAlerts();
     const { counts: noticeCounts } = useNotices();
     const { user } = useAuth();
+    const prefetchAdvertising = useAdvertisingPrefetch();
     const [chatUnread, setChatUnread] = useState(0);
     useEffect(() => {
         if (!user?.uid) return;
@@ -149,9 +151,13 @@ export default function UserSidebar({ open, onClose }) {
                                     <div className="ml-4 mt-1 space-y-1 pl-6 border-l-2 border-white/10">
                                         {advertisingChildren.map((child) => {
                                             const childActive = pathname === child.href;
+                                            const prefetchUrl = child.label === "Overview"
+                                                ? "/api/advertising/overview?range=last_30d"
+                                                : "/api/advertising/accounts";
                                             return (<Link key={child.href} href={child.href} onClick={handleNavClick}
                                                 className={`flex items-center gap-2 rounded-lg px-4 py-2.5 text-sm font-medium transition-colors ${childActive ? "text-white" : "text-white/60 hover:bg-white/10 hover:text-white"}`}
-                                                style={childActive ? { backgroundColor: activeBlue } : {}}>
+                                                style={childActive ? { backgroundColor: activeBlue } : {}}
+                                                onMouseEnter={() => prefetchAdvertising(prefetchUrl)}>
                                                 <span className={`h-1.5 w-1.5 rounded-full ${childActive ? "bg-white" : "bg-white/40"}`} style={childActive ? { backgroundColor: activeBlue } : {}} />{child.label}</Link>);
                                         })}
                                     </div>

@@ -140,9 +140,9 @@ Changing a campaign's status writes to Meta but leaves cached campaign/account p
 Proposed: call `deleteCachedEntries(prefix)` for the affected account/campaign keys inside the existing campaigns/status and assignments write routes (after success), plus a small helper to invalidate the memoized account map from B3. Wire into both admin and customer routes. This restores correctness *and* avoids waiting for TTL.
 
 ### B5 — MEDIUM: un-debounced admin search inputs
-`admin/advertising/accounts`, `assignments`, and `sync-logs` bind `q` directly into the React Query URL. Every keystroke fires a new request; the assignments and accounts endpoints also redo 5–9 DB reads per request. Only the two campaign pages use `useDebouncedValue`.
+`admin/advertising/assignments` and `sync-logs` bind `q` directly into the React Query URL, so every keystroke fires a new request (the assignments endpoint redoes ~5 DB reads each time). Only the two campaign pages originally used `useDebouncedValue`. The `admin/advertising/accounts` page filters `q` **client-side** and issues no request per keystroke — it was mis-classified in the initial draft, so no debounce was added there (that would only delay local filtering).
 
-Proposed: reuse the existing `useDebouncedValue(search, 250)` hook in those three pages (no API change).
+Fix applied: reuse the existing `useDebouncedValue(search, 250)` hook in the assignments and sync-logs pages (no API change).
 
 ### B6 — MEDIUM: no server-side pagination on admin account tables; no virtualization
 The admin accounts/campaigns/performance pages request `?limit=500`, but `/api/admin/advertising/accounts` ignores `limit` and returns every account; filtering happens in JS. With 518 accounts today this is tolerable; it scales linearly.
