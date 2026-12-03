@@ -1,4 +1,4 @@
-import { requireCustomer, authFailure, handleError, ok } from "@/lib/advertising/http";
+import { requireCustomer, authFailure, handleError, okCached } from "@/lib/advertising/http";
 import { getCustomerAccounts } from "@/lib/advertising/service";
 
 export const dynamic = "force-dynamic";
@@ -8,7 +8,7 @@ export async function GET(request) {
     const auth = await requireCustomer(request);
     if (!auth.ok) return authFailure(auth);
     const accounts = await getCustomerAccounts(auth.uid);
-    return ok({
+    return okCached({
       accounts: accounts.map((a) => ({
         id: a.id,
         metaAccountId: a.metaAccountId,
@@ -26,7 +26,7 @@ export async function GET(request) {
         syncStatus: a.syncStatus,
         disableReason: a.disableReason,
       })),
-    });
+    }, request);
   } catch (error) {
     return handleError(error);
   }

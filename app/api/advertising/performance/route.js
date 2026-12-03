@@ -1,4 +1,4 @@
-import { requireCustomer, authFailure, handleError, readParams, dateInput, ok, fail } from "@/lib/advertising/http";
+import { requireCustomer, authFailure, handleError, readParams, dateInput, okCached, fail } from "@/lib/advertising/http";
 import { getPerformanceView } from "@/lib/advertising/service";
 
 export const dynamic = "force-dynamic";
@@ -19,7 +19,7 @@ export async function GET(request) {
       breakdown: params.breakdown,
     });
     if (data?.ok === false) return fail(data.message, data.status);
-    return ok(data);
+    return okCached(data, request);
   } catch (error) {
     return handleError(error);
   }
