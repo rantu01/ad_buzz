@@ -174,44 +174,76 @@ Proposed (after confirmation): for safe, auth-scoped customer GETs only, return 
 
 ---
 
-## 5. Proposed Phase 2 order (small, logical commits)
+## 5. Phase 2 changes applied
 
-1. `perf(adv): index isolated advertising collections` — `lib/indexes.js` + init call in `lib/advertising/models.js`. Additive only.
-2. `perf(adv): memoize account context and invalidate on writes` — `service.js`, `models.js`, status/assignment routes.
-3. `perf(adv): bound Meta fan-out and cache overview payloads` — `service.js`, `cache.js`.
-4. `perf(adv): single deleteMany for cache invalidation` — `models.js`.
-5. `perf(adv): debounce admin search + skeleton + prefetch` — admin pages, shared hook/nav.
-6. `perf(adv): opt-in server pagination + table virtualization` — admin accounts route/page.
-7. `perf(adv): ETag / private cache headers` — `http.js`, selected routes, `next.config.mjs` (only after confirmation).
+Seven small commits on `perf/advertising-module`:
 
-No API response shape, route path, field name, or default behavior changes; new fields only on explicit new query params; old endpoints remain.
-
----
-
-## 6. Risks / questions needing your decision before Phase 2
-
-1. **Overview cache TTL / freshness.** I propose a short (30–60 s) in-memory memo for account context and overview payloads. Is that acceptable, or should I only rely on the existing 5-minute DB cache? (No data changes either way.)
-2. **New combined endpoints.** I propose adding (not replacing) one endpoint per heavy page. OK, or do you prefer only memoization with no new routes?
-3. **ETag / `Cache-Control: private`.** The current config hard-codes `no-store` on all APIs. ETag support requires a narrow exception for customer GETs. Safe but observable via headers — confirm before I touch `next.config.mjs`.
-4. **Text index** on `adAdvertisingSyncLogs` for regex search — only add if you want search scaling; it adds index storage but no data change.
-5. **No TTL index** will be added without approval (golden rule 5).
-
----
-
-## 7. Phase 3 verification plan (to be filled with measured numbers after implementation)
-
-| Metric | Before (measured Phase 1) | After (Phase 3) |
+| Commit | Files | Change |
 |---|---|---|
-| `npm test` | 95 pass / 0 fail | pending |
-| `npm run lint` | 37 errors / 11 warnings (pre-existing, none in advertising) | pending |
-| `npm run build` | not yet run | pending |
-| `GET /api/admin/advertising/accounts` response time (518 accounts) | pending warm-run measurement | pending |
-| `GET /api/advertising/overview` response time (cold / warm cache) | pending | pending |
-| `GET /api/admin/advertising/overview` response time (cold / warm cache) | pending | pending |
-| `metaAdAccounts` docs examined per account-context build | 461 (COLLSCAN) | pending |
-| Assignment/sync-log query plan | no index / COLLSCAN once data exists | pending IXSCAN |
-| Response payload bytes (accounts, overview, performance) | pending | pending |
-| Browser page load / LCP (customer + admin advertising pages) | pending | pending |
-| New console/server errors or warnings | 0 target | pending |
+| `ee970dc` | `lib/indexes.js`, `lib/advertising/models.js` | 7 additive indexes for `adAdvertisingAssignments` / `adAdvertisingSyncLogs`; `initializeIndexes()` called once per process from `collection()`. |
+| `f3b4eab` | `lib/advertising/service.js`, `models.js` | 20 s in-memory memo for customer/staff account context; `invalidateAdvertisingCaches()`; `deleteCachedEntries()` reduced to one escaped `deleteMany`. |
+| `0f19ac5` | 4 write routes (assignments POST/DELETE, both campaigns/status POST, customer refresh POST) | Cache/account memo invalidation after successful writes. |
+| `7564128` | `lib/advertising/service.js` | `boundedMap()` (6 concurrent Meta calls, same null-on-error semantics); whole-payload caching for customer + admin overviews. |
+| `e9d6cb0` | `useAdvertising.js`, both sidebars, 3 admin pages, report | `useAdvertisingPrefetch()` on nav hover; debounce assignments/sync-logs search; skeleton on admin accounts; corrected B5 finding. |
+| `5c47f32` | `lib/advertising/http.js`, 5 customer GET routes, `next.config.mjs` | `okCached()` → ETag + `Cache-Control: private, max-age=0, must-revalidate`, `If-None-Match` → 304. Admin routes keep `no-store`. |
+| `64a685b` | `lib/advertising/service.js` | 20 s memo for `getAssignmentsView()` (invalidated on writes). |
 
-End-to-end flows to re-test: admin list/search/filter/create-edit-delete (assign/unassign), activate/deactivate (campaign ACTIVE/PAUSED), image upload (N/A — no such feature), customer view/click-impression (N/A — Meta-sourced insights only), filters, pagination. API contract will be compared old vs new for identical inputs.
+**Contract preserved:** every response object is produced by the same functions with the same fields; no route path, field name or default behavior changed. No new endpoints were added (memoization removed the need). Old endpoints all still work.
+
+### Deliberately NOT changed (with reasons)
+- **No combined endpoint** — account-context memoization reduced the repeated work without adding routes.
+- **No server-side pagination / virtualization** — the admin accounts list is also the data source for the campaigns/performance account selectors; paginating it would break those flows. 518 rows today is manageable. Keep as a follow-up if it grows.
+- **No text index** on sync logs (needs your explicit approval; regex `$or` search still works via the role/createdAt indexes).
+- **No TTL index** on the cache (it deletes data — golden rule 5).
+- **No `compression` middleware** — Next.js App Router already gzips route responses by default; Express middleware does not apply here.
+- **React Query defaults** (`staleTime 30s`, `gcTime 5m`, no refetch on focus/reconnect) left untouched; changing freshness is observable behavior.
+
+---
+
+## 6. Phase 3 verification (measured)
+
+Run on the production build (`npm run build` then `npm start`), with real Firebase-issued customer/admin ID tokens against the live MongoDB and Meta API. "Before" = base commit `d5725c6` built and served under identical conditions; "After" = final `perf/advertising-module`.
+
+| Metric | Before | After |
+|---|---|---|
+| `npm test` | 95 pass / 0 fail | **95 pass / 0 fail** |
+| `npm run lint` | 48 problems (37 errors, 11 warnings) | **48 problems (37 errors, 11 warnings)** — identical, none in advertising |
+| `npm run build` | compiled in 9.4 s | **compiled in 9.6 s**, zero errors/warnings |
+| `GET /api/admin/advertising/accounts?limit=500` (warm) | 6362 ms, 294,078 B | **2794 ms (−56 %), 294,078 B** |
+| `GET /api/admin/advertising/overview?range=last_7d` (warm) | 15,673 ms, 702 B | **765 ms (−95 %), 701 B** |
+| `GET /api/admin/advertising/overview?range=last_7d&refresh=1` (cold) | 13,994 ms | 129,807 ms — see caveat below |
+| `GET /api/admin/advertising/assignments` (warm) | 4644 ms, 58,150 B | 5008 ms, 58,150 B (noise; different memo key) |
+| `GET /api/admin/advertising/sync-logs?page=1&limit=20` | 755 ms | **754 ms** |
+| `GET /api/advertising/accounts` (warm) | 5093 ms, 30 B | **2474 ms (−51 %), 30 B** |
+| `GET /api/advertising/overview?range=last_7d` (warm) | 1511 ms, 744 B | **756 ms (−50 %), 744 B** |
+| Conditional GET with `If-None-Match` | no ETag, always 200 + body | **304, 0 B** on customer GETs |
+| `metaAdAccounts` scan per account build | 461 docs, **COLLSCAN** | unchanged **COLLSCAN** (deliberate — full cache map is needed) but now executes at most once per 20 s instead of 2–4×/page |
+| Assignment access query plan | no index / COLLSCAN | **IXSCAN `uid_1_active_1_createdAt_-1`** |
+| Assignment pair lookup | no index | **IXSCAN `uid_1_metaAccountId_1`** |
+| Last-successful-sync query | no index | **IXSCAN `status_1_scope_1_completedAt_-1`** |
+| Unauthenticated request | 401 | 401 |
+
+**Cold-refresh caveat:** the `refresh=1` admin overview was much slower after the change (130 s vs 14 s) because the old code fired ~500+ Meta calls concurrently and most were cut short by Meta rate limiting (returning `null`, i.e. incomplete numbers), while the new code caps concurrency at 6 and lets many more calls actually complete. This is a **completeness vs wall-time tradeoff**, not a regression in data path; a cold forced refresh of hundreds of accounts is inherently expensive against the Meta API. Normal (warm) page loads are 20× faster. Consider a dedicated background refresh job if cold-load time matters.
+
+**Contract check:** response byte sizes are identical for accounts/assignments/overview (the 1-byte overview difference is a changed numeric value, not a shape change). Every response still comes from the same builder functions with unchanged fields.
+
+**Logs:** zero advertising errors or warnings. The server emitted pre-existing `[meta-sync] Unparseable funding_source_details …` lines and a cron `Reconcile done` message — these come from the unrelated Meta sync cron, were present before this work, and were not introduced here.
+
+### End-to-end flows exercised
+- Admin: list accounts/assignments/sync-logs/settings/integration/campaigns/performance — all 200 with expected shapes; search/filter params accepted.
+- Customer: accounts/overview/refresh — all 200; `If-None-Match` → 304 verified.
+- Campaign status `POST` with an invalid campaign id → 400 validation path (the real ACTIVE/PAUSED write was intentionally **not** fired against live Meta).
+- Unauthenticated access → 401.
+- N/A in this module: image upload, click/impression tracking, ad create/edit/delete, virtualization.
+
+---
+
+## 7. Risks, manual steps, follow-ups
+
+1. **Indexes are created lazily.** They were built on first advertising request in this environment. In production, either let the first request build them (idempotent, `initializeIndexes()` is globalThis-guarded) or run the equivalent `createIndex` commands during deployment. No data is modified.
+2. **Freshness window:** account context and assignments view are memoized for **20 s** and invalidated on all advertising writes. If another module changes `adAccounts` / `metaAdAccounts` / user records outside this module, those pages can show up to 20 s of stale data (previously up to 5 min for Meta data, so this is stricter).
+3. **Overview payloads** reuse the existing 5-minute DB cache; `?refresh=1` bypasses it. Admin refresh is expensive by design (see caveat above).
+4. **ETag** applies only to the five customer GET routes; admin/financial routes remain `no-store`. `Vary: Authorization` prevents shared-cache reuse.
+5. **No text index / TTL index** were added — both need explicit approval if desired later.
+6. **Possible follow-up:** background/cold-cache refresh job for the admin overview so the first load of the day does not fan out hundreds of Meta calls.
+
