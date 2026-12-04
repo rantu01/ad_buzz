@@ -6,6 +6,13 @@ import assert from "node:assert/strict";
 import { resolveDateRange, previousRange } from "../lib/advertising/dateRange.js";
 import { classifyMetaError, toPublicError, MetaApiError } from "../lib/advertising/errors.js";
 import { normalizeAccountId, metaAccountId, META_ACCOUNT_STATUS } from "../lib/advertising/constants.js";
+import {
+  getLedgerWindow,
+  isRangeCoveredByLedger,
+  canServeLedgerForRange,
+  aggregateLedgerForAccounts,
+  mergeIncrementalLedgerData,
+} from "../lib/advertising/ledgerMath.js";
 
 describe("advertising date ranges", () => {
   it("resolves last_7d as a 7-day inclusive window", () => {
@@ -67,5 +74,106 @@ describe("advertising identifiers and status metadata", () => {
     assert.equal(META_ACCOUNT_STATUS[1].health, "healthy");
     assert.equal(META_ACCOUNT_STATUS[202].health, "at-risk");
     assert.equal(META_ACCOUNT_STATUS[9999], undefined);
+  });
+});
+
+describe("advertising daily ledger math", () => {
+  it("computes ledger window covering Jan 1, last_90d, and last_month", () => {
+    const janWin = getLedgerWindow(new Date("2026-01-15T10:00:00Z"));
+    assert.equal(janWin.until, "2026-01-15");
+    assert.ok(janWin.since <= "2025-10-18", "January window should reach back 90 days into previous year");
+
+    const decWin = getLedgerWindow(new Date("2026-12-04T10:00:00Z"));
+    assert.equal(decWin.since, "2026-01-01");
+    assert.equal(decWin.until, "2026-12-04");
+  });
+
+  it("checks ledger coverage and midnight rollover tolerance", () => {
+    const ledger = {
+      coveredSince: "2026-01-01",
+      coveredUntil: "2026-12-03",
+      accounts: { 111: { d: {}, p: {}, c: 2 } },
+    };
+    assert.equal(isRangeCoveredByLedger(ledger, { since: "2026-11-01", until: "2026-12-03" }), true);
+    assert.equal(isRangeCoveredByLedger(ledger, { since: "2026-11-01", until: "2026-12-04" }), false);
+    assert.equal(
+      canServeLedgerForRange(ledger, { key: "last_30d", since: "2026-11-05", until: "2026-12-04" }, new Date("2026-12-04T01:00:00Z")),
+      true
+    );
+    assert.equal(
+      canServeLedgerForRange(ledger, { key: "today", since: "2026-12-04", until: "2026-12-04" }, new Date("2026-12-04T01:00:00Z")),
+      false
+    );
+  });
+
+  it("aggregates spend, platforms, campaigns, and missing accounts accurately", () => {
+    const ledger = {
+      coveredSince: "2026-11-01",
+      coveredUntil: "2026-12-04",
+      accounts: {
+        111: {
+          d: { "2026-11-10": 10, "2026-12-01": 25.5, "2026-12-04": 4.5 },
+          p: {
+            "2026-11-10": { facebook: 10 },
+            "2026-12-01": { facebook: 15.5, instagram: 10 },
+            "2026-12-04": { instagram: 4.5 },
+          },
+          c: 12,
+        },
+        222: {
+          d: { "2026-12-02": 20 },
+          p: { "2026-12-02": { facebook: 20 } },
+          c: null,
+        },
+      },
+    };
+    const accounts = [
+      { metaAccountId: "act_111" },
+      { metaAccountId: "act_222" },
+      { metaAccountId: "act_333" },
+    ];
+    const agg = aggregateLedgerForAccounts(ledger, accounts, { since: "2026-12-01", until: "2026-12-04" });
+    assert.equal(agg.totalSpend, 50);
+    assert.equal(agg.accountSpends.get("111"), 30);
+    assert.equal(agg.accountSpends.get("222"), 20);
+    assert.deepEqual(agg.missingIds, ["333"]);
+    assert.equal(agg.totalCampaigns, 12);
+    assert.equal(agg.campaignAccountsQueried, 3);
+    assert.equal(agg.campaignAccountsUnavailable, 2);
+    assert.equal(agg.platforms[0].key, "facebook");
+    assert.equal(agg.platforms[0].spend, 35.5);
+    assert.equal(agg.platforms[1].key, "instagram");
+    assert.equal(agg.platforms[1].spend, 14.5);
+  });
+
+  it("merges incremental date slices without losing earlier dates or campaign counts", () => {
+    const prev = {
+      coveredSince: "2026-01-01",
+      coveredUntil: "2026-12-03",
+      accounts: {
+        111: {
+          d: { "2026-11-20": 50, "2026-12-03": 10 },
+          p: { "2026-11-20": { facebook: 50 }, "2026-12-03": { facebook: 10 } },
+          c: 9,
+          u: false,
+        },
+      },
+    };
+    const next = mergeIncrementalLedgerData(prev, {
+      since: "2026-12-02",
+      until: "2026-12-04",
+      updates: {
+        111: {
+          d: { "2026-12-03": 12, "2026-12-04": 8 },
+          p: { "2026-12-03": { facebook: 12 }, "2026-12-04": { instagram: 8 } },
+        },
+      },
+    });
+    assert.equal(next.coveredSince, "2026-01-01");
+    assert.equal(next.coveredUntil, "2026-12-04");
+    assert.equal(next.accounts["111"].d["2026-11-20"], 50);
+    assert.equal(next.accounts["111"].d["2026-12-03"], 12);
+    assert.equal(next.accounts["111"].d["2026-12-04"], 8);
+    assert.equal(next.accounts["111"].c, 9);
   });
 });

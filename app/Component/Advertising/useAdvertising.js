@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "@/app/Component/Auth/AuthProvider";
 import { authFetch } from "@/lib/authFetch";
 
@@ -13,7 +13,7 @@ function withRefreshParam(url) {
 }
 
 /** Authenticated GET for advertising APIs. Never renders fake/placeholder data. */
-export function useAdvertisingData(url, { enabled = true, refreshToken = 0 } = {}) {
+export function useAdvertisingData(url, { enabled = true, refreshToken = 0, keepPreviousData: keepPrev = false } = {}) {
   const { user, loading: authLoading } = useAuth();
   const active = Boolean(enabled && url && user?.uid && !authLoading);
   const forceOnce = useRef(false);
@@ -34,6 +34,7 @@ export function useAdvertisingData(url, { enabled = true, refreshToken = 0 } = {
       if (!res.ok || json.success === false) throw new Error(json.message || `Request failed (${res.status})`);
       return json;
     },
+    placeholderData: keepPrev ? keepPreviousData : undefined,
     staleTime: 30_000,
     gcTime: 5 * 60_000,
     refetchOnWindowFocus: false,
@@ -58,6 +59,7 @@ export function useAdvertisingData(url, { enabled = true, refreshToken = 0 } = {
   return {
     data: query.data ?? null,
     loading: active && query.isFetching,
+    isPlaceholderData: Boolean(query.isPlaceholderData),
     error: query.error?.message || null,
     reload,
     user,

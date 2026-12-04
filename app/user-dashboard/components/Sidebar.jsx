@@ -152,7 +152,7 @@ export default function UserSidebar({ open, onClose }) {
                                         {advertisingChildren.map((child) => {
                                             const childActive = pathname === child.href;
                                             const prefetchUrl = child.label === "Overview"
-                                                ? "/api/advertising/overview?range=last_30d"
+                                                ? "/api/advertising/overview?range=last_30d&section=summary"
                                                 : "/api/advertising/accounts";
                                             return (<Link key={child.href} href={child.href} onClick={handleNavClick}
                                                 className={`flex items-center gap-2 rounded-lg px-4 py-2.5 text-sm font-medium transition-colors ${childActive ? "text-white" : "text-white/60 hover:bg-white/10 hover:text-white"}`}

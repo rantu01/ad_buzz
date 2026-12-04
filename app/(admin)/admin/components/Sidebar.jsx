@@ -62,7 +62,7 @@ const SETTINGS_CHILDREN = [
 ];
 
 const ADVERTISING_CHILDREN = [
-  // { label: "Overview", href: "/admin/advertising/overview" },
+  { label: "Overview", href: "/admin/advertising/overview" },
   // { label: "Ad Accounts", href: "/admin/advertising/accounts" },
   { label: "Campaigns", href: "/admin/advertising/campaigns" },
   { label: "Performance", href: "/admin/advertising/performance" },
@@ -277,7 +277,7 @@ export default function DashboardSidebar({ open, onClose }) {
                       {ADVERTISING_CHILDREN.map((child) => {
                         const childActive = pathname === child.href || pathname.startsWith(child.href + "/");
                         const prefetchUrl = child.label === "Overview"
-                          ? "/api/admin/advertising/overview?range=last_30d"
+                          ? "/api/admin/advertising/overview?range=last_30d&section=summary"
                           : "/api/admin/advertising/accounts?limit=500";
                         return (
                           <Link key={child.href} href={child.href}

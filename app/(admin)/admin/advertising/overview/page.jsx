@@ -17,20 +17,32 @@ export default function AdminAdvertisingOverview() {
   const [range, setRange] = useState("last_30d");
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
+  const [committed, setCommitted] = useState({ range: "last_30d", from: "", to: "" });
   const [refreshToken, setRefreshToken] = useState(0);
 
-  const summaryUrl = useMemo(() => {
-    const p = new URLSearchParams({ range, section: "summary" });
-    if (range === "custom") { p.set("from", from); p.set("to", to); }
-    return `/api/admin/advertising/overview?${p.toString()}`;
-  }, [range, from, to]);
-  const fullUrl = useMemo(() => {
-    const p = new URLSearchParams({ range });
-    if (range === "custom") { p.set("from", from); p.set("to", to); }
-    return `/api/admin/advertising/overview?${p.toString()}`;
-  }, [range, from, to]);
+  const handleRangeChange = ({ range: r, from: f, to: t }) => {
+    setRange(r);
+    if (f !== undefined) setFrom(f);
+    if (t !== undefined) setTo(t);
+    const nextFrom = f !== undefined ? f : from;
+    const nextTo = t !== undefined ? t : to;
+    if (r !== "custom" || (nextFrom && nextTo && nextFrom <= nextTo)) {
+      setCommitted({ range: r, from: nextFrom, to: nextTo });
+    }
+  };
 
-  const summaryQ = useAdvertisingData(summaryUrl, { refreshToken });
+  const summaryUrl = useMemo(() => {
+    const p = new URLSearchParams({ range: committed.range, section: "summary" });
+    if (committed.range === "custom") { p.set("from", committed.from); p.set("to", committed.to); }
+    return `/api/admin/advertising/overview?${p.toString()}`;
+  }, [committed]);
+  const fullUrl = useMemo(() => {
+    const p = new URLSearchParams({ range: committed.range });
+    if (committed.range === "custom") { p.set("from", committed.from); p.set("to", committed.to); }
+    return `/api/admin/advertising/overview?${p.toString()}`;
+  }, [committed]);
+
+  const summaryQ = useAdvertisingData(summaryUrl, { refreshToken, keepPreviousData: true });
   const fullQ = useAdvertisingData(fullUrl, { enabled: Boolean(summaryQ.data?.partial) });
   const fullData = summaryQ.data?.partial ? fullQ.data : null;
   const s = { ...(summaryQ.data?.summary || {}) };
@@ -50,7 +62,7 @@ export default function AdminAdvertisingOverview() {
           <h1 className="mt-0.5 text-lg font-semibold tracking-tight text-slate-900">Global Advertising Overview</h1>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <DateRangeControl value={range} from={from} to={to} onChange={({ range: r, from: f, to: t }) => { setRange(r); setFrom(f); setTo(t); }} />
+          <DateRangeControl value={range} from={from} to={to} onChange={handleRangeChange} />
           <RefreshButton loading={summaryQ.loading || fullQ.loading} onClick={() => setRefreshToken((v) => v + 1)} />
         </div>
       </div>
