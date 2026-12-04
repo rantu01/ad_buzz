@@ -1,6 +1,6 @@
 "use client";
 
-import React from "react";
+import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { CalendarDays, ChevronDown, RefreshCw, Check, Search } from "lucide-react";
 import { Select, StatusPill, formatMoney } from "./ui";
 
@@ -72,30 +72,208 @@ export function RefreshButton({ onClick, loading, label = "Refresh" }) {
   );
 }
 
+const accountDisplayId = (account) => String(account?.metaAccountId || account?.id || "").replace(/^act_/, "");
+
 export function AccountSelector({ accounts, value, onChange, label = "Ad account" }) {
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState("");
+  const [activeIndex, setActiveIndex] = useState(0);
+  const [focusRequest, setFocusRequest] = useState(0);
+  const rootRef = useRef(null);
+  const triggerRef = useRef(null);
+  const searchRef = useRef(null);
+  const listId = useId();
+
   const selected = accounts.find((a) => String(a.metaAccountId || a.id) === String(value)) || null;
+
+  // Match on the account name and on the ID both with and without its `act_` prefix.
+  const filteredAccounts = useMemo(() => {
+    const term = query.trim().toLowerCase();
+    if (!term) return accounts;
+    return accounts.filter((a) => {
+      const name = String(a?.name || "").toLowerCase();
+      const rawId = String(a?.metaAccountId || a?.id || "").toLowerCase();
+      return name.includes(term) || rawId.includes(term) || rawId.replace(/^act_/, "").includes(term);
+    });
+  }, [accounts, query]);
+
+  // Keep the original "Select an ad account" option as the first entry so the
+  // selection can still be cleared exactly as it could with the native select.
+  const items = useMemo(() => {
+    const list = [];
+    if (!query.trim()) list.push({ value: "", name: "Select an ad account", id: "" });
+    for (const a of filteredAccounts) {
+      list.push({ value: String(a.metaAccountId || a.id), name: String(a.name || "Unnamed account"), id: accountDisplayId(a) });
+    }
+    return list;
+  }, [filteredAccounts, query]);
+
+  const activeIndexSafe = items.length ? Math.min(activeIndex, items.length - 1) : 0;
+  const activeItemId = open && items.length ? `${listId}-option-${activeIndexSafe}` : undefined;
+
+  const closeMenu = useCallback((restoreFocus = true) => {
+    setOpen(false);
+    setQuery("");
+    setActiveIndex(0);
+    if (restoreFocus) setFocusRequest((n) => n + 1);
+  }, []);
+
+  const openMenu = () => {
+    setQuery("");
+    const index = items.findIndex((item) => String(item.value) === String(value || ""));
+    setActiveIndex(index >= 0 ? index : 0);
+    setOpen(true);
+  };
+
+  const selectItem = (item) => {
+    onChange?.(String(item.value));
+    closeMenu();
+  };
+
+  useEffect(() => {
+    if (open) searchRef.current?.focus();
+  }, [open]);
+
+  useEffect(() => {
+    if (focusRequest > 0) triggerRef.current?.focus();
+  }, [focusRequest]);
+
+  useEffect(() => {
+    if (!open) return;
+    document.getElementById(`${listId}-option-${activeIndexSafe}`)?.scrollIntoView({ block: "nearest" });
+  }, [open, activeIndexSafe, listId]);
+
+  useEffect(() => {
+    if (!open) return undefined;
+    const onPointerDown = (event) => {
+      if (rootRef.current && !rootRef.current.contains(event.target)) closeMenu(false);
+    };
+    const onKeyDown = (event) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        closeMenu();
+      }
+    };
+    document.addEventListener("pointerdown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [open, closeMenu]);
+
+  const handleSearchKeyDown = (event) => {
+    const last = items.length - 1;
+    if (event.key === "ArrowDown") {
+      event.preventDefault();
+      setActiveIndex((i) => (i >= last ? 0 : i + 1));
+    } else if (event.key === "ArrowUp") {
+      event.preventDefault();
+      setActiveIndex((i) => (i <= 0 ? last : i - 1));
+    } else if (event.key === "Home") {
+      event.preventDefault();
+      setActiveIndex(0);
+    } else if (event.key === "End") {
+      event.preventDefault();
+      setActiveIndex(Math.max(last, 0));
+    } else if (event.key === "Enter") {
+      event.preventDefault();
+      if (items[activeIndexSafe]) selectItem(items[activeIndexSafe]);
+    } else if (event.key === "Tab") {
+      closeMenu(false);
+    }
+  };
+
+  const triggerLabel = selected
+    ? `${label}: ${String(selected.name || "Unnamed account")}${accountDisplayId(selected) ? `, ID ${accountDisplayId(selected)}` : ""}`
+    : label;
+
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <div className="relative inline-flex max-w-full items-center">
-        <select
-          aria-label={label}
-          value={value || ""}
-          onChange={(e) => onChange?.(e.target.value)}
-          className="h-9 max-w-[280px] appearance-none rounded-lg border border-slate-200 bg-white pl-3 pr-8 text-[12px] font-medium text-slate-700 outline-none hover:border-slate-300 focus:border-orange-400 focus:ring-2 focus:ring-orange-100"
+      <div className="relative inline-flex max-w-full items-center" ref={rootRef}>
+        <button
+          ref={triggerRef}
+          type="button"
+          aria-label={triggerLabel}
+          aria-haspopup="listbox"
+          aria-expanded={open}
+          aria-controls={open ? listId : undefined}
+          onClick={() => (open ? closeMenu() : openMenu())}
+          onKeyDown={(e) => {
+            if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+              e.preventDefault();
+              if (!open) openMenu();
+            }
+          }}
+          className="flex h-9 max-w-[280px] items-center rounded-lg border border-slate-200 bg-white pl-3 pr-8 text-left text-[12px] font-medium text-slate-700 outline-none hover:border-slate-300 focus:border-orange-400 focus:ring-2 focus:ring-orange-100"
         >
-          <option value="">Select an ad account</option>
-          {accounts.map((a) => (
-            <option key={a.id || a.metaAccountId} value={a.metaAccountId || a.id}>
-              {a.name} · {String(a.metaAccountId || "").replace(/^act_/, "")}
-            </option>
-          ))}
-        </select>
-        <ChevronDown size={13} className="pointer-events-none absolute right-2.5 text-slate-400" />
+          <span className="min-w-0 truncate">{selected ? `${selected.name} · ${accountDisplayId(selected)}` : "Select an ad account"}</span>
+          <ChevronDown size={13} className="pointer-events-none absolute right-2.5 shrink-0 text-slate-400" aria-hidden="true" />
+        </button>
+        {open && (
+          <div className="absolute left-0 top-full z-30 mt-1.5 w-[280px] max-w-[calc(100vw-2rem)] overflow-hidden rounded-lg border border-slate-200 bg-white shadow-lg">
+            <div className="border-b border-slate-100 p-2">
+              <div className="relative">
+                <Search size={13} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" aria-hidden="true" />
+                <input
+                  ref={searchRef}
+                  type="search"
+                  role="combobox"
+                  aria-label={`Search ${label.toLowerCase()}s by name or ID`}
+                  aria-haspopup="listbox"
+                  aria-autocomplete="list"
+                  aria-expanded="true"
+                  aria-controls={listId}
+                  aria-activedescendant={activeItemId}
+                  autoComplete="off"
+                  value={query}
+                  onChange={(e) => { setQuery(e.target.value); setActiveIndex(0); }}
+                  onKeyDown={handleSearchKeyDown}
+                  placeholder="Search by name or account ID"
+                  className="h-8 w-full rounded-md border border-slate-200 bg-white pl-7 pr-2 text-[11px] text-slate-700 outline-none placeholder:text-slate-400 focus:border-orange-400 focus:ring-2 focus:ring-orange-100"
+                />
+              </div>
+            </div>
+            <div id={listId} role="listbox" aria-label={`${label} options`} className="max-h-60 overflow-y-auto p-1">
+              {items.length === 0 ? (
+                <div className="px-3 py-5 text-center">
+                  <p className="text-[11px] font-medium text-slate-600">No matching account found</p>
+                  <p className="mt-1 text-[10px] text-slate-400">Try a different name or account ID.</p>
+                </div>
+              ) : items.map((item, index) => {
+                const isSelected = String(item.value) === String(value || "");
+                return (
+                  <div
+                    key={item.value || "clear"}
+                    id={`${listId}-option-${index}`}
+                    role="option"
+                    aria-selected={isSelected}
+                    onMouseEnter={() => setActiveIndex(index)}
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() => selectItem(item)}
+                    className={`flex cursor-pointer items-center justify-between gap-2 rounded-md px-2.5 py-2 text-[12px] ${
+                      index === activeIndexSafe ? "bg-orange-50 text-orange-700" : "text-slate-700 hover:bg-slate-50"
+                    }`}
+                  >
+                    <span className="min-w-0 truncate">{item.name}</span>
+                    <span className="flex shrink-0 items-center gap-1.5">
+                      {item.id && <span className="text-[10px] text-slate-400">ID {item.id}</span>}
+                      {isSelected && <Check size={12} className="text-orange-500" aria-hidden="true" />}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+            <span className="sr-only" role="status" aria-live="polite">
+              {query.trim() ? `${filteredAccounts.length} matching account${filteredAccounts.length === 1 ? "" : "s"}` : ""}
+            </span>
+          </div>
+        )}
       </div>
       {selected && (
         <div className="flex flex-wrap items-center gap-2 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5">
           <StatusPill status={selected.status || selected.statusLabel || selected.accountStatus} health={selected.health} />
-          <span className="text-[10px] text-slate-400">ID {String(selected.metaAccountId || "").replace(/^act_/, "")}</span>
+          <span className="text-[10px] text-slate-400">ID {accountDisplayId(selected)}</span>
           <span className="text-[10px] font-medium text-slate-500">{selected.currency || "USD"}</span>
           {selected.creditStatus === "available" && (
             <span className="text-[10px] text-slate-500">Credit {formatMoney(selected.credit ?? selected.prepaidBalance, selected.currency)}</span>
