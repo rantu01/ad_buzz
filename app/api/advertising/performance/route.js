@@ -8,7 +8,6 @@ export async function GET(request) {
     const auth = await requireCustomer(request);
     if (!auth.ok) return authFailure(auth);
     const params = readParams(request);
-    if (!params.accountId) return fail("An ad account must be selected.", 400);
     const data = await getPerformanceView({
       uid: auth.uid,
       accountId: params.accountId,

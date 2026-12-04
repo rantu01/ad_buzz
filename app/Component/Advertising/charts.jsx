@@ -4,7 +4,7 @@ import React from "react";
 import {
   Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis,
 } from "recharts";
-import { EmptyState, LoadingRows, formatMoney, formatNumber, formatPercent } from "./ui";
+import { EmptyState, ErrorState, LoadingRows, formatMoney, formatNumber, formatPercent } from "./ui";
 
 const METRIC_FORMAT = {
   spend: (v) => formatMoney(v),
@@ -86,8 +86,9 @@ export function labelFor(key) {
 
 const COLORS = ["#F48E2B", "#FBBF24", "#94A3B8", "#3B82F6", "#10B981", "#8B5CF6", "#EC4899"];
 
-export function BreakdownBars({ rows = [], loading = false, currency = "USD", emptyMessage = "No breakdown data available from Meta for this period." }) {
+export function BreakdownBars({ rows = [], loading = false, currency = "USD", emptyMessage = "No breakdown data available from Meta for this period.", error = null, onRetry }) {
   if (loading) return <LoadingRows rows={4} cols={2} />;
+  if (error) return <ErrorState message={error} onRetry={onRetry} />;
   const list = (rows || []).filter((r) => Number(r.spend) > 0 || Number(r.impressions) > 0);
   if (!list.length) return <EmptyState compact icon={AreaChart} title="No data" message={emptyMessage} />;
   const max = Math.max(...list.map((r) => Number(r.spend) || 0), 1);

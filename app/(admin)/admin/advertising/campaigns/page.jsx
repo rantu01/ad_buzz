@@ -4,7 +4,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import Swal from "sweetalert2";
 import { Download, BarChart3, Wallet, MousePointerClick, TrendingUp } from "lucide-react";
 import {
-  Card, MetricCard, ErrorState, EmptyState, Skeleton, SkeletonPage, SkeletonMetric, formatMoney, formatNumber, formatPercent,
+  Card, MetricCard, ErrorState, EmptyState, Skeleton, SkeletonMetric, formatMoney, formatNumber, formatPercent,
 } from "@/app/Component/Advertising/ui";
 import {
   AccountSelector, DateRangeControl, RefreshButton, SearchInput, MetricTabs,
@@ -22,12 +22,23 @@ const COLUMNS = [
 ];
 
 export default function AdminCampaignsPage() {
+  // Compact, projected account list. The campaigns request does not wait for
+  // it: with no explicit accountId the service resolves the first accessible
+  // account on the server, so both requests start in the same render.
   const accountsQ = useAdvertisingData("/api/admin/advertising/accounts?limit=500");
   const accounts = useMemo(() => accountsQ.data?.accounts || [], [accountsQ.data]);
   const [accountId, setAccountId] = useState("");
   const [queryAccount, setQueryAccount] = useState("");
-  const activeAccountId = accountId || queryAccount || accounts[0]?.metaAccountId || "";
   const [customerUid, setCustomerUid] = useState("all");
+  const visibleAccounts = useMemo(
+    () => (customerUid === "all" ? accounts : accounts.filter((a) => a.uid === customerUid)),
+    [accounts, customerUid]
+  );
+  const activeAccountId = accountId || queryAccount || visibleAccounts[0]?.metaAccountId || "";
+  // When a customer filter is active the server must not fall back to the
+  // global first account; pin the first account of the filtered list.
+  const effectiveAccountId = accountId || queryAccount || (customerUid !== "all" ? visibleAccounts[0]?.metaAccountId || "" : "");
+
   const [status, setStatus] = useState("all");
   const [type, setType] = useState("campaigns");
   const [search, setSearch] = useState("");
@@ -35,9 +46,14 @@ export default function AdminCampaignsPage() {
   const [range, setRange] = useState("last_30d");
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
-  const [revision, setRevision] = useState(0);
+  const [refreshToken, setRefreshToken] = useState(0);
   const [busyId, setBusyId] = useState(null);
   const action = useAdvertisingAction();
+
+  // Cursor stack: one Meta page is fetched at a time, and the cursor is only
+  // kept in React state (Meta cursors are short-lived and must not be stored).
+  const [cursors, setCursors] = useState([""]);
+  const cursor = cursors[cursors.length - 1];
 
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -45,26 +61,29 @@ export default function AdminCampaignsPage() {
     if (id) queueMicrotask(() => setQueryAccount(id));
   }, []);
 
-  const visibleAccounts = customerUid === "all" ? accounts : accounts.filter((a) => a.uid === customerUid);
+  // Any filter change invalidates the cursor chain. Reset in the handlers
+  // (rather than an effect) so React never renders a stale cursor with new
+  // filters and no cascading state update is scheduled from an effect.
+  const resetPaging = () => setCursors([""]);
+
   const customerOptions = useMemo(() => {
     const map = new Map();
-    accounts.forEach((a) => { if (a.uid) map.set(a.uid, (accountsQ.data?.accounts || []).find((x) => x.uid === a.uid)?.email || a.uid); });
+    for (const a of accounts) if (a.uid) map.set(a.uid, a.email || a.uid);
     return [...map.entries()];
-  }, [accounts, accountsQ.data]);
+  }, [accounts]);
 
   const url = useMemo(() => {
-    if (!activeAccountId) return null;
-    const p = new URLSearchParams({ accountId: activeAccountId, type, status, search: debouncedSearch, range });
+    const p = new URLSearchParams({ type, status, search: debouncedSearch, range, limit: "25", page: String(cursors.length) });
     if (range === "custom") { p.set("from", from); p.set("to", to); }
-    if (revision) {
-      p.set("refresh", "1");
-      p.set("refreshKey", String(revision));
-    }
+    if (cursor) p.set("after", cursor);
+    if (effectiveAccountId) p.set("accountId", effectiveAccountId);
     return `/api/admin/advertising/campaigns?${p.toString()}`;
-  }, [activeAccountId, type, status, debouncedSearch, range, from, to, revision]);
-  const { data, loading, error, reload } = useAdvertisingData(url);
+  }, [effectiveAccountId, type, status, debouncedSearch, range, from, to, cursor, cursors.length]);
+  const { data, loading, error, reload } = useAdvertisingData(url, { refreshToken });
   const s = data?.summary || {};
   const currency = data?.account?.currency || "USD";
+  const pagination = data?.pagination || null;
+  const loadingMore = loading && Boolean(data);
 
   const handleToggle = async (campaign, next) => {
     const verb = next === "ACTIVE" ? "enable" : "pause";
@@ -83,6 +102,25 @@ export default function AdminCampaignsPage() {
     else await Swal.fire({ icon: "error", title: "Update failed", text: res.data?.message });
   };
 
+  const filterBar = (
+    <Card className="p-3.5">
+      {accountsQ.error && (
+        <div className="mb-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-[11px] text-red-700">
+          Unable to load ad accounts: {accountsQ.error}
+        </div>
+      )}
+      <div className="flex flex-wrap items-center gap-3">
+        {accountsQ.loading && !accountsQ.data ? <Skeleton h="9" w="64" /> : (
+          <AccountSelector accounts={visibleAccounts} value={activeAccountId} onChange={(v) => { setAccountId(v); resetPaging(); }} />
+        )}
+        <select aria-label="Filter by customer" value={customerUid} onChange={(e) => { setCustomerUid(e.target.value); setAccountId(""); setQueryAccount(""); resetPaging(); }} className="h-9 rounded-lg border border-slate-200 bg-white px-2 text-[11px] text-slate-600">
+          <option value="all">All customers</option>
+          {customerOptions.map(([uid, email]) => <option key={uid} value={uid}>{email}</option>)}
+        </select>
+      </div>
+    </Card>
+  );
+
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -92,87 +130,62 @@ export default function AdminCampaignsPage() {
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <button disabled={!data?.campaigns?.length} onClick={() => downloadCsv(`admin-campaigns-${activeAccountId}.csv`, toCsv(data.campaigns, COLUMNS))} className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-[11px] font-medium text-slate-600 hover:bg-slate-50 disabled:opacity-50"><Download size={13} /> Export</button>
-          <RefreshButton loading={loading} onClick={() => setRevision((v) => v + 1)} />
+          <RefreshButton loading={loading} onClick={() => setRefreshToken((v) => v + 1)} />
         </div>
       </div>
 
       {error && !data && <Card><ErrorState message={error} onRetry={reload} /></Card>}
+      {filterBar}
 
-      {accountsQ.loading ? (
-        <SkeletonPage title metrics={0} cards={0} />
-      ) : loading && !data ? (
-        <>
-          <Card className="p-3.5">
-            <div className="flex flex-wrap items-center gap-3">
-              <AccountSelector accounts={visibleAccounts} value={activeAccountId} onChange={setAccountId} />
-              <select aria-label="Filter by customer" value={customerUid} onChange={(e) => { setCustomerUid(e.target.value); setAccountId(""); setQueryAccount(""); }} className="h-9 rounded-lg border border-slate-200 bg-white px-2 text-[11px] text-slate-600">
-                <option value="all">All customers</option>
-                {customerOptions.map(([uid, email]) => <option key={uid} value={uid}>{email}</option>)}
-              </select>
-            </div>
-          </Card>
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
-            <SkeletonMetric index={0} />
-            <SkeletonMetric index={1} />
-            <SkeletonMetric index={2} />
-            <SkeletonMetric index={3} />
-            <SkeletonMetric index={4} />
-            <SkeletonMetric index={5} />
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+        {loading && !data ? (
+          Array.from({ length: 6 }, (_, i) => <SkeletonMetric key={i} index={i} />)
+        ) : (
+          <>
+            <MetricCard label="Total campaigns" value={formatNumber(s.totalCampaigns)} sub="Selected account" icon={BarChart3} />
+            <MetricCard label="Total spend" value={formatMoney(s.totalSpend, currency)} sub="Selected range" icon={Wallet} />
+            <MetricCard label="Impressions" value={formatNumber(s.impressions)} sub="All campaigns" icon={MousePointerClick} />
+            <MetricCard label="CTR (all)" value={formatPercent(s.ctr)} sub="Clicks / impressions" icon={MousePointerClick} />
+            <MetricCard label="ROAS (avg)" value={s.roas == null ? "—" : `${Number(s.roas).toFixed(2)}x`} sub="Purchase value / spend" icon={TrendingUp} />
+            <MetricCard label="Credit left" value={s.creditLeft == null ? "—" : formatMoney(s.creditLeft, currency)} sub="Where reliable data exists" icon={Wallet} />
+          </>
+        )}
+      </div>
+
+      <Card>
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-3 py-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <MetricTabs options={[{ value: "campaigns", label: "Campaigns" }, { value: "adsets", label: "Ad Sets" }, { value: "ads", label: "Ads" }]} value={type} onChange={(v) => { setType(v); resetPaging(); }} />
+            <select aria-label="Status filter" value={status} onChange={(e) => { setStatus(e.target.value); resetPaging(); }} className="h-8 rounded-lg border border-slate-200 bg-white px-2 text-[11px] text-slate-600">
+              <option value="all">All statuses</option><option value="ACTIVE">Active</option><option value="PAUSED">Paused</option><option value="ARCHIVED">Archived</option>
+            </select>
+            <DateRangeControl value={range} from={from} to={to} compact onChange={({ range: r, from: f, to: t }) => { setRange(r); setFrom(f); setTo(t); resetPaging(); }} />
           </div>
-          <Card>
-            <div className="border-b border-slate-100 px-3 py-3">
-              <div className="flex items-center gap-2">
-                <Skeleton h="8" w="24" />
-                <Skeleton h="8" w="32" />
-                <Skeleton h="8" w="40" />
-              </div>
-            </div>
-            <CampaignTable key={activeAccountId} campaigns={[]} loading />
-          </Card>
-        </>
-      ) : (
-        <>
-          <Card className="p-3.5">
-            {accountsQ.error && (
-              <div className="mb-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-[11px] text-red-700">
-                Unable to load ad accounts: {accountsQ.error}
-              </div>
-            )}
-            <div className="flex flex-wrap items-center gap-3">
-              <AccountSelector accounts={visibleAccounts} value={activeAccountId} onChange={setAccountId} />
-              <select aria-label="Filter by customer" value={customerUid} onChange={(e) => { setCustomerUid(e.target.value); setAccountId(""); setQueryAccount(""); }} className="h-9 rounded-lg border border-slate-200 bg-white px-2 text-[11px] text-slate-600">
-                <option value="all">All customers</option>
-                {customerOptions.map(([uid, email]) => <option key={uid} value={uid}>{email}</option>)}
-              </select>
-            </div>
-          </Card>
-
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
-            <MetricCard label="Total campaigns" value={formatNumber(s.totalCampaigns)} sub="Selected account" icon={BarChart3} loading={loading && !data} />
-            <MetricCard label="Total spend" value={formatMoney(s.totalSpend, currency)} sub="Selected range" icon={Wallet} loading={loading && !data} />
-            <MetricCard label="Impressions" value={formatNumber(s.impressions)} sub="All campaigns" icon={MousePointerClick} loading={loading && !data} />
-            <MetricCard label="CTR (all)" value={formatPercent(s.ctr)} sub="Clicks / impressions" icon={MousePointerClick} loading={loading && !data} />
-            <MetricCard label="ROAS (avg)" value={s.roas == null ? "—" : `${Number(s.roas).toFixed(2)}x`} sub="Purchase value / spend" icon={TrendingUp} loading={loading && !data} />
-            <MetricCard label="Credit left" value={s.creditLeft == null ? "—" : formatMoney(s.creditLeft, currency)} sub="Where reliable data exists" icon={Wallet} loading={loading && !data} />
-          </div>
-
-          <Card>
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-3 py-3">
-              <div className="flex flex-wrap items-center gap-2">
-                <MetricTabs options={[{ value: "campaigns", label: "Campaigns" }, { value: "adsets", label: "Ad Sets" }, { value: "ads", label: "Ads" }]} value={type} onChange={(v) => { setType(v); setRevision((r) => r + 1); }} />
-                <select aria-label="Status filter" value={status} onChange={(e) => setStatus(e.target.value)} className="h-8 rounded-lg border border-slate-200 bg-white px-2 text-[11px] text-slate-600">
-                  <option value="all">All statuses</option><option value="ACTIVE">Active</option><option value="PAUSED">Paused</option><option value="ARCHIVED">Archived</option>
-                </select>
-                <DateRangeControl value={range} from={from} to={to} compact onChange={({ range: r, from: f, to: t }) => { setRange(r); setFrom(f); setTo(t); }} />
-              </div>
-              <div className="w-44 sm:w-56"><SearchInput value={search} onChange={setSearch} placeholder="Search campaigns or ID" /></div>
-            </div>
-            {!activeAccountId ? <ErrorState message="Select an ad account to load campaigns." onRetry={accountsQ.reload} /> : (
-              <CampaignTable key={activeAccountId} campaigns={loading && data ? data.campaigns : (data?.campaigns || [])} loading={loading && !data} error={error} currency={currency} onToggle={handleToggle} busyId={busyId} canToggle={type === "campaigns"} onRetry={reload} />
-            )}
-          </Card>
-        </>
-      )}
+          <div className="w-44 sm:w-56"><SearchInput value={search} onChange={(v) => { setSearch(v); resetPaging(); }} placeholder="Search campaigns or ID" /></div>
+        </div>
+        {!activeAccountId && !accountsQ.loading ? <EmptyState title="No ad account" message="No ad account is available for this view." /> : (
+          <CampaignTable
+            key={`${type}:${status}:${debouncedSearch}:${range}:${cursor}:${cursors.length}`}
+            campaigns={data?.campaigns || []}
+            loading={loading && !data}
+            loadingMore={loadingMore}
+            error={error}
+            currency={currency}
+            onToggle={handleToggle}
+            busyId={busyId}
+            canToggle={type === "campaigns"}
+            onRetry={reload}
+            pagination={pagination ? {
+              page: pagination.page,
+              total: pagination.total,
+              hasMore: pagination.hasMore,
+              hasPrevious: cursors.length > 1,
+            } : null}
+            onNext={() => { if (data?.pagination?.nextCursor) setCursors((c) => [...c, data.pagination.nextCursor]); }}
+            onPrevious={() => setCursors((c) => (c.length > 1 ? c.slice(0, -1) : c))}
+          />
+        )}
+      </Card>
     </div>
   );
 }

@@ -9,7 +9,8 @@ export async function GET(request) {
     const auth = await requireStaff(request, PERMISSIONS.VIEW_AD_INSIGHTS);
     if (!auth.ok) return authFailure(auth);
     const params = readParams(request);
-    if (!params.accountId) return fail("An ad account must be selected.", 400);
+    // Breakdowns can be deferred to /api/admin/advertising/breakdowns so the
+    // metrics and trend chart do not wait for four extra Meta queries.
     const data = await getPerformanceView({
       staff: true,
       accountId: params.accountId,
@@ -17,6 +18,7 @@ export async function GET(request) {
       metric: params.metric,
       groupBy: params.groupBy,
       refresh: params.refresh,
+      breakdown: params.breakdown,
     });
     if (data?.ok === false) return fail(data.message, data.status);
     return ok(data);

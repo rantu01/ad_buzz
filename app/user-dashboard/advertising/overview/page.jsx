@@ -7,7 +7,7 @@ import {
   ArrowUpRight, ChevronRight, Plus, RefreshCw,
 } from "lucide-react";
 import {
-  Card, MetricCard, StatusPill, EmptyState, ErrorState, Skeleton, SkeletonPage, SkeletonMetric, SkeletonRow, formatMoney,
+  Card, MetricCard, StatusPill, EmptyState, ErrorState, SkeletonRow, formatMoney,
   formatNumber, formatDate,
 } from "@/app/Component/Advertising/ui";
 import { DateRangeControl, RefreshButton } from "@/app/Component/Advertising/controls";
@@ -17,19 +17,15 @@ export default function AdvertisingOverviewPage() {
   const [range, setRange] = useState("last_30d");
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
-  const [revision, setRevision] = useState(0);
+  const [refreshToken, setRefreshToken] = useState(0);
 
   const query = useMemo(() => {
     const params = new URLSearchParams({ range });
     if (range === "custom") { params.set("from", from); params.set("to", to); }
-    if (revision) {
-      params.set("refresh", "1");
-      params.set("refreshKey", String(revision));
-    }
     return `/api/advertising/overview?${params.toString()}`;
-  }, [range, from, to, revision]);
+  }, [range, from, to]);
 
-  const { data, loading, error, reload } = useAdvertisingData(query);
+  const { data, loading, error, reload } = useAdvertisingData(query, { refreshToken });
   const s = data?.summary || {};
   const currency = data?.accounts?.[0]?.currency || "USD";
 
@@ -49,16 +45,11 @@ export default function AdvertisingOverviewPage() {
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <DateRangeControl value={range} from={from} to={to} onChange={({ range: r, from: f, to: t }) => { setRange(r); if (f !== undefined) setFrom(f); if (t !== undefined) setTo(t); }} />
-          <RefreshButton loading={loading} onClick={() => setRevision((v) => v + 1)} />
+          <RefreshButton loading={loading} onClick={() => setRefreshToken((v) => v + 1)} />
         </div>
       </div>
 
       {error && !data && <Card><ErrorState message={error} onRetry={reload} /></Card>}
-
-      {loading && !data ? (
-        <SkeletonPage metrics={6} cards={4} />
-      ) : (
-        <>
 
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
         <MetricCard label="Ad accounts" value={formatNumber(s.adAccounts)} sub={`${s.activeAccounts ?? 0} active accounts`} icon={Megaphone} loading={loading && !data} index={0} />
@@ -103,6 +94,7 @@ export default function AdvertisingOverviewPage() {
         </Card>
 
         <Card title="Platforms" icon={Megaphone} action={<span className="text-[10px] text-slate-400">Meta only</span>}>
+          {loading && !data && <SkeletonRow count={4} />}
           <div className="divide-y divide-slate-100">
             {(data?.platforms || []).map((p) => (
               <div key={p.key} className="flex items-center justify-between gap-3 px-4 py-3">
@@ -148,6 +140,7 @@ export default function AdvertisingOverviewPage() {
 
       <div className="grid gap-4 lg:grid-cols-3">
         <Card title="Recent top-ups" icon={Wallet} action={<Link href="/user-dashboard/Payment-History" className="text-[10px] font-medium text-slate-500 hover:text-orange-600">View all</Link>}>
+          {loading && !data && <SkeletonRow count={3} />}
           {data && !data.recentTopUps?.length && <EmptyState compact icon={Wallet} title="No recent top-ups" message="Your wallet top-ups to ad accounts will appear here." />}
           {data?.recentTopUps?.length > 0 && (
             <div className="divide-y divide-slate-100">
@@ -210,8 +203,6 @@ export default function AdvertisingOverviewPage() {
           </div>
         </Card>
       </div>
-    </>
-  )}
   </div>
   );
 }

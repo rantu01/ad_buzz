@@ -11,13 +11,16 @@ export function CampaignTable({
   campaigns = [], loading = false, error = null, currency = "USD",
   onToggle, busyId = null, canToggle = true, onRetry, emptyTitle = "No campaigns found",
   emptyMessage = "This ad account has no campaigns for the selected filters.",
+  pagination = null, onNext, onPrevious, loadingMore = false,
 }) {
   const [selected, setSelected] = useState([]);
   const [page, setPage] = useState(1);
   const perPage = 12;
+  const serverPaged = Boolean(pagination);
   const pageCount = Math.max(1, Math.ceil(campaigns.length / perPage));
   const safePage = Math.min(page, pageCount);
-  const rows = campaigns.slice((safePage - 1) * perPage, safePage * perPage);
+  // Server-cursor mode receives exactly one page; never slice/pad it locally.
+  const rows = serverPaged ? campaigns : campaigns.slice((safePage - 1) * perPage, safePage * perPage);
   const allChecked = rows.length > 0 && rows.every((c) => selected.includes(c.id));
 
   const toggleAll = (checked) => {
@@ -91,14 +94,26 @@ export function CampaignTable({
           </tbody>
         </table>
       </div>
-      {pageCount > 1 && (
+      {(serverPaged || pageCount > 1) && (
         <div className="flex items-center justify-between border-t border-slate-100 px-4 py-2.5 text-[10px] text-slate-500">
-          <span>{selected.length} selected · {campaigns.length} campaigns</span>
-          <div className="flex items-center gap-1">
-            <button disabled={safePage === 1} onClick={() => setPage((p) => p - 1)} className="rounded p-1 hover:bg-slate-100 disabled:opacity-40" aria-label="Previous page"><ChevronLeft size={14} /></button>
-            <span>Page {safePage} of {pageCount}</span>
-            <button disabled={safePage === pageCount} onClick={() => setPage((p) => p + 1)} className="rounded p-1 hover:bg-slate-100 disabled:opacity-40" aria-label="Next page"><ChevronRight size={14} /></button>
-          </div>
+          <span>
+            {selected.length} selected · {serverPaged
+              ? (pagination.total != null ? `${pagination.total} campaigns` : `${campaigns.length} loaded`)
+              : `${campaigns.length} campaigns`}
+          </span>
+          {serverPaged ? (
+            <div className="flex items-center gap-1">
+              <button disabled={!pagination.hasPrevious || loadingMore} onClick={onPrevious} className="rounded p-1 hover:bg-slate-100 disabled:opacity-40" aria-label="Previous page"><ChevronLeft size={14} /></button>
+              <span>Page {pagination.page || 1}{loadingMore ? " · loading" : ""}</span>
+              <button disabled={!pagination.hasMore || loadingMore} onClick={onNext} className="rounded p-1 hover:bg-slate-100 disabled:opacity-40" aria-label="Next page"><ChevronRight size={14} /></button>
+            </div>
+          ) : (
+            <div className="flex items-center gap-1">
+              <button disabled={safePage === 1} onClick={() => setPage((p) => p - 1)} className="rounded p-1 hover:bg-slate-100 disabled:opacity-40" aria-label="Previous page"><ChevronLeft size={14} /></button>
+              <span>Page {safePage} of {pageCount}</span>
+              <button disabled={safePage === pageCount} onClick={() => setPage((p) => p + 1)} className="rounded p-1 hover:bg-slate-100 disabled:opacity-40" aria-label="Next page"><ChevronRight size={14} /></button>
+            </div>
+          )}
         </div>
       )}
     </div>

@@ -1,19 +1,35 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "@/app/Component/Auth/AuthProvider";
 import { authFetch } from "@/lib/authFetch";
 
+function withRefreshParam(url) {
+  const u = new URL(url, typeof window === "undefined" ? "http://localhost" : window.location.origin);
+  u.searchParams.set("refresh", "1");
+  const path = `${u.pathname}${u.search}`;
+  return path;
+}
+
 /** Authenticated GET for advertising APIs. Never renders fake/placeholder data. */
-export function useAdvertisingData(url, { enabled = true } = {}) {
+export function useAdvertisingData(url, { enabled = true, refreshToken = 0 } = {}) {
   const { user, loading: authLoading } = useAuth();
   const active = Boolean(enabled && url && user?.uid && !authLoading);
+  const forceOnce = useRef(false);
+  const lastToken = useRef(refreshToken);
+
   const query = useQuery({
     queryKey: ["advertising", user?.uid || "", url || ""],
     enabled: active,
     queryFn: async ({ signal }) => {
-      const res = await authFetch(url, { signal }, user);
+      // A refresh is a one-shot cache bypass. It is deliberately NOT part of
+      // the query key: putting `refreshKey` in the URL made every later filter
+      // change perform live Meta calls forever after the first Refresh click.
+      const force = forceOnce.current;
+      forceOnce.current = false;
+      const target = force ? withRefreshParam(url) : url;
+      const res = await authFetch(target, { signal }, user);
       const json = await res.json().catch(() => ({}));
       if (!res.ok || json.success === false) throw new Error(json.message || `Request failed (${res.status})`);
       return json;
@@ -24,7 +40,19 @@ export function useAdvertisingData(url, { enabled = true } = {}) {
     refetchOnReconnect: false,
     retry: false,
   });
+
   const refetch = query.refetch;
+
+  // Increment `refreshToken` from a Refresh button: the cached data is kept on
+  // screen while a single forced request runs against the same query key.
+  useEffect(() => {
+    if (refreshToken !== lastToken.current) {
+      lastToken.current = refreshToken;
+      forceOnce.current = true;
+      refetch();
+    }
+  }, [refreshToken, refetch]);
+
   const reload = useCallback(() => refetch(), [refetch]);
 
   return {

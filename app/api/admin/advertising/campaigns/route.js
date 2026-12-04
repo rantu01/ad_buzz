@@ -9,7 +9,8 @@ export async function GET(request) {
     const auth = await requireStaff(request, PERMISSIONS.VIEW_AD_INSIGHTS);
     if (!auth.ok) return authFailure(auth);
     const params = readParams(request);
-    if (!params.accountId) return fail("An ad account must be selected.", 400);
+    // accountId is optional: the service resolves the first accessible account,
+    // so this request can run in parallel with the account selector fetch.
     const data = await getCampaignView({
       staff: true,
       accountId: params.accountId,
@@ -18,6 +19,9 @@ export async function GET(request) {
       status: params.status,
       search: params.search,
       refresh: params.refresh,
+      page: params.page,
+      limit: params.limit,
+      after: params.after,
     });
     if (data?.ok === false) return fail(data.message, data.status);
     return ok(data);
