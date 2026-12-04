@@ -30,18 +30,16 @@ export default function AdminAdvertisingOverview() {
     return `/api/admin/advertising/overview?${p.toString()}`;
   }, [range, from, to]);
 
-  // Phase 1: account counts / health / requests / sync activity from local
-  // MongoDB only. Phase 2: spend, campaign totals and platform spend from Meta.
   const summaryQ = useAdvertisingData(summaryUrl, { refreshToken });
-  const fullQ = useAdvertisingData(fullUrl, { refreshToken });
-
+  const fullQ = useAdvertisingData(fullUrl, { enabled: Boolean(summaryQ.data?.partial) });
+  const fullData = summaryQ.data?.partial ? fullQ.data : null;
   const s = { ...(summaryQ.data?.summary || {}) };
-  const fullSummary = fullQ.data?.summary;
-  if (fullSummary) {
-    for (const [key, value] of Object.entries(fullSummary)) if (value != null) s[key] = value;
+  if (fullData?.summary) {
+    for (const [key, value] of Object.entries(fullData.summary)) if (value != null) s[key] = value;
   }
-  const data = fullQ.data || summaryQ.data;
-  const detailsLoading = fullQ.loading && !fullQ.data;
+  const data = fullData || summaryQ.data;
+  const detailsLoading = (summaryQ.loading && !summaryQ.data)
+    || Boolean(summaryQ.data?.partial && fullQ.loading && !fullQ.data);
   const initialLoading = summaryQ.loading && !summaryQ.data;
 
   return (
@@ -78,6 +76,8 @@ export default function AdminAdvertisingOverview() {
         <Card title="Platform breakdown" icon={BarChart3}>
           {detailsLoading ? <SkeletonRow count={4} /> : fullQ.error && !fullQ.data ? (
             <ErrorState message={fullQ.error} onRetry={fullQ.reload} />
+          ) : summaryQ.error && !data ? (
+            <ErrorState message={summaryQ.error} onRetry={summaryQ.reload} />
           ) : data?.platforms?.length ? (
             <div className="divide-y divide-slate-100">
               {data.platforms.map((p) => (

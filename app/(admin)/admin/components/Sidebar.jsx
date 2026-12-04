@@ -62,7 +62,7 @@ const SETTINGS_CHILDREN = [
 ];
 
 const ADVERTISING_CHILDREN = [
-  { label: "Overview", href: "/admin/advertising/overview" },
+  // { label: "Overview", href: "/admin/advertising/overview" },
   // { label: "Ad Accounts", href: "/admin/advertising/accounts" },
   { label: "Campaigns", href: "/admin/advertising/campaigns" },
   { label: "Performance", href: "/admin/advertising/performance" },
