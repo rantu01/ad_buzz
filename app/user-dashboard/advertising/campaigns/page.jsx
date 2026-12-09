@@ -11,6 +11,7 @@ import {
 } from "@/app/Component/Advertising/controls";
 import { CampaignTable, toCsv, downloadCsv } from "@/app/Component/Advertising/CampaignTable";
 import { useAdvertisingData, useAdvertisingAction, useDebouncedValue } from "@/app/Component/Advertising/useAdvertising";
+import CreativePreviewModal from "@/app/Component/Advertising/CreativePreviewModal";
 
 const CAMPAIGN_COLUMNS = [
   { label: "Campaign", value: (r) => r.name },
@@ -49,6 +50,7 @@ export default function CustomerCampaignsPage() {
   const [to, setTo] = useState("");
   const [refreshToken, setRefreshToken] = useState(0);
   const [busyId, setBusyId] = useState(null);
+  const [selectedAd, setSelectedAd] = useState(null);
   const action = useAdvertisingAction();
   const [cursors, setCursors] = useState([""]);
   const cursor = cursors[cursors.length - 1];
@@ -68,6 +70,7 @@ export default function CustomerCampaignsPage() {
   // Keep the address bar in sync when the customer switches accounts here.
   const handleAccountChange = (nextId) => {
     setAccountId(nextId);
+    setSelectedAd(null);
     resetPaging();
     if (typeof window !== "undefined") {
       const params = new URLSearchParams(window.location.search);
@@ -177,7 +180,7 @@ export default function CustomerCampaignsPage() {
       <Card>
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-3 py-3">
           <div className="flex flex-wrap items-center gap-2">
-            <MetricTabs options={[{ value: "campaigns", label: "Campaigns" }, { value: "adsets", label: "Ad Sets" }, { value: "ads", label: "Ads" }]} value={type} onChange={(v) => { setType(v); resetPaging(); }} />
+            <MetricTabs options={[{ value: "campaigns", label: "Campaigns" }, { value: "adsets", label: "Ad Sets" }, { value: "ads", label: "Ads" }]} value={type} onChange={(v) => { setType(v); if (v !== "ads") setSelectedAd(null); resetPaging(); }} />
             <select aria-label="Active filter" value={status} onChange={(e) => { setStatus(e.target.value); resetPaging(); }} className="h-8 rounded-lg border border-slate-200 bg-white px-2 text-[11px] text-slate-600 outline-none focus:border-orange-400">
               <option value="all">All statuses</option>
               <option value="ACTIVE">Active</option>
@@ -187,7 +190,7 @@ export default function CustomerCampaignsPage() {
             <div className="hidden sm:block"><DateRangeControl value={range} from={from} to={to} compact onChange={({ range: r, from: f, to: t }) => { setRange(r); setFrom(f); setTo(t); resetPaging(); }} /></div>
           </div>
           <div className="flex items-center gap-2">
-            <div className="w-44 sm:w-56"><SearchInput value={search} onChange={(v) => { setSearch(v); resetPaging(); }} placeholder="Search campaigns or ID" /></div>
+            <div className="w-44 sm:w-56"><SearchInput value={search} onChange={(v) => { setSearch(v); resetPaging(); }} placeholder={`Search ${type === "ads" ? "ads" : type === "adsets" ? "ad sets" : "campaigns"} or ID`} /></div>
             <Filter size={13} className="hidden text-slate-300 md:block" />
           </div>
         </div>
@@ -213,6 +216,10 @@ export default function CustomerCampaignsPage() {
             onToggle={handleToggle}
             busyId={busyId}
             canToggle={type === "campaigns"}
+            onPreview={type === "ads" ? setSelectedAd : undefined}
+            entityLabel={type === "ads" ? "ads" : type === "adsets" ? "ad sets" : "campaigns"}
+            emptyTitle={type === "ads" ? "No ads found" : type === "adsets" ? "No ad sets found" : "No campaigns found"}
+            emptyMessage={`This ad account has no ${type === "ads" ? "ads" : type === "adsets" ? "ad sets" : "campaigns"} for the selected filters.`}
             onRetry={reload}
             pagination={pagination ? {
               page: pagination.page,
@@ -225,6 +232,12 @@ export default function CustomerCampaignsPage() {
           />
         )}
       </Card>
+      <CreativePreviewModal
+        ad={selectedAd}
+        accountId={activeAccountId}
+        currency={currency}
+        onClose={() => setSelectedAd(null)}
+      />
     </div>
   );
 }

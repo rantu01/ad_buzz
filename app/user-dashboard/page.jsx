@@ -7,7 +7,7 @@ import { useAuth } from "@/app/Component/Auth/AuthProvider";
 import { useSettings } from "@/app/Component/Settings/SettingsProvider";
 import useSSE from "@/app/Component/Hooks/useSSE";
 import { useUserAlerts } from "./components/UserAlertProvider";
-import { authJson } from "@/lib/authFetch";
+import { authFetch, authJson } from "@/lib/authFetch";
 import { formatDate } from "@/lib/dateFormat";
 import {
   ArrowUpRight,
@@ -19,7 +19,13 @@ import {
   LifeBuoy,
   Megaphone,
   Wallet,
+  BellRing,
+  X,
+  ExternalLink,
 } from "lucide-react";
+import NoticeProvider from "@/app/Component/Notices/NoticeProvider";
+import { useNotices } from "@/app/Component/Notices/NoticeProvider";
+import { formatNoticeDate } from "@/lib/noticeConstants";
 
 function SkeletonCard() {
   return (
@@ -58,6 +64,82 @@ function SkeletonTable({ rows = 3 }) {
   );
 }
 
+function NoticeWidget({ counts, unreadNotices, onOpenNotices }) {
+  if (counts.unread === 0 && counts.pendingAck === 0) return null;
+
+  const latestUnread = unreadNotices[0];
+
+  return (
+    <div className="fixed bottom-6 right-6 z-40 lg:bottom-24 lg:right-8">
+      <div className="relative">
+        {/* Main widget button */}
+        <button
+          type="button"
+          onClick={onOpenNotices}
+          className="group flex items-center gap-3 rounded-2xl border-2 bg-white px-4 py-3 shadow-xl transition-all duration-200 hover:shadow-2xl hover:-translate-y-0.5
+            {counts.pendingAck > 0 ? 'border-amber-400 ring-2 ring-amber-400/30' : 'border-amber-200'}"
+          aria-label={`${counts.unread} unread notice${counts.unread !== 1 ? 's' : ''}`}
+        >
+          <div className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${
+            counts.pendingAck > 0 ? 'bg-amber-100 text-amber-600 animate-pulse' : 'bg-amber-50 text-amber-600'
+          }`}>
+            <BellRing size={20} />
+          </div>
+          <div className="hidden sm:block text-left min-w-[200px]">
+            <p className="text-xs font-semibold text-slate-900">Notices &amp; Announcements</p>
+            <p className="mt-0.5 text-[11px] text-slate-500">
+              {counts.pendingAck > 0 ? (
+                <>
+                  <span className="font-semibold text-amber-700">{counts.pendingAck}</span> notice{counts.pendingAck !== 1 ? 's' : ''} require acknowledgement
+                </>
+              ) : (
+                <>
+                  <span className="font-semibold text-amber-700">{counts.unread}</span> unread notice{counts.unread !== 1 ? 's' : ''}
+                </>
+              )}
+            </p>
+          </div>
+          <ExternalLink size={16} className="text-slate-300 group-hover:text-amber-600 transition-colors" />
+        </button>
+
+        {/* Preview tooltip for latest unread notice */}
+        {latestUnread && (
+          <div className="absolute bottom-full right-0 mb-3 w-80 max-w-[320px] rounded-xl border border-amber-200 bg-white p-3 shadow-lg opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all duration-200 z-50">
+            <div className="flex items-start justify-between gap-2">
+              <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-semibold text-amber-700">
+                {latestUnread.type}
+              </span>
+              <span className="text-[10px] text-slate-400 whitespace-nowrap">
+                {formatNoticeDate(latestUnread.publishedAt)}
+              </span>
+            </div>
+            <h3 className="mt-2 font-semibold text-slate-900 text-sm line-clamp-1">{latestUnread.title}</h3>
+            <p className="mt-1 text-[11px] text-slate-500 line-clamp-2">
+              {(latestUnread.message
+                ? latestUnread.message.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 120)
+                : 'No message content') + '...'}
+            </p>
+            {latestUnread.requireAcknowledgement && (
+              <span className="mt-2 inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-1 text-[10px] font-semibold text-amber-700">
+                <BellRing size={10} /> Acknowledgement required
+              </span>
+            )}
+            <div className="mt-3 pt-2 border-t border-slate-100">
+              <button
+                type="button"
+                onClick={onOpenNotices}
+                className="w-full text-center text-xs font-semibold text-amber-700 hover:text-amber-900"
+              >
+                View all notices →
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
 const statusBadge = (status) => {
   const colors = {
     pending: "bg-amber-50 text-amber-700",
@@ -72,10 +154,15 @@ const statusBadge = (status) => {
 };
 
 // Greeting follows the client's local clock and is recomputed every minute so
-// it rolls over automatically at 5 AM, midday and 5 PM without a page reload.
-function greetingForHour(hour) {
-  if (hour >= 5 && hour < 12) return "Good Morning";
-  if (hour >= 12 && hour < 17) return "Good Afternoon";
+// it rolls over automatically at 11:01 AM, 4:01 PM without a page reload.
+function greetingForDate(date) {
+  const hour = date.getHours();
+  const minute = date.getMinutes();
+  // 12:00 AM – 11:00 AM: Good Morning (0:00-11:00)
+  if (hour < 11 || (hour === 11 && minute === 0)) return "Good Morning";
+  // 11:01 AM – 04:00 PM: Good Afternoon (11:01-16:00)
+  if (hour < 16 || (hour === 16 && minute === 0)) return "Good Afternoon";
+  // 04:01 PM – 11:59 PM: Good Evening (16:01-23:59)
   return "Good Evening";
 }
 
@@ -93,7 +180,7 @@ function useTimeGreeting() {
       document.removeEventListener("visibilitychange", onVisible);
     };
   }, []);
-  return greetingForHour(now.getHours());
+  return greetingForDate(now);
 }
 
 const SPENDING_PERIODS = ["Daily", "Weekly", "Monthly", "Quarterly", "Yearly"];
@@ -238,6 +325,23 @@ export default function UserDashboardPage() {
   const greeting = useTimeGreeting();
   const [period, setPeriod] = useState("Monthly");
   const { ticketUnread } = useUserAlerts();
+  const { counts, refresh: refreshNotices } = useNotices();
+
+  // Fetch unread notices for the widget preview
+  const [unreadNotices, setUnreadNotices] = useState([]);
+  useEffect(() => {
+    if (!uid) return;
+    authFetch(`/api/notices?unreadOnly=1&limit=5`, {}, user)
+      .then((res) => res.json())
+      .then((data) => {
+        if (data.success) setUnreadNotices(data.notices || []);
+      })
+      .catch(() => {});
+  }, [uid, user, counts.unread]);
+
+  const handleOpenNotices = () => {
+    router.push("/user-dashboard/notices");
+  };
 
   const formatMoney = (val) => {
     const n = Number(val || 0);
@@ -456,24 +560,54 @@ export default function UserDashboardPage() {
     { label: "Open Tickets", hint: "Conversations with our team", icon: LifeBuoy, href: "/user-dashboard/support-tickets", tone: "bg-amber-50 text-amber-600" },
   ];
 
-  return (
-    <div className="max-w-7xl mx-auto px-4 py-8 min-h-screen">
-      <div className="mb-8 flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
-        <div className="min-w-0">
-          <h1 className="mt-0.5 text-3xl font-bold text-slate-900">
-            Hello, {greeting} {dashboard.displayName || user.displayName || user.email?.split('@')[0] || 'Client'}
-          </h1>
-          <p className="mt-1 text-sm text-slate-600">Manage your ad accounts, balance and requests efficiently.</p>
-        </div>
-        <div className="flex flex-wrap items-center gap-3">
-          {error && <div className="bg-red-50 text-red-600 px-4 py-2 rounded-lg border border-red-200 text-sm">{error}</div>}
-          <button type="button" onClick={() => router.push("/user-dashboard/profile")}
-            className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-600 transition-colors duration-200 hover:border-secondary/50 hover:text-primary-700">
-            Profile settings <ChevronRight size={14} />
-          </button>
-        </div>
-      </div>
+  // Build wallet balance history from balance logs (excluding ad_account_topup which goes to spending chart)
+  const walletHistory = balanceLogs
+    .filter((log) => log.type !== "ad_account_topup")
+    .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
+    .slice(0, 5);
 
+  return (
+    <NoticeProvider>
+      <div className="max-w-7xl mx-auto px-4 py-8 min-h-screen">
+        <div className="mb-8 flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
+          <div className="min-w-0">
+            <h1 className="mt-0.5 text-3xl font-bold text-slate-900">
+              Hello, {greeting} {dashboard.displayName || user.displayName || user.email?.split('@')[0] || 'Client'}
+            </h1>
+            <p className="mt-1 text-sm text-slate-600">Manage your ad accounts, balance and requests efficiently.</p>
+          </div>
+          <div className="flex flex-wrap items-center gap-3">
+            {error && <div className="bg-red-50 text-red-600 px-4 py-2 rounded-lg border border-red-200 text-sm">{error}</div>}
+            <button type="button" onClick={() => router.push("/user-dashboard/profile")}
+              className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-600 transition-colors duration-200 hover:border-secondary/50 hover:text-primary-700">
+              Profile settings <ChevronRight size={14} />
+            </button>
+          </div>
+        </div>
+
+      {/* Notice Widget - Fixed corner widget for unread notices */}
+      <NoticeWidget counts={counts} unreadNotices={unreadNotices} onOpenNotices={handleOpenNotices} />
+
+      {/* Quick Actions - Moved to top after welcome area */}
+      <Panel title="Quick Actions" className="mb-8" bodyClassName="p-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          {quickActions.map(({ label, hint, icon: Icon, href, tone }) => (
+            <button key={label} type="button" onClick={() => router.push(href)}
+              className="group flex items-center gap-3 rounded-lg border border-transparent px-3 py-3 text-left transition-all duration-200 hover:border-slate-200 hover:bg-slate-50 hover:shadow-sm h-full">
+              <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-lg transition-transform duration-200 group-hover:scale-105 ${tone}`}>
+                <Icon size={18} />
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block text-sm font-semibold text-slate-900">{label}</span>
+                <span className="mt-0.5 block truncate text-xs text-slate-500">{hint}</span>
+              </span>
+              <ChevronRight size={15} className="shrink-0 text-slate-300 transition-all duration-200 group-hover:translate-x-0.5 group-hover:text-primary" />
+            </button>
+          ))}
+        </div>
+      </Panel>
+
+      {/* Stat Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5 mb-10">
         <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm flex flex-col justify-between">
           <div>
@@ -536,7 +670,8 @@ export default function UserDashboardPage() {
         </div>
       )}
 
-      <div className="space-y-5">
+      {/* Main Dashboard Sections */}
+      <div className="space-y-5 mb-8">
         <div className="grid grid-cols-1 gap-5 xl:grid-cols-3">
           <Panel
             title="Spending (USD)"
@@ -706,30 +841,47 @@ export default function UserDashboardPage() {
             )}
           </Panel>
 
-          <Panel title="Quick Actions" bodyClassName="p-3">
-            <div className="space-y-1">
-              {quickActions.map(({ label, hint, icon: Icon, href, tone }) => (
-                <button key={label} type="button" onClick={() => router.push(href)}
-                  className="group flex w-full items-center gap-3 rounded-lg border border-transparent px-2.5 py-2.5 text-left transition-all duration-200 hover:border-slate-200 hover:bg-slate-50 hover:shadow-sm">
-                  <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg transition-transform duration-200 group-hover:scale-105 ${tone}`}>
-                    <Icon size={17} />
-                  </span>
-                  <span className="min-w-0 flex-1">
-                    <span className="block text-xs font-semibold text-slate-900">{label}</span>
-                    <span className="mt-0.5 block truncate text-[11px] text-slate-500">{hint}</span>
-                  </span>
-                  <ChevronRight size={15} className="shrink-0 text-slate-300 transition-all duration-200 group-hover:translate-x-0.5 group-hover:text-primary" />
-                </button>
-              ))}
-            </div>
+          <Panel
+            title="Ad Account Overview"
+            bodyClassName="px-2 py-1"
+            action={<PanelLink onClick={() => router.push("/user-dashboard/ad-account")}>View all</PanelLink>}
+          >
+            {adAccounts.length === 0 ? (
+              <p className="px-2 py-6 text-center text-xs text-slate-500">No ad accounts yet.</p>
+            ) : (
+              adAccounts.slice(0, 4).map((account) => {
+                const spent = account.metaStatus != null ? Number(account.metaAmountSpent || 0) : Number(account.spent || 0);
+                const budget = account.metaSpendCap ?? account.spendCap ?? 0;
+                const remaining = account.remainingBalance != null ? Number(account.remainingBalance) : Number(budget) - spent;
+                const pct = budget > 0 ? (spent / Number(budget)) * 100 : 0;
+                return (
+                  <div key={account._id} className="border-b border-slate-50 px-2 py-2.5 last:border-0">
+                    <div className="flex items-center justify-between gap-2 mb-1">
+                      <span className="text-xs font-semibold text-slate-900 truncate">{account.metaAccountName || account.name || account.accountId || "Ad account"}</span>
+                      <span className="text-xs font-medium text-emerald-600 whitespace-nowrap">${formatMoney(remaining)} left</span>
+                    </div>
+                    <div className="h-1.5 bg-slate-100 rounded-full overflow-hidden">
+                      <div className="h-full bg-blue-500 transition-all duration-300" style={{ width: `${Math.min(pct, 100)}%` }} />
+                    </div>
+                    <div className="mt-1 flex justify-between text-[10px] text-slate-500">
+                      <span>Spent: ${formatMoney(spent)}</span>
+                      <span>Budget: ${formatMoney(budget)}</span>
+                    </div>
+                  </div>
+                );
+              })
+            )}
           </Panel>
         </div>
+      </div>
 
-        <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
-          <div className="flex items-center justify-between mb-4">
-            <h3 className="text-lg font-bold text-slate-900">Recent Deposits</h3>
-            <span onClick={() => router.push("/user-dashboard/deposits")} className="text-xs text-blue-600 font-medium cursor-pointer hover:underline">View All</span>
-          </div>
+      {/* Bottom Section: Recent Deposits (Left) & Wallet Balance History (Right) */}
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
+        {/* Recent Deposits */}
+        <Panel
+          title="Recent Deposits"
+          action={<span onClick={() => router.push("/user-dashboard/deposits")} className="text-xs text-blue-600 font-medium cursor-pointer hover:underline">View All</span>}
+        >
           {deposits.length === 0 ? (
             <p className="text-sm text-slate-500 py-2">No deposits registered yet.</p>
           ) : (
@@ -756,8 +908,51 @@ export default function UserDashboardPage() {
               </table>
             </div>
           )}
-        </div>
+        </Panel>
+
+        {/* Wallet Balance History */}
+        <Panel
+          title="Wallet Balance History"
+          action={<PanelLink onClick={() => router.push("/user-dashboard/balance-history")}>Statement</PanelLink>}
+        >
+          {walletHistory.length === 0 ? (
+            <p className="text-sm text-slate-500 py-2">No balance history yet.</p>
+          ) : (
+            <div className="space-y-2">
+              {walletHistory.map((log) => {
+                const isCredit = Number(log.amount || 0) > 0;
+                const typeLabels = {
+                  wallet_deposit: "Wallet Deposit",
+                  wallet_withdrawal: "Withdrawal",
+                  ad_account_topup: "Ad Account Top-up",
+                  ad_account_refund: "Ad Account Refund",
+                  balance_adjustment: "Balance Adjustment",
+                  manual_adjustment: "Manual Adjustment",
+                };
+                const label = typeLabels[log.type] || (log.type || "Transaction").replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
+                return (
+                  <button key={log._id} type="button" onClick={() => router.push("/user-dashboard/balance-history")}
+                    className="flex w-full items-center justify-between gap-3 rounded-lg px-2 py-2 text-left transition-colors duration-200 hover:bg-slate-50">
+                    <span className="flex min-w-0 items-center gap-2.5">
+                      <span className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full ${isCredit ? "bg-emerald-50 text-emerald-600" : "bg-rose-50 text-rose-600"}`}>
+                        {isCredit ? <Wallet size={13} /> : <ArrowUpRight size={13} />}
+                      </span>
+                      <span className="min-w-0">
+                        <span className="block truncate text-xs font-semibold text-slate-900">{label}</span>
+                        <span className="mt-0.5 block truncate text-[11px] text-slate-500">{log.description || formatDate(log.createdAt)}</span>
+                      </span>
+                    </span>
+                    <span className={`shrink-0 text-xs font-semibold ${isCredit ? "text-emerald-600" : "text-rose-600"}`}>
+                      {isCredit ? "+" : "-"} ${formatMoney(Math.abs(Number(log.amount || 0)))}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </Panel>
       </div>
     </div>
+    </NoticeProvider>
   );
 }

@@ -11,6 +11,7 @@ import {
 } from "@/app/Component/Advertising/controls";
 import { CampaignTable, toCsv, downloadCsv } from "@/app/Component/Advertising/CampaignTable";
 import { useAdvertisingData, useAdvertisingAction, useDebouncedValue } from "@/app/Component/Advertising/useAdvertising";
+import CreativePreviewModal from "@/app/Component/Advertising/CreativePreviewModal";
 
 const COLUMNS = [
   { label: "Campaign", value: (r) => r.name }, { label: "Status", value: (r) => r.status },
@@ -48,6 +49,7 @@ export default function AdminCampaignsPage() {
   const [to, setTo] = useState("");
   const [refreshToken, setRefreshToken] = useState(0);
   const [busyId, setBusyId] = useState(null);
+  const [selectedAd, setSelectedAd] = useState(null);
   const action = useAdvertisingAction();
 
   // Cursor stack: one Meta page is fetched at a time, and the cursor is only
@@ -111,9 +113,9 @@ export default function AdminCampaignsPage() {
       )}
       <div className="flex flex-wrap items-center gap-3">
         {accountsQ.loading && !accountsQ.data ? <Skeleton h="9" w="64" /> : (
-          <AccountSelector accounts={visibleAccounts} value={activeAccountId} onChange={(v) => { setAccountId(v); resetPaging(); }} />
+          <AccountSelector accounts={visibleAccounts} value={activeAccountId} onChange={(v) => { setAccountId(v); setSelectedAd(null); resetPaging(); }} />
         )}
-        <select aria-label="Filter by customer" value={customerUid} onChange={(e) => { setCustomerUid(e.target.value); setAccountId(""); setQueryAccount(""); resetPaging(); }} className="h-9 rounded-lg border border-slate-200 bg-white px-2 text-[11px] text-slate-600">
+        <select aria-label="Filter by customer" value={customerUid} onChange={(e) => { setCustomerUid(e.target.value); setAccountId(""); setQueryAccount(""); setSelectedAd(null); resetPaging(); }} className="h-9 rounded-lg border border-slate-200 bg-white px-2 text-[11px] text-slate-600">
           <option value="all">All customers</option>
           {customerOptions.map(([uid, email]) => <option key={uid} value={uid}>{email}</option>)}
         </select>
@@ -155,13 +157,13 @@ export default function AdminCampaignsPage() {
       <Card>
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-3 py-3">
           <div className="flex flex-wrap items-center gap-2">
-            <MetricTabs options={[{ value: "campaigns", label: "Campaigns" }, { value: "adsets", label: "Ad Sets" }, { value: "ads", label: "Ads" }]} value={type} onChange={(v) => { setType(v); resetPaging(); }} />
+            <MetricTabs options={[{ value: "campaigns", label: "Campaigns" }, { value: "adsets", label: "Ad Sets" }, { value: "ads", label: "Ads" }]} value={type} onChange={(v) => { setType(v); if (v !== "ads") setSelectedAd(null); resetPaging(); }} />
             <select aria-label="Status filter" value={status} onChange={(e) => { setStatus(e.target.value); resetPaging(); }} className="h-8 rounded-lg border border-slate-200 bg-white px-2 text-[11px] text-slate-600">
               <option value="all">All statuses</option><option value="ACTIVE">Active</option><option value="PAUSED">Paused</option><option value="ARCHIVED">Archived</option>
             </select>
             <DateRangeControl value={range} from={from} to={to} compact onChange={({ range: r, from: f, to: t }) => { setRange(r); setFrom(f); setTo(t); resetPaging(); }} />
           </div>
-          <div className="w-44 sm:w-56"><SearchInput value={search} onChange={(v) => { setSearch(v); resetPaging(); }} placeholder="Search campaigns or ID" /></div>
+          <div className="w-44 sm:w-56"><SearchInput value={search} onChange={(v) => { setSearch(v); resetPaging(); }} placeholder={`Search ${type === "ads" ? "ads" : type === "adsets" ? "ad sets" : "campaigns"} or ID`} /></div>
         </div>
         {!activeAccountId && !accountsQ.loading ? <EmptyState title="No ad account" message="No ad account is available for this view." /> : (
           <CampaignTable
@@ -174,6 +176,10 @@ export default function AdminCampaignsPage() {
             onToggle={handleToggle}
             busyId={busyId}
             canToggle={type === "campaigns"}
+            onPreview={type === "ads" ? setSelectedAd : undefined}
+            entityLabel={type === "ads" ? "ads" : type === "adsets" ? "ad sets" : "campaigns"}
+            emptyTitle={type === "ads" ? "No ads found" : type === "adsets" ? "No ad sets found" : "No campaigns found"}
+            emptyMessage={`This ad account has no ${type === "ads" ? "ads" : type === "adsets" ? "ad sets" : "campaigns"} for the selected filters.`}
             onRetry={reload}
             pagination={pagination ? {
               page: pagination.page,
@@ -186,6 +192,13 @@ export default function AdminCampaignsPage() {
           />
         )}
       </Card>
+      <CreativePreviewModal
+        ad={selectedAd}
+        accountId={activeAccountId}
+        admin
+        currency={currency}
+        onClose={() => setSelectedAd(null)}
+      />
     </div>
   );
 }

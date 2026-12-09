@@ -164,9 +164,9 @@ export default function DepositsPage() {
   return (
     <div className="mx-auto max-w-5xl">
       <div className="mb-8">
-        <p className="text-sm text-slate-500 font-medium uppercase tracking-wider">Payments</p>
-        <h1 className="text-3xl font-bold text-slate-900 mt-0.5">Make Payments</h1>
-        <p className="text-sm text-slate-600 mt-1">This balance can be used across all your ad accounts.</p>
+        {/* <p className="text-sm text-slate-500 font-medium uppercase tracking-wider">Payments</p> */}
+        <h1 className="text-3xl font-bold text-slate-900 mt-0.5">Add Funds</h1>
+        <p className="text-sm text-slate-600 mt-1">Funds to your Wallet using your preferred payment method.</p>
       </div>
 
       <div className="mb-8">
@@ -201,7 +201,7 @@ export default function DepositsPage() {
               <DollarSign className="h-5 w-5 text-blue-600" />
             </div>
             <div>
-              <p className="text-xs font-medium uppercase tracking-wider text-slate-500">Current Balance</p>
+              <p className="text-xs font-medium uppercase tracking-wider text-slate-500">Available Wallet Balance</p>
               {isLoadingBalance ? (
                 <div className="mt-1 h-6 w-28 animate-pulse rounded bg-slate-200" />
               ) : (
@@ -612,7 +612,7 @@ function Row({ label, value, highlight = false }) {
     <div className="flex items-center justify-between gap-2 text-sm">
       <span className="shrink-0 text-slate-500">{label}:</span>
       <span className="flex min-w-0 items-center gap-1.5">
-        <span className={`truncate font-medium ${highlight ? "text-secondary" : "text-slate-900"}`} title={value == null ? "" : String(value)}>
+        <span className={`font-medium break-all ${highlight ? "text-secondary" : "text-slate-900"}`} title={value == null ? "" : String(value)}>
           {value}
         </span>
         <button

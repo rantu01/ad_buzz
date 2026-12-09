@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import { resolveDateRange, previousRange } from "../lib/advertising/dateRange.js";
 import { classifyMetaError, toPublicError, MetaApiError } from "../lib/advertising/errors.js";
 import { normalizeAccountId, metaAccountId, META_ACCOUNT_STATUS } from "../lib/advertising/constants.js";
+import { toCreativePreview } from "../lib/advertising/creative.js";
 import {
   getLedgerWindow,
   isRangeCoveredByLedger,
@@ -74,6 +75,125 @@ describe("advertising identifiers and status metadata", () => {
     assert.equal(META_ACCOUNT_STATUS[1].health, "healthy");
     assert.equal(META_ACCOUNT_STATUS[202].health, "at-risk");
     assert.equal(META_ACCOUNT_STATUS[9999], undefined);
+  });
+});
+
+describe("ad creative preview mapping", () => {
+  it("uses supplied Meta creative data and resolves dynamic creative image hashes", () => {
+    const preview = toCreativePreview({
+      ad: {
+        id: "123",
+        name: "Spring offer",
+        effective_status: "ACTIVE",
+        account_id: "456",
+        preview_shareable_link: "https://fb.me/preview",
+        adset: { name: "Retargeting", campaign: { name: "Spring" } },
+      },
+      creative: {
+        id: "789",
+        object_story_spec: {
+          page_id: "321",
+          link_data: {
+            message: "A real offer",
+            name: "Shop today",
+            description: "Limited availability",
+            call_to_action: { type: "SHOP_NOW", value: { link: "https://shop.example/path" } },
+          },
+        },
+        asset_feed_spec: JSON.stringify({ images: [{ hash: "hash-1" }, { hash: "hash-2" }] }),
+        effective_object_story_id: "321_654",
+        instagram_permalink_url: "https://www.instagram.com/p/example/",
+      },
+      imageUrls: {
+        "hash-1": "https://cdn.example/one.jpg",
+        "hash-2": "https://cdn.example/two.jpg",
+      },
+      page: { name: "Example Page", picture: { data: { url: "https://cdn.example/profile.jpg" } } },
+      instagram: { username: "example" },
+    });
+
+    assert.equal(preview.ad.campaignName, "Spring");
+    assert.equal(preview.ad.adSetName, "Retargeting");
+    assert.equal(preview.creative.format, "Dynamic creative");
+    assert.equal(preview.creative.primaryText, "A real offer");
+    assert.equal(preview.creative.callToAction, "Shop Now");
+    assert.equal(preview.creative.media.length, 2);
+    assert.equal(preview.creative.facebookPostUrl, "https://fb.me/preview");
+    assert.equal(preview.creative.instagramUsername, "example");
+  });
+
+  it("omits unavailable fields and rejects unsafe media and destination URLs", () => {
+    const preview = toCreativePreview({
+      ad: { id: "123", name: "No asset" },
+      creative: {
+        id: "789",
+        object_story_id: "321_654",
+        image_url: "https://cdn.example/image.jpg?access_token=secret",
+        link_url: "javascript:alert(1)",
+      },
+    });
+
+    assert.equal(preview.creative.media[0].src, "https://cdn.example/image.jpg");
+    assert.equal(preview.creative.destinationUrl, null);
+    assert.equal(preview.creative.primaryText, null);
+    assert.equal(preview.ad.campaignName, null);
+    assert.equal(preview.creative.facebookPostUrl, null);
+  });
+
+  it("uses an available effective story when the creative has no story specification", () => {
+    const preview = toCreativePreview({
+      creative: { effective_object_story_id: "321_654" },
+      storyPost: {
+        message: "Post copy from Meta",
+        full_picture: "https://cdn.example/post.jpg",
+        permalink_url: "https://www.facebook.com/321_654",
+      },
+    });
+
+    assert.equal(preview.creative.primaryText, "Post copy from Meta");
+    assert.equal(preview.creative.media[0].src, "https://cdn.example/post.jpg");
+    assert.equal(preview.creative.facebookPostUrl, null);
+  });
+
+  it("recognizes video media returned on an effective story", () => {
+    const preview = toCreativePreview({
+      creative: { effective_object_story_id: "321_654" },
+      storyPost: {
+        attachments: {
+          data: [{
+            media: {
+              source: "https://video.example/ad.mp4",
+              image: { src: "https://cdn.example/poster.jpg" },
+            },
+          }],
+        },
+      },
+    });
+
+    assert.equal(preview.creative.format, "Video");
+    assert.deepEqual(preview.creative.media, [{
+      type: "video",
+      src: "https://video.example/ad.mp4",
+      poster: "https://cdn.example/poster.jpg",
+    }]);
+  });
+
+  it("identifies a carousel from story attachments rather than dynamic asset variations", () => {
+    const preview = toCreativePreview({
+      creative: {
+        object_story_spec: {
+          link_data: {
+            child_attachments: [
+              { image_url: "https://cdn.example/one.jpg" },
+              { image_url: "https://cdn.example/two.jpg" },
+            ],
+          },
+        },
+      },
+    });
+
+    assert.equal(preview.creative.format, "Carousel");
+    assert.equal(preview.creative.media.length, 2);
   });
 });
 

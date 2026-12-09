@@ -38,7 +38,7 @@ const navBottom = [
 ];
 
 const paymentChildren = [
-    { label: "Make Deposits", href: "/user-dashboard/deposits" },
+    { label: "Add Funds", href: "/user-dashboard/deposits" },
     { label: "Deposits History", href: "/user-dashboard/Payment-History" },
 ];
 

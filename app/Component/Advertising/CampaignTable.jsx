@@ -11,7 +11,8 @@ export function CampaignTable({
   campaigns = [], loading = false, error = null, currency = "USD",
   onToggle, busyId = null, canToggle = true, onRetry, emptyTitle = "No campaigns found",
   emptyMessage = "This ad account has no campaigns for the selected filters.",
-  pagination = null, onNext, onPrevious, loadingMore = false,
+  pagination = null, onNext, onPrevious, loadingMore = false, onPreview = null,
+  entityLabel = "campaigns",
 }) {
   const [selected, setSelected] = useState([]);
   const [page, setPage] = useState(1);
@@ -42,7 +43,7 @@ export function CampaignTable({
                 <input type="checkbox" aria-label="Select all campaigns" checked={allChecked} onChange={(e) => toggleAll(e.target.checked)} className="h-3.5 w-3.5 accent-orange-500" />
               </th>
               <th className="w-12 px-2 py-2.5">On/Off</th>
-              <th className="px-3 py-2.5">Campaign</th>
+              <th className="px-3 py-2.5">{entityLabel === "ads" ? "Ad" : entityLabel === "ad sets" ? "Ad Set" : "Campaign"}</th>
               <th className="px-3 py-2.5">Delivery</th>
               <th className="px-3 py-2.5 text-right">Results · Website Purchases</th>
               <th className="px-3 py-2.5 text-right">Cost Per Result</th>
@@ -75,7 +76,19 @@ export function CampaignTable({
                     />
                   </td>
                   <td className="max-w-[260px] px-3 py-2.5">
-                    <p className="truncate font-medium text-slate-800" title={c.name}>{c.name}</p>
+                    {onPreview ? (
+                      <button
+                        type="button"
+                        onClick={() => onPreview(c)}
+                        className="max-w-full truncate text-left font-medium text-slate-800 underline decoration-transparent underline-offset-2 hover:text-primary hover:decoration-current focus-visible:rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                        title={`Preview ${c.name}`}
+                        aria-label={`Preview ad: ${c.name}`}
+                      >
+                        {c.name}
+                      </button>
+                    ) : (
+                      <p className="truncate font-medium text-slate-800" title={c.name}>{c.name}</p>
+                    )}
                     <div className="mt-1 flex flex-wrap items-center gap-1.5">
                       <StatusPill status={isActive ? "Active" : c.status} />
                       {c.objective && <span className="text-[9px] text-slate-400">{String(c.objective).toLowerCase().replace(/_/g, " ")}</span>}
@@ -98,8 +111,8 @@ export function CampaignTable({
         <div className="flex items-center justify-between border-t border-slate-100 px-4 py-2.5 text-[10px] text-slate-500">
           <span>
             {selected.length} selected · {serverPaged
-              ? (pagination.total != null ? `${pagination.total} campaigns` : `${campaigns.length} loaded`)
-              : `${campaigns.length} campaigns`}
+              ? (pagination.total != null ? `${pagination.total} ${entityLabel}` : `${campaigns.length} loaded`)
+              : `${campaigns.length} ${entityLabel}`}
           </span>
           {serverPaged ? (
             <div className="flex items-center gap-1">

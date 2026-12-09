@@ -63,6 +63,10 @@ function compactInput(error) {
   return `h-[30px] w-full rounded-md border bg-white px-2.5 text-[11px] text-slate-800 outline-none transition placeholder:text-slate-400 focus:border-[#E24B0B] focus:ring-2 focus:ring-[#E24B0B]/10 ${error ? "border-rose-400" : "border-[#D9D9E3] hover:border-[#C2C2D0]"}`;
 }
 
+function textareaClass(error) {
+  return `w-full rounded-md border bg-white px-3 py-2 text-[11px] text-slate-800 outline-none transition placeholder:text-slate-400 focus:border-[#E24B0B] focus:ring-2 focus:ring-[#E24B0B]/10 ${error ? "border-rose-400" : "border-[#D9D9E3] hover:border-[#C2C2D0]"} resize-y`;
+}
+
 const toolbarButton = "inline-flex h-[28px] items-center gap-1 rounded-md border border-[#DCDCE5] bg-white px-2.5 text-[11px] font-medium text-slate-700 transition hover:bg-slate-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#E24B0B]";
 
 const submitButton = "inline-flex h-[28px] items-center gap-1 rounded-md bg-[#E24B0B] px-2.5 text-[11px] font-semibold text-white transition hover:bg-[#C93F08] active:scale-[0.98] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#9A3207] disabled:cursor-wait disabled:opacity-60";
@@ -750,7 +754,7 @@ export default function AdAccountRequestPage() {
                       placeholder="Type the requested information here…"
                       aria-invalid={!!infoError}
                       aria-describedby={infoError ? "aar-info-error" : undefined}
-                      className={`${inputClass(infoError)} resize-y`}
+                      className={textareaClass(infoError)}
                     />
                     {infoError && <p id="aar-info-error" className="text-xs font-medium text-rose-600" role="alert">{infoError}</p>}
                     <button type="submit" disabled={infoSubmitting} aria-busy={infoSubmitting} className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-slate-900 px-4 py-2 text-sm font-semibold text-white transition hover:bg-slate-700 disabled:opacity-60">

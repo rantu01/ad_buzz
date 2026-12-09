@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import Swal from "sweetalert2";
-import { BellRing, CalendarDays, CheckCheck, Eye, Inbox, Loader2, Megaphone } from "lucide-react";
+import { BellRing, CalendarDays, CheckCheck, Eye, Inbox, Loader2, Megaphone, AlertCircle, BookOpen, MailOpen } from "lucide-react";
 import { useAuth } from "@/app/Component/Auth/AuthProvider";
 import { authFetch } from "@/lib/authFetch";
 import { formatNoticeDate } from "@/lib/noticeConstants";
@@ -14,6 +14,7 @@ const LIMIT = 10;
 const FILTERS = [
   { key: "all", label: "All notices" },
   { key: "unread", label: "Unread" },
+  { key: "pending", label: "Awaiting acknowledgement" },
   { key: "important", label: "Important" },
 ];
 
@@ -25,9 +26,9 @@ function stripHtml(html = "") {
     .trim();
 }
 
-function SummaryCard({ icon: Icon, label, value, tone }) {
+function SummaryCard({ icon: Icon, label, value, tone, highlight = false }) {
   return (
-    <div className="flex items-center gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+    <div className={`flex items-center gap-3 rounded-xl border bg-white p-4 shadow-sm transition ${highlight ? "border-amber-300 ring-2 ring-amber-300/40 animate-pulse" : "border-slate-200"}`}>
       <span className={`flex h-10 w-10 items-center justify-center rounded-xl ${tone}`}>
         <Icon size={18} />
       </span>
@@ -36,6 +37,105 @@ function SummaryCard({ icon: Icon, label, value, tone }) {
         <p className="text-lg font-bold text-slate-900">{value}</p>
       </div>
     </div>
+  );
+}
+
+function NoticeCard({ notice, openingId, onOpen }) {
+  const read = Boolean(notice.recipient?.readAt);
+  const acknowledged = Boolean(notice.recipient?.acknowledgedAt);
+  const needsAck = notice.requireAcknowledgement && !acknowledged;
+  const isOpening = openingId === notice._id;
+
+  return (
+    <article
+      key={notice._id}
+      className={`rounded-2xl border bg-white p-5 shadow-sm transition hover:shadow relative ${
+        needsAck ? "border-amber-300 ring-2 ring-amber-300/40 bg-amber-50/30" :
+        !read ? "border-amber-300 ring-1 ring-amber-200/60 bg-amber-50/20" :
+        "border-slate-200"
+      }`}
+    >
+      {/* Unread/Needs Action indicator bar */}
+      {(needsAck || !read) && (
+        <div className="absolute left-0 top-0 bottom-0 w-1 rounded-l-2xl bg-gradient-to-b from-amber-400 to-amber-500" />
+      )}
+
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="rounded-full bg-slate-100 px-2.5 py-1 text-[11px] font-semibold text-slate-600">
+              {notice.type}
+            </span>
+            {notice.isImportant && (
+              <span className="rounded-full bg-red-50 px-2.5 py-1 text-[11px] font-semibold text-red-600 flex items-center gap-1">
+                <AlertCircle size={10} /> Important
+              </span>
+            )}
+            {needsAck && (
+              <span className="rounded-full bg-amber-100 px-2.5 py-1 text-[11px] font-semibold text-amber-700 flex items-center gap-1">
+                <BookOpen size={10} /> Acknowledge required
+              </span>
+            )}
+            {!read && !needsAck && (
+              <span className="rounded-full bg-blue-50 px-2.5 py-1 text-[11px] font-semibold text-blue-700 flex items-center gap-1">
+                <MailOpen size={10} /> Unread
+              </span>
+            )}
+          </div>
+          <h2 className="mt-2 break-words text-sm font-bold text-slate-900 sm:text-base">{notice.title}</h2>
+          <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-500">
+            <span>Published {formatNoticeDate(notice.publishedAt)}</span>
+            {notice.effectiveAt && (
+              <span className="inline-flex items-center gap-1">
+                <CalendarDays size={12} /> Effective {formatNoticeDate(notice.effectiveAt, true)}
+              </span>
+            )}
+            {notice.expiresAt && (
+              <span className="inline-flex items-center gap-1 text-amber-600">
+                <AlertCircle size={10} /> Expires {formatNoticeDate(notice.expiresAt, true)}
+              </span>
+            )}
+          </div>
+        </div>
+        <div className="flex items-center gap-2 shrink-0">
+          {acknowledged && (
+            <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-700">
+              <CheckCheck size={12} /> Acknowledged
+            </span>
+          )}
+          {!acknowledged && needsAck && (
+            <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-amber-50 px-2.5 py-1 text-[11px] font-semibold text-amber-700 animate-pulse">
+              <BookOpen size={12} /> Pending
+            </span>
+          )}
+        </div>
+      </div>
+
+      <p className="mt-3 line-clamp-3 text-xs leading-relaxed text-slate-600">{stripHtml(notice.message)}</p>
+
+      {notice.structuredChanges?.length > 0 && (
+        <div className="mt-3">
+          <StructuredChanges notice={notice} compact />
+        </div>
+      )}
+
+      <div className="mt-4 flex items-center justify-between border-t border-slate-100 pt-3">
+        <p className="text-[11px] text-slate-400">{notice.company || "Ads Buzz"}</p>
+        <button
+          type="button"
+          disabled={isOpening}
+          onClick={() => onOpen(notice._id)}
+          className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition disabled:cursor-not-allowed disabled:opacity-60 ${
+            needsAck
+              ? "bg-amber-100 text-amber-800 hover:bg-amber-200 border border-amber-300"
+              : "bg-white text-slate-700 hover:bg-slate-50 border border-slate-200 hover:border-[#F48E2B] hover:text-[#C2410C]"
+          }`}
+        >
+          {isOpening ? <Loader2 size={14} className="animate-spin" aria-hidden="true" /> : <Eye size={14} />}
+          {isOpening ? "Opening…" : needsAck ? "Acknowledge" : "Read notice"}
+        </button>
+      </div>
+    </article>
   );
 }
 
@@ -56,6 +156,7 @@ export default function CustomerNoticesPage() {
     try {
       const params = new URLSearchParams({ page: String(page), limit: String(LIMIT) });
       if (filter === "unread") params.set("unreadOnly", "1");
+      if (filter === "pending") params.set("pendingAck", "1");
       if (filter === "important") params.set("importantOnly", "1");
       const res = await authFetch(`/api/notices?${params.toString()}`, {}, user);
       const data = await res.json().catch(() => ({}));
@@ -92,6 +193,9 @@ export default function CustomerNoticesPage() {
     }
   };
 
+  // Unread reminder banner
+  const showUnreadReminder = counts.unread > 0 || counts.pendingAck > 0;
+
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -108,10 +212,52 @@ export default function CustomerNoticesPage() {
         </div>
       </div>
 
+      {/* Unread/Pending Reminder Banner */}
+      {showUnreadReminder && (
+        <div className="rounded-xl border-2 border-amber-200 bg-amber-50 p-4 animate-slide-down">
+          <div className="flex items-start gap-3">
+            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-amber-100 text-amber-700">
+              {counts.pendingAck > 0 ? <BookOpen size={18} /> : <MailOpen size={18} />}
+            </div>
+            <div className="flex-1 min-w-0">
+              <p className="text-sm font-semibold text-amber-900">
+                {counts.pendingAck > 0
+                  ? `You have ${counts.pendingAck} notice${counts.pendingAck !== 1 ? "s" : ""} awaiting acknowledgement`
+                  : `You have ${counts.unread} unread notice${counts.unread !== 1 ? "s" : ""}`}
+              </p>
+              <p className="mt-1 text-xs text-amber-700">
+                {counts.pendingAck > 0
+                  ? "These notices require your confirmation. Click to acknowledge them."
+                  : "Click the \"Unread\" filter or any notice below to read them."}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => { setFilter(counts.pendingAck > 0 ? "pending" : "unread"); setPage(1); }}
+              className="shrink-0 rounded-lg bg-amber-100 px-3 py-1.5 text-xs font-semibold text-amber-800 hover:bg-amber-200 transition"
+            >
+              {counts.pendingAck > 0 ? "View Pending" : "View Unread"}
+            </button>
+          </div>
+        </div>
+      )}
+
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         <SummaryCard icon={BellRing} label="Total notices" value={counts.total} tone="bg-slate-100 text-slate-600" />
-        <SummaryCard icon={Inbox} label="Unread" value={counts.unread} tone="bg-amber-100 text-amber-700" />
-        <SummaryCard icon={CheckCheck} label="Awaiting acknowledgement" value={counts.pendingAck} tone="bg-orange-100 text-[#C2410C]" />
+        <SummaryCard
+          icon={Inbox}
+          label="Unread"
+          value={counts.unread}
+          tone="bg-amber-100 text-amber-700"
+          highlight={counts.unread > 0 && filter !== "unread"}
+        />
+        <SummaryCard
+          icon={CheckCheck}
+          label="Awaiting acknowledgement"
+          value={counts.pendingAck}
+          tone="bg-orange-100 text-[#C2410C]"
+          highlight={counts.pendingAck > 0 && filter !== "pending"}
+        />
       </div>
 
       <div className="flex flex-wrap items-center gap-2 border-b border-slate-200">
@@ -127,6 +273,11 @@ export default function CustomerNoticesPage() {
             }`}
           >
             {item.label}
+            {(item.key === "unread" && counts.unread > 0) || (item.key === "pending" && counts.pendingAck > 0) ? (
+              <span className="ml-1.5 inline-flex h-4 w-4 items-center justify-center rounded-full bg-red-500 text-[10px] font-bold text-white">
+                {item.key === "unread" ? counts.unread : counts.pendingAck}
+              </span>
+            ) : null}
           </button>
         ))}
         <span className="ml-auto text-xs text-slate-400">{meta.total} notice(s)</span>
@@ -148,77 +299,21 @@ export default function CustomerNoticesPage() {
             <BellRing size={22} />
           </span>
           <h3 className="mt-3 text-sm font-semibold text-slate-700">No notices here</h3>
-          <p className="mt-1 text-xs text-slate-500">Notices addressed to you will appear here.</p>
+          <p className="mt-1 text-xs text-slate-500">
+            {filter === "unread"
+              ? "All caught up! No unread notices."
+              : filter === "pending"
+              ? "No notices awaiting acknowledgement."
+              : filter === "important"
+              ? "No important notices at this time."
+              : "Notices addressed to you will appear here."}
+          </p>
         </div>
       ) : (
         <div className="space-y-3">
-          {items.map((notice) => {
-            const read = Boolean(notice.recipient?.readAt);
-            const acknowledged = Boolean(notice.recipient?.acknowledgedAt);
-            return (
-              <article
-                key={notice._id}
-                className={`rounded-2xl border bg-white p-5 shadow-sm transition hover:shadow ${
-                  read ? "border-slate-200" : "border-amber-300 ring-1 ring-amber-200/60"
-                }`}
-              >
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div className="min-w-0">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="rounded-full bg-slate-100 px-2.5 py-1 text-[11px] font-semibold text-slate-600">
-                        {notice.type}
-                      </span>
-                      {notice.isImportant ? (
-                        <span className="rounded-full bg-red-50 px-2.5 py-1 text-[11px] font-semibold text-red-600">
-                          Important
-                        </span>
-                      ) : null}
-                      {!read ? (
-                        <span className="rounded-full bg-amber-100 px-2.5 py-1 text-[11px] font-semibold text-amber-700">
-                          New
-                        </span>
-                      ) : null}
-                    </div>
-                    <h2 className="mt-2 break-words text-sm font-bold text-slate-900 sm:text-base">{notice.title}</h2>
-                    <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-500">
-                      <span>Published {formatNoticeDate(notice.publishedAt)}</span>
-                      {notice.effectiveAt ? (
-                        <span className="inline-flex items-center gap-1">
-                          <CalendarDays size={12} /> Effective {formatNoticeDate(notice.effectiveAt, true)}
-                        </span>
-                      ) : null}
-                    </div>
-                  </div>
-                  {acknowledged ? (
-                    <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-700">
-                      <CheckCheck size={12} /> Acknowledged
-                    </span>
-                  ) : null}
-                </div>
-
-                <p className="mt-3 line-clamp-2 text-xs leading-relaxed text-slate-600">{stripHtml(notice.message)}</p>
-
-                {notice.structuredChanges?.length > 0 ? (
-                  <div className="mt-3">
-                    <StructuredChanges notice={notice} compact />
-                  </div>
-                ) : null}
-
-                <div className="mt-4 flex items-center justify-between border-t border-slate-100 pt-3">
-                  <p className="text-[11px] text-slate-400">{notice.company || "Ads Buzz"}</p>
-                  <button
-                    type="button"
-                    disabled={openingId === notice._id}
-                    onClick={() => handleOpen(notice._id)}
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-700 transition hover:border-[#F48E2B] hover:text-[#C2410C] disabled:cursor-not-allowed disabled:opacity-60"
-                  >
-                    {openingId === notice._id ? <Loader2 size={14} className="animate-spin" aria-hidden="true" /> : <Eye size={14} />}
-                    {openingId === notice._id ? "Opening…" : "Read notice"}
-                  </button>
-                </div>
-              </article>
-            );
-          })}
+          {items.map((notice) => (
+            <NoticeCard notice={notice} openingId={openingId} onOpen={handleOpen} />
+          ))}
           <Pagination page={page} totalPages={meta.totalPages} onPageChange={setPage} />
         </div>
       )}
