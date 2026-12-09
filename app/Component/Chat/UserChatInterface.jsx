@@ -37,7 +37,7 @@ function HelpSections() {
         <h3 className="text-sm font-bold text-slate-900">Your team</h3>
         <div className="mt-3 flex items-center gap-3">
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/Adbuzz%20Icon%20Blue%402x%20(2).png" alt="" className="h-10 w-10 rounded-full object-cover" />
+          <img src="/Adbuzz%20Icon%20Blue%402x%20(2).png" alt="" className="h-10 w-10 p-1 rounded-full object-contain" />
           <div>
             <p className="text-sm font-semibold text-slate-900">Adsbuzz</p>
             <p className="text-xs text-slate-500">Support team</p>
@@ -148,9 +148,9 @@ export default function UserChatInterface({ compact = false, showSenderIdentity 
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ uid, conversationId: conversationIdRef.current }),
-        }).catch(() => {});
+        }).catch(() => { });
       }
-    } catch {}
+    } catch { }
     finally { if (!silent) setLoading(false); }
   }, [uid, applyPage]);
 
@@ -277,7 +277,7 @@ export default function UserChatInterface({ compact = false, showSenderIdentity 
     const payload = pendingPayloadRef.current.get(message.clientId);
     if (!payload) return;
     setMessages((prev) => prev.map((m) => m.clientId === message.clientId ? { ...m, status: "sending" } : m));
-    handleSend({ ...payload, clientId: message.clientId }).catch(() => {});
+    handleSend({ ...payload, clientId: message.clientId }).catch(() => { });
   }, [handleSend]);
 
   const jumpToMessage = useCallback(async (messageId) => {
@@ -311,7 +311,7 @@ export default function UserChatInterface({ compact = false, showSenderIdentity 
 
   const getAttachmentUrl = useCallback((attachment) =>
     `/api/user/chat/attachments?attachmentId=${encodeURIComponent(attachment?.id || "")}&uid=${encodeURIComponent(uid || "")}`,
-  [uid]);
+    [uid]);
 
   const startCall = (callType = "voice") => {
     if (!conversation?.conversationId) return;
@@ -331,21 +331,34 @@ export default function UserChatInterface({ compact = false, showSenderIdentity 
       <div className={`flex flex-col overflow-hidden border border-slate-200 bg-white ${compact ? "h-full rounded-xl" : "rounded-2xl shadow-sm"}`} style={compact ? undefined : { height: "calc(100vh - 140px)" }}>
         <div className="flex items-center justify-between border-b border-slate-200 px-4 py-3">
           <div className="flex items-center gap-3">
-            {conversation?.assignedStaffId ? (
-              <ChatParticipantAvatar
-                person={{ displayName: conversation.assignedStaffName || "Support", avatar: conversation.assignedStaffAvatar }}
-                size="h-9 w-9"
-                online={conversation.assignedStaffOnline}
-              />
-            ) : (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img src="/Adbuzz%20Icon%20Blue%402x%20(2).png" alt="Adsbuzz" className="h-9 w-9 rounded-full object-cover" />
-            )}
-            <div>
+            {/* Always show the Adsbuzz logo */}
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src="/Adbuzz%20Icon%20Blue%402x%20(2).png" alt="Adsbuzz" className="h-10 w-10 p-1 rounded-full object-contain" />
+            <div className="min-w-0">
               <p className="text-sm font-bold text-slate-900">Adsbuzz Live Chat</p>
-              <p className={`text-xs ${conversation?.assignedStaffOnline ? "text-green-600" : "text-slate-500"}`}>
-                {conversation?.assignedStaffId ? (conversation.assignedStaffOnline ? "Online" : "Offline") : "Support team"}
+              <p className="text-xs text-slate-500">
+                {conversation?.assignedStaffId ? (
+                  conversation.assignedStaffOnline ? (
+                    <span className="text-green-600">Online</span>
+                  ) : (
+                    <span>Support team</span>
+                  )
+                ) : (
+                  "Support team"
+                )}
               </p>
+              {conversation?.assignedStaffId && (
+                <div className="flex items-center gap-2 mt-1">
+                  <ChatParticipantAvatar
+                    person={{ displayName: conversation.assignedStaffName || "Support", avatar: conversation.assignedStaffAvatar }}
+                    size="h-7 w-7"
+                    online={conversation.assignedStaffOnline}
+                  />
+                  <span className="text-xs text-slate-500">
+                    {conversation.assignedStaffOnline ? "Your agent is online" : "Your agent is offline"}
+                  </span>
+                </div>
+              )}
             </div>
           </div>
           <div className="flex items-center gap-2">

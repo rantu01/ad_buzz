@@ -1,7 +1,7 @@
 ﻿"use client";
 
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { Phone, Video, Search, User as UserIcon, Info, Menu, ArrowLeft, X, MessageCircle } from "lucide-react";
+import { Phone, Video, Search, User as UserIcon, Info, Menu, ArrowLeft, X, MessageCircle, MessageCirclePlus } from "lucide-react";
 import { useAuth } from "@/app/Component/Auth/AuthProvider";
 import { useAdmin } from "../components/AdminProvider";
 import ChatMessageBubble from "@/app/Component/Chat/ChatMessageBubble";
@@ -17,6 +17,8 @@ import ChatInfoPanel from "@/app/Component/Chat/ChatInfoPanel";
 import ChatDateSeparator from "@/app/Component/Chat/ChatDateSeparator";
 import { CHAT_PAGE_SIZE, mergeOlderMessages, upsertMessage } from "@/lib/chatPagination";
 import { setActiveConversation } from "@/lib/activeChat";
+import { authFetch } from "@/lib/authFetch";
+import NewCustomerChatModal from "./components/NewCustomerChatModal";
 
 // Shared by the desktop right panel and the mobile information drawer.
 function CustomerInfoPanel({ selectedConv, staffList, assignTo, setStatus }) {
@@ -67,6 +69,7 @@ export default function AdminChatPage() {
   const [listOpen, setListOpen] = useState(false);
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [highlightedMessageId, setHighlightedMessageId] = useState(null);
+  const [newCustomerChatOpen, setNewCustomerChatOpen] = useState(false);
   const listRef = useRef(null);
   const highlightTimerRef = useRef(null);
   const messagesRef = useRef(messages);
@@ -174,6 +177,65 @@ export default function AdminChatPage() {
     finally { if (seq === openSeqRef.current) setLoading(false); }
     scheduleListRefresh();
   }, [uid, scheduleListRefresh, applyPage, restorePage, getState]);
+
+  const startCustomerConversation = useCallback(async (customer) => {
+    if (!uid || !customer?.uid) return;
+    const customerUid = customer.uid;
+    if (customerUid === uid) return;
+
+    // Check if conversation already exists
+    const existing = conversations.find((c) => c.customerId === customerUid);
+    if (existing) {
+      openConversation(existing);
+      return;
+    }
+
+    // Create a temporary conversation to show immediately
+    const temp = {
+      conversationId: `temp_${customerUid}`,
+      pending: true,
+      customerId: customerUid,
+      customerName: customer.displayName,
+      customerEmail: customer.email,
+      customerAvatar: customer.avatar,
+      customerOnline: customer.online,
+      assignedStaffId: uid,
+      assignedStaffName: user?.displayName || user?.email || "You",
+      status: "open",
+      lastMessage: "",
+      lastMessageAt: new Date().toISOString(),
+      unreadForStaff: 0,
+    };
+    setConversations((prev) => [temp, ...prev]);
+    openConversation(temp);
+
+    try {
+      const data = await authFetch("/api/admin/chat/conversations", {
+        method: "POST",
+        body: JSON.stringify({ uid, customerId: customerUid, customerName: customer.displayName, customerEmail: customer.email }),
+      }, user);
+      if (!data.success) throw new Error(data.message || "Could not create conversation");
+      const real = data.conversation;
+      // Replace temp with real conversation
+      setConversations((prev) => [
+        real,
+        ...prev.filter((c) => c.conversationId !== temp.conversationId && c.conversationId !== real.conversationId),
+      ]);
+      if (convIdRef.current === temp.conversationId || convIdRef.current === real.conversationId) {
+        openConversation(real);
+      }
+    } catch (err) {
+      setConversations((prev) => prev.filter((c) => c.conversationId !== temp.conversationId));
+      if (convIdRef.current === temp.conversationId) {
+        convIdRef.current = null;
+        selectedConvRef.current = null;
+        setSelectedId(null);
+        setSelectedConv(null);
+        setMessages([]);
+      }
+      Swal.fire({ toast: true, position: "top-end", icon: "error", title: err.message || "Could not start conversation", timer: 4000, showConfirmButton: false });
+    }
+  }, [uid, user, conversations, openConversation]);
 
   useEffect(() => { searchRef.current = search; }, [search]);
   useEffect(() => { messagesRef.current = messages; }, [messages]);
@@ -408,6 +470,13 @@ export default function AdminChatPage() {
               <button key={f} onClick={() => setStatusFilter(f)} className={`rounded-full px-2 py-1 text-[11px] font-medium ${statusFilter === f ? "bg-orange-500 text-white" : "bg-slate-100 text-slate-600"}`}>{f}</button>
             ))}
           </div>
+          <button
+            type="button"
+            onClick={() => setNewCustomerChatOpen(true)}
+            className="mt-2 flex w-full items-center justify-center gap-2 rounded-lg bg-orange-500 px-3 py-2 text-sm font-semibold text-white transition hover:bg-orange-600"
+          >
+            <MessageCirclePlus size={16} /> New conversation
+          </button>
         </div>
         <div className="admin-chat-scroll min-h-0 flex-1 overflow-y-auto">
           {conversations.map((c) => (
@@ -528,6 +597,12 @@ export default function AdminChatPage() {
           </aside>
         </div>
       )}
+
+      <NewCustomerChatModal
+        open={newCustomerChatOpen}
+        onClose={() => setNewCustomerChatOpen(false)}
+        onSelect={startCustomerConversation}
+      />
 
     </div>
   );
