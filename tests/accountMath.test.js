@@ -1,6 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { computeRemainingBalance, remainingBalanceSource } from "../lib/accountMath.js";
+import { computeRemainingBalance, dollarsToMetaSpendCapCents, remainingBalanceSource } from "../lib/accountMath.js";
 
 describe("computeRemainingBalance", () => {
   it("subtracts amount spent from spend cap", () => {
@@ -27,5 +27,12 @@ describe("remainingBalanceSource", () => {
     assert.equal(remainingBalanceSource(0), "meta");
     assert.equal(remainingBalanceSource(null), "unavailable");
     assert.equal(remainingBalanceSource(undefined), "unavailable");
+  });
+});
+
+describe("dollarsToMetaSpendCapCents", () => {
+  it("converts dollar amounts to Meta's cent-based spend cap units", () => {
+    assert.equal(dollarsToMetaSpendCapCents(500), 50000);
+    assert.equal(dollarsToMetaSpendCapCents(202.01), 20201);
   });
 });
