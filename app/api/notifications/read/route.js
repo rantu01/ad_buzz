@@ -1,25 +1,29 @@
 import { NextResponse } from "next/server";
+import { getAuthenticatedUser } from "@/lib/apiAuth";
 import {
   markNotificationsRead,
   markAllNotificationsRead,
   markNotificationsReadByRef,
   markNotificationsReadByTypes,
   countUnreadNotifications,
+  countUnreadAdAccountRequestNotifications,
 } from "@/lib/notificationModel";
 
-// Mark notification logs as read for one user.
-//   POST { uid, ids: [...] }               -> marks those rows read
-//   POST { uid, all: true }                -> marks every unread row read
-//   POST { uid, refType, refId }           -> marks rows for one ticket/deposit read
-//   POST { uid, types: [...] }             -> marks rows of those types read
+// Mark notification logs as read for the authenticated user only.
+//   POST { ids: [...] }                    -> marks those rows read
+//   POST { all: true }                     -> marks every unread row read
+//   POST { refType, refId }                -> marks rows for one referenced item read
+//   POST { types: [...] }                  -> marks rows of those types read
 // Responds with the fresh unread count so badges reconcile immediately.
 export async function POST(request) {
   try {
-    const body = await request.json();
-    const { uid, ids, all, refType, refId, types } = body;
-    if (!uid) {
-      return NextResponse.json({ success: false, message: "uid required" }, { status: 400 });
+    const auth = await getAuthenticatedUser(request);
+    if (!auth.ok) {
+      return NextResponse.json({ success: false, message: auth.message }, { status: auth.status });
     }
+    const body = await request.json();
+    const { ids, all, refType, refId, types } = body;
+    const uid = auth.uid;
     if (all) {
       await markAllNotificationsRead(uid);
     } else if (refType && refId) {
@@ -29,8 +33,11 @@ export async function POST(request) {
     } else if (Array.isArray(ids) && ids.length > 0) {
       await markNotificationsRead(uid, ids);
     }
-    const unread = await countUnreadNotifications(uid);
-    return NextResponse.json({ success: true, unread });
+    const [unread, requestUnread] = await Promise.all([
+      countUnreadNotifications(uid),
+      countUnreadAdAccountRequestNotifications(uid),
+    ]);
+    return NextResponse.json({ success: true, unread, requestUnread });
   } catch (error) {
     return NextResponse.json({ success: false, message: error.message }, { status: 500 });
   }

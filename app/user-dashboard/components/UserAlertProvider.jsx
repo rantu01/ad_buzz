@@ -4,6 +4,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState } 
 import useSSE from "@/app/Component/Hooks/useSSE";
 import { useNotificationSound } from "@/app/Component/Notifications/useNotificationSound";
 import { useAuth } from "@/app/Component/Auth/AuthProvider";
+import { authFetch } from "@/lib/authFetch";
 
 // Customer-side alert provider: mirrors the admin notification experience.
 // - `unread`/`items`: persistent notification log (tickets + deposits).
@@ -62,15 +63,12 @@ export default function UserAlertProvider({ children }) {
   const refresh = useCallback(async () => {
     if (!uid) return;
     try {
-      const res = await fetch(
-        `/api/notifications?uid=${encodeURIComponent(uid)}&limit=${DROPDOWN_LIMIT}`,
-        { cache: "no-store" }
-      );
+      const res = await authFetch(`/api/notifications?limit=${DROPDOWN_LIMIT}`, {}, user);
       applyState(await res.json());
     } catch {
       // Keep last known values; next event/poll/focus retries.
     }
-  }, [uid, applyState]);
+  }, [uid, user, applyState]);
 
   const refreshTickets = useCallback(async () => {
     if (!uid) return 0;
@@ -87,6 +85,8 @@ export default function UserAlertProvider({ children }) {
 
   useEffect(() => {
     if (!uid) return;
+    // Load server state on mount; the refresh updates state after its request.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     refresh();
     refreshTickets();
     const id = setInterval(() => { refresh(); refreshTickets(); }, POLL_MS);
@@ -133,11 +133,11 @@ export default function UserAlertProvider({ children }) {
     const nid = String(id);
     setItems((prev) => prev.map((n) => (String(n._id) === nid ? { ...n, read: true } : n)));
     try {
-      const res = await fetch("/api/notifications/read", {
+      const res = await authFetch("/api/notifications/read", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ uid, ids: [nid] }),
-      });
+        body: JSON.stringify({ ids: [nid] }),
+      }, user);
       const data = await res.json();
       if (typeof data.unread === "number") setUnread(data.unread);
       else refresh();
@@ -154,18 +154,18 @@ export default function UserAlertProvider({ children }) {
         refreshTickets();
       } catch { /* ticket badge reconciles on next refresh */ }
     }
-  }, [uid, refresh, refreshTickets]);
+  }, [uid, user, refresh, refreshTickets]);
 
   const markAllRead = useCallback(async () => {
     if (!uid) return;
     setUnread(0);
     setItems((prev) => prev.map((n) => ({ ...n, read: true })));
     try {
-      const res = await fetch("/api/notifications/read", {
+      const res = await authFetch("/api/notifications/read", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ uid, all: true }),
-      });
+        body: JSON.stringify({ all: true }),
+      }, user);
       const data = await res.json();
       if (typeof data.unread === "number") setUnread(data.unread);
       applyState(data);
@@ -182,7 +182,7 @@ export default function UserAlertProvider({ children }) {
       });
       refreshTickets();
     } catch { /* ticket badge reconciles on next refresh */ }
-  }, [uid, applyState, refresh, refreshTickets]);
+  }, [uid, user, applyState, refresh, refreshTickets]);
 
   // Mark every log row for one ticket/deposit as read (e.g. the customer
   // just opened that ticket). Updates the bell instantly from the server.
@@ -191,18 +191,18 @@ export default function UserAlertProvider({ children }) {
     const rid = String(refId);
     setItems((prev) => prev.map((n) => (n.refType === refType && String(n.refId) === rid ? { ...n, read: true } : n)));
     try {
-      const res = await fetch("/api/notifications/read", {
+      const res = await authFetch("/api/notifications/read", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ uid, refType, refId: rid }),
-      });
+        body: JSON.stringify({ refType, refId: rid }),
+      }, user);
       const data = await res.json();
       if (typeof data.unread === "number") setUnread(data.unread);
       else refresh();
     } catch {
       refresh();
     }
-  }, [uid, refresh]);
+  }, [uid, user, refresh]);
 
   // Mark every unread log row of the given types as read (e.g. all
   // ticket logs when "mark all read" is pressed on the tickets page).
@@ -210,18 +210,18 @@ export default function UserAlertProvider({ children }) {
     if (!uid || !Array.isArray(types) || types.length === 0) return;
     setItems((prev) => prev.map((n) => (types.includes(n.type) ? { ...n, read: true } : n)));
     try {
-      const res = await fetch("/api/notifications/read", {
+      const res = await authFetch("/api/notifications/read", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ uid, types }),
-      });
+        body: JSON.stringify({ types }),
+      }, user);
       const data = await res.json();
       if (typeof data.unread === "number") setUnread(data.unread);
       else refresh();
     } catch {
       refresh();
     }
-  }, [uid, refresh]);
+  }, [uid, user, refresh]);
 
   // Mark ticket(s) read for the customer (viewing a ticket clears its
   // unread state for them only — staff state is untouched).

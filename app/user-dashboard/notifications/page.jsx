@@ -5,13 +5,14 @@ import { useUserAlerts } from "../components/UserAlertProvider";
 import NotificationHistory from "@/app/Component/Notifications/NotificationHistory";
 import { useCallback, useEffect, useState } from "react";
 import { useAuth } from "@/app/Component/Auth/AuthProvider";
+import { authJson } from "@/lib/authFetch";
 
 const PAGE_LIMIT = 20;
 
 export default function CustomerNotificationsPage() {
   const { user, loading: authLoading } = useAuth();
   const router = useRouter();
-  const { markRead, markAllRead, refresh, notifSeq } = useUserAlerts();
+  const { markRead, markReadByRef, markAllRead, refresh, notifSeq } = useUserAlerts();
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(true);
   const [page, setPage] = useState(1);
@@ -25,14 +26,12 @@ export default function CustomerNotificationsPage() {
     setLoading(true);
     try {
       const params = new URLSearchParams({
-        uid: user.uid,
         page: String(targetPage),
         limit: String(PAGE_LIMIT),
       });
       if (targetFilter === "unread") params.set("unreadOnly", "1");
       else if (targetFilter && targetFilter !== "all") params.set("category", targetFilter);
-      const res = await fetch(`/api/notifications?${params}`, { cache: "no-store" });
-      const data = await res.json();
+      const { data } = await authJson(`/api/notifications?${params}`, {}, user);
       if (data.success) {
         setItems(data.notifications || []);
         setTotalPages(typeof data.totalPages === "number" ? data.totalPages : 1);
@@ -44,6 +43,8 @@ export default function CustomerNotificationsPage() {
   }, [user, page, filter]);
 
   useEffect(() => {
+    // Fetch the initial notification page after authentication resolves.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     if (user?.uid) load(1, filter);
     else if (!authLoading) setLoading(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -52,6 +53,8 @@ export default function CustomerNotificationsPage() {
   // A new arrival refreshes the current view (stays on unread rows when
   // that filter is active).
   useEffect(() => {
+    // Refresh on each new notification event.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     if (notifSeq > 0) load(page, filter);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [notifSeq]);
@@ -83,6 +86,12 @@ export default function CustomerNotificationsPage() {
   };
 
   const handleSelect = async (n) => {
+    if (n.refType === "ad_account_request" && n.refId) {
+      await markReadByRef("ad_account_request", String(n.refId));
+      try { window.sessionStorage.setItem("ab_open_ad_request", String(n.refId)); } catch {}
+      router.push(n.link || "/user-dashboard/ad-account-request");
+      return;
+    }
     await markRead(String(n._id), n.refType === "ticket" && n.refId ? { ticketDbId: String(n.refId) } : undefined);
     setItems((prev) => prev.map((x) => (String(x._id) === String(n._id) ? { ...x, read: true } : x)));
     setUnreadCount((c) => Math.max(0, c - (n.read ? 0 : 1)));
@@ -113,7 +122,7 @@ export default function CustomerNotificationsPage() {
       <div className="mb-8">
         <p className="text-sm text-slate-500 font-medium uppercase tracking-wider">Notifications</p>
         <h1 className="text-3xl font-bold text-slate-900 mt-0.5">Notification History</h1>
-        <p className="text-sm text-slate-600 mt-1">Ticket replies, stage changes and deposit updates.</p>
+        <p className="text-sm text-slate-600 mt-1">Ticket, deposit, and ad account request updates.</p>
       </div>
       <NotificationHistory
         items={items}

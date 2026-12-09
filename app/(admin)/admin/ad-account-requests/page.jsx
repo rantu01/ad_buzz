@@ -27,12 +27,19 @@ function StatusPill({ status }) {
   );
 }
 
+function websiteLinksForRequest(request) {
+  if (Array.isArray(request?.websitePageLinks) && request.websitePageLinks.length > 0) {
+    return request.websitePageLinks;
+  }
+  return request?.websitePageLink ? [request.websitePageLink] : [];
+}
+
 const inputBase = "min-h-[40px] w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800 outline-none transition placeholder:text-slate-400 focus:border-amber-500 focus:ring-2 focus:ring-amber-500/20 hover:border-slate-300";
 
 export default function AdminAdAccountRequestsPage() {
   const { user } = useAuth();
   const { profile, access } = useAdmin();
-  const { lastEventSeq } = useNotifications();
+  const { lastEventSeq, markReadByRef } = useNotifications();
   const role = profile?.role || "customer";
   const canManage =
     role === "admin" ||
@@ -65,7 +72,7 @@ export default function AdminAdAccountRequestsPage() {
   const loadPlatforms = useCallback(async () => {
     if (!user?.uid) return;
     try {
-      const { ok, data } = await authJson("/api/ad-account-requests/platforms", {}, user);
+      const { ok, data } = await authJson("/api/admin/platforms", {}, user);
       if (ok && data.success) setPlatforms(data.platforms || []);
     } catch { /* platform filter simply stays empty */ }
   }, [user]);
@@ -127,6 +134,7 @@ export default function AdminAdAccountRequestsPage() {
   }, [selected]);
 
   function openDetails(request, fetchFull = true) {
+    markReadByRef("ad_account_request", String(request._id));
     detailVersionRef.current += 1;
     const version = detailVersionRef.current;
     setSelected(request);
@@ -388,7 +396,7 @@ export default function AdminAdAccountRequestsPage() {
               <table className="min-w-[1400px] w-full text-sm">
                 <thead className="border-b border-slate-200 bg-slate-50/70">
                   <tr>
-                    {["Customer Name", "Customer Email", "Platform", "Ad Account Name", "Monthly Budget", "Product", "Business Manager ID", "Website / Page Link", "Request Date", "Status", "Actions"].map((h) => (
+                    {["Customer Name", "Customer Email", "Platform", "Ad Account Name", "Monthly Budget", "Product Type", "Product", "Business Manager ID", "Website / Page Links", "Request Date", "Status", "Actions"].map((h) => (
                       <th key={h} scope="col" className="whitespace-nowrap px-4 py-3 text-left text-[11px] font-bold uppercase tracking-wide text-slate-500">{h}</th>
                     ))}
                   </tr>
@@ -401,12 +409,17 @@ export default function AdminAdAccountRequestsPage() {
                       <td className="whitespace-nowrap px-4 py-3 text-slate-700">{request.platform}</td>
                       <td className="px-4 py-3 text-slate-800">{request.adAccountName}</td>
                       <td className="whitespace-nowrap px-4 py-3 text-slate-700">${Number(request.monthlyBudget || 0).toFixed(2)}</td>
+                      <td className="whitespace-nowrap px-4 py-3 text-slate-700">{request.productType || "—"}</td>
                       <td className="max-w-[160px] truncate px-4 py-3 text-slate-700" title={request.product}>{request.product}</td>
                       <td className="whitespace-nowrap px-4 py-3 font-mono text-xs text-slate-700">{request.businessManagerId}</td>
                       <td className="max-w-[180px] truncate px-4 py-3">
-                        <a href={request.websitePageLink} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-amber-700 hover:underline">
-                          {String(request.websitePageLink || "").replace(/^https?:\/\//, "")} <ExternalLink size={12} aria-hidden="true" />
-                        </a>
+                        {websiteLinksForRequest(request).length > 0 ? (
+                          <a href={websiteLinksForRequest(request)[0]} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-amber-700 hover:underline">
+                            {websiteLinksForRequest(request)[0].replace(/^https?:\/\//, "")}
+                            {websiteLinksForRequest(request).length > 1 ? ` +${websiteLinksForRequest(request).length - 1}` : ""}
+                            <ExternalLink size={12} aria-hidden="true" />
+                          </a>
+                        ) : "—"}
                       </td>
                       <td className="whitespace-nowrap px-4 py-3 text-slate-500">{formatDate(request.createdAt)}</td>
                       <td className="whitespace-nowrap px-4 py-3"><StatusPill status={request.status} /></td>
@@ -433,7 +446,7 @@ export default function AdminAdAccountRequestsPage() {
         onClose={() => setSelected(null)}
         onClick={(event) => { if (event.target === dialogRef.current) closeDetails(); }}
         aria-labelledby="aar-admin-detail-title"
-        className="w-[calc(100%-2rem)] max-w-3xl rounded-2xl border border-slate-200 bg-white p-0 text-slate-900 shadow-2xl backdrop:bg-slate-950/50"
+        className="fixed left-1/2 top-1/2 m-0 max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-3xl -translate-x-1/2 -translate-y-1/2 overflow-hidden rounded-2xl border border-slate-200 bg-white p-0 text-slate-900 shadow-2xl backdrop:bg-slate-950/50"
       >
         {selected && (
           <div>
@@ -467,6 +480,7 @@ export default function AdminAdAccountRequestsPage() {
                   ["Platform", selected.platform],
                   ["Ad Account Name", selected.adAccountName],
                   ["Monthly Budget", `$${Number(selected.monthlyBudget || 0).toFixed(2)}`],
+                  ["Product Type", selected.productType],
                   ["Product", selected.product],
                   ["Business Manager ID", selected.businessManagerId],
                   ["Request ID", String(selected._id)],
@@ -477,9 +491,13 @@ export default function AdminAdAccountRequestsPage() {
                   </div>
                 ))}
                 <div className="border-b border-slate-100 pb-2 sm:col-span-2">
-                  <dt className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">Website / Page Link</dt>
-                  <dd className="mt-1 break-all text-sm">
-                    <a className="text-amber-700 hover:underline" href={selected.websitePageLink} target="_blank" rel="noopener noreferrer">{selected.websitePageLink}</a>
+                  <dt className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">Website / Page Links</dt>
+                  <dd className="mt-1 space-y-1 break-all text-sm">
+                    {websiteLinksForRequest(selected).map((link, index) => (
+                      <a key={`${link}-${index}`} className="block text-amber-700 hover:underline" href={link} target="_blank" rel="noopener noreferrer">
+                        {link}
+                      </a>
+                    ))}
                   </dd>
                 </div>
               </dl>

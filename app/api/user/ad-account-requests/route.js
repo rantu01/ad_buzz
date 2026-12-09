@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { requireCustomer } from "@/lib/apiAuth";
 import { validateRequestPayload, validateCustomerInfo } from "@/lib/adAccountRequestConstants";
 import { findActivePlatform } from "@/lib/platformModel";
+import { findProductType } from "@/lib/productTypeModel";
 import {
   createRequest,
   getRequestsByCustomerId,
@@ -9,8 +10,9 @@ import {
   addCustomerInfo,
 } from "@/lib/adAccountRequestModel";
 import { createNotificationsForUids } from "@/lib/notificationModel";
-import { getStaffUids } from "@/lib/userModel";
+import { getStaffUidsForPermissions } from "@/lib/userModel";
 import { emitToChannel, emitToUser } from "@/lib/sseManager";
+import { PERMISSIONS } from "@/lib/permissions";
 
 function unauth(auth) {
   return NextResponse.json({ success: false, message: auth.message }, { status: auth.status });
@@ -18,7 +20,10 @@ function unauth(auth) {
 
 async function notifyStaff({ type, title, body, requestId }) {
   try {
-    const uids = await getStaffUids();
+    const uids = await getStaffUidsForPermissions([
+      PERMISSIONS.VIEW_AD_ACCOUNT_REQUESTS,
+      PERMISSIONS.MANAGE_AD_ACCOUNT_REQUESTS,
+    ]);
     if (uids.length === 0) return;
     const created = await createNotificationsForUids(uids, {
       role: "staff",
@@ -29,13 +34,12 @@ async function notifyStaff({ type, title, body, requestId }) {
       refType: "ad_account_request",
       refId: String(requestId),
     });
-    const byUid = new Map(created.map((n) => [String(n.uid), n]));
-    for (const uid of uids) {
-      emitToUser(uid, "notify", { notification: byUid.get(String(uid)) || { title, body, refType: "ad_account_request", refId: String(requestId) } });
+    for (const notification of created) {
+      emitToUser(notification.uid, "notify", { notification });
     }
     emitToChannel("admin:ad-account-requests", "request.updated", { requestId: String(requestId) });
-  } catch {
-    // Notifications are best-effort and must never fail the request itself.
+  } catch (error) {
+    console.error("[ad-account-requests] staff notification failed:", error?.message || error);
   }
 }
 
@@ -85,6 +89,14 @@ export async function POST(request) {
       );
     }
 
+    const productType = await findProductType(body.productType);
+    if (!productType) {
+      return NextResponse.json(
+        { success: false, message: "Please select a valid, active product type.", errors: { productType: "Select a product type from the list." } },
+        { status: 400 }
+      );
+    }
+
     const created = await createRequest({
       customerId: auth.uid,
       customerName: auth.user.displayName || auth.user.email || "Customer",
@@ -92,6 +104,8 @@ export async function POST(request) {
       ...check.value,
       platform: platform.name,
       platformId: platform.id,
+      productType: productType.name,
+      productTypeId: productType.id,
     });
 
     await notifyStaff({

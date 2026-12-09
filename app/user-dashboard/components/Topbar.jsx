@@ -13,7 +13,7 @@ export default function UserTopbar({ onToggle }) {
   const router = useRouter();
   const settings = useSettings();
   const [profile, setProfile] = useState(null);
-  const { unread, items, markRead, markAllRead, soundOn, toggleSound, refresh } = useUserAlerts();
+  const { unread, items, markRead, markReadByRef, markAllRead, soundOn, toggleSound, refresh } = useUserAlerts();
 
   const handleLogout = async () => {
     await logout();
@@ -58,11 +58,11 @@ export default function UserTopbar({ onToggle }) {
               unread={unread}
               items={items}
               title="Notifications"
-              subtitle="Ticket replies, stage changes & deposit updates"
+              subtitle="Ticket, deposit, and ad account request updates"
               emptyText="No new notifications."
               viewAllLabel="View all notifications"
               onOpen={refresh}
-              onSelect={(n) => {
+              onSelect={async (n) => {
                 if (!n) return;
                 // Ticket notifications always open the exact ticket, even
                 // when it sits on another page/filter of the ticket list.
@@ -78,7 +78,7 @@ export default function UserTopbar({ onToggle }) {
                 }
                 // Ad account request updates open the exact referenced request.
                 if (n.refType === "ad_account_request" && n.refId) {
-                  markRead(String(n._id));
+                  await markReadByRef("ad_account_request", String(n.refId));
                   try {
                     if (typeof window !== "undefined") {
                       window.sessionStorage.setItem("ab_open_ad_request", String(n.refId));

@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
-import { requireAdmin } from "@/lib/apiAuth";
+import { getAuthenticatedUser, requireAdmin } from "@/lib/apiAuth";
+import { hasPermission, isStaffRole } from "@/lib/permissions";
 import { PERMISSIONS } from "@/lib/permissions";
 import { validateAdminAction, statusLabel } from "@/lib/adAccountRequestConstants";
 import {
@@ -9,7 +10,7 @@ import {
   updateRequestStatus,
 } from "@/lib/adAccountRequestModel";
 import { createNotification, createNotificationsForUids } from "@/lib/notificationModel";
-import { getStaffUids } from "@/lib/userModel";
+import { getStaffUidsForPermissions } from "@/lib/userModel";
 import { emitToChannel, emitToUser } from "@/lib/sseManager";
 
 const CUSTOMER_LINK = "/user-dashboard/ad-account-request";
@@ -47,12 +48,15 @@ async function notifyStatusChange({ request, status, note, reason, reviewer }) {
         refType: "ad_account_request",
         refId: String(request._id),
       });
-      emitToUser(request.customerId, "notify", {
-        notification: customerNotif || { title: meta.title, body, refType: "ad_account_request", refId: String(request._id) },
-      });
+      if (customerNotif) {
+        emitToUser(request.customerId, "notify", { notification: customerNotif });
+      }
     }
 
-    const staffUids = await getStaffUids([reviewer.uid]);
+    const staffUids = await getStaffUidsForPermissions(
+      [PERMISSIONS.VIEW_AD_ACCOUNT_REQUESTS, PERMISSIONS.MANAGE_AD_ACCOUNT_REQUESTS],
+      [reviewer.uid]
+    );
     if (staffUids.length > 0) {
       const created = await createNotificationsForUids(staffUids, {
         role: "staff",
@@ -63,11 +67,8 @@ async function notifyStatusChange({ request, status, note, reason, reviewer }) {
         refType: "ad_account_request",
         refId: String(request._id),
       });
-      const byUid = new Map(created.map((n) => [String(n.uid), n]));
-      for (const uid of staffUids) {
-        emitToUser(uid, "notify", {
-          notification: byUid.get(String(uid)) || { title: meta.title, refType: "ad_account_request", refId: String(request._id) },
-        });
+      for (const notification of created) {
+        emitToUser(notification.uid, "notify", { notification });
       }
     }
 
@@ -75,15 +76,27 @@ async function notifyStatusChange({ request, status, note, reason, reviewer }) {
       requestId: String(request._id),
       status,
     });
-  } catch {
-    // best-effort
+  } catch (error) {
+    console.error("[ad-account-requests] status notification failed:", error?.message || error);
   }
 }
 
 export async function GET(request) {
   try {
-    const auth = await requireAdmin(request, PERMISSIONS.VIEW_AD_ACCOUNT_REQUESTS);
+    // Authorized admin users must be able to open request details.
+    // Allow either VIEW_AD_ACCOUNT_REQUESTS or MANAGE_AD_ACCOUNT_REQUESTS permission.
+    const auth = await getAuthenticatedUser(request);
     if (!auth.ok) return unauth(auth);
+    if (!isStaffRole(auth.role)) {
+      return unauth({ ok: false, status: 403, message: "Admin access required." });
+    }
+    if (auth.role !== "admin" && auth.role !== "director") {
+      const hasViewPerm = await hasPermission(auth.role, PERMISSIONS.VIEW_AD_ACCOUNT_REQUESTS, auth.overrides);
+      const hasManagePerm = await hasPermission(auth.role, PERMISSIONS.MANAGE_AD_ACCOUNT_REQUESTS, auth.overrides);
+      if (!hasViewPerm && !hasManagePerm) {
+        return unauth({ ok: false, status: 403, message: "You do not have permission to manage ad account requests." });
+      }
+    }
 
     const { searchParams } = new URL(request.url);
     const id = searchParams.get("id");

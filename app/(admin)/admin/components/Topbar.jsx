@@ -20,7 +20,7 @@ export default function DashboardTopbar({ onToggle }) {
     const [avatarState, setAvatarState] = useState({ uid: null, url: "" });
     const avatarUrl = avatarState.uid === user?.uid ? avatarState.url : "";
     const settings = useSettings();
-    const { unread: notifUnread, items: notifItems, markRead: markNotifRead, markAllRead: markAllNotifRead, soundOn, toggleSound, refresh: refreshNotifs } = useNotifications();
+    const { unread: notifUnread, items: notifItems, markRead: markNotifRead, markReadByRef: markNotifReadByRef, markAllRead: markAllNotifRead, soundOn, toggleSound, refresh: refreshNotifs } = useNotifications();
     const { canView: canViewDeposits, pending: pendingDeposits, items: depositItems } = useDepositAlerts();
     const [depositOpen, setDepositOpen] = useState(false);
     const [accountOpen, setAccountOpen] = useState(false);
@@ -112,14 +112,14 @@ export default function DashboardTopbar({ onToggle }) {
         router.push("/admin/support-tickets");
     };
 
-    const goToNotification = (n) => {
+    const goToNotification = async (n) => {
         if (!n) return;
         if (n.refType === "ticket" && n.refId) {
             goToTicket(n);
             return;
         }
         if (n.refType === "ad_account_request" && n.refId) {
-            markNotifRead(String(n._id));
+            await markNotifReadByRef("ad_account_request", String(n.refId));
             try {
                 if (typeof window !== "undefined") {
                     window.sessionStorage.setItem("ab_open_admin_ad_request", String(n.refId));
@@ -246,7 +246,7 @@ export default function DashboardTopbar({ onToggle }) {
                         unread={notifUnread}
                         items={notifItems}
                         title="Notifications"
-                        subtitle="Ticket replies, stage changes & deposit updates"
+                        subtitle="Ticket, deposit, and ad account request updates"
                         emptyText="No new notifications."
                         viewAllLabel="View all notifications"
                         onOpen={openNotifications}

@@ -20,12 +20,20 @@ const EMPTY_FORM = {
   platform: "",
   adAccountName: "",
   monthlyBudget: "",
+  productType: "",
   product: "",
   businessManagerId: "",
-  websitePageLink: "",
+  websitePageLinks: [""],
 };
 
-const FIELD_ORDER = ["platform", "adAccountName", "monthlyBudget", "product", "businessManagerId", "websitePageLink"];
+const FIELD_ORDER = ["platform", "adAccountName", "monthlyBudget", "productType", "product", "businessManagerId", "websitePageLinks"];
+
+function websiteLinksForRequest(request) {
+  if (Array.isArray(request?.websitePageLinks) && request.websitePageLinks.length > 0) {
+    return request.websitePageLinks;
+  }
+  return request?.websitePageLink ? [request.websitePageLink] : [];
+}
 
 function StatusPill({ status }) {
   return (
@@ -61,15 +69,17 @@ const submitButton = "inline-flex h-[28px] items-center gap-1 rounded-md bg-[#E2
 
 export default function AdAccountRequestPage() {
   const { user, loading: authLoading } = useAuth();
-  const { notifSeq } = useUserAlerts();
+  const { notifSeq, markReadByRef } = useUserAlerts();
   const router = useRouter();
 
   const [form, setForm] = useState(EMPTY_FORM);
   const [errors, setErrors] = useState({});
-  const [showMoreOptions, setShowMoreOptions] = useState(false);
   const [platforms, setPlatforms] = useState([]);
   const [platformsLoading, setPlatformsLoading] = useState(true);
   const [platformsError, setPlatformsError] = useState("");
+  const [productTypes, setProductTypes] = useState([]);
+  const [productTypesLoading, setProductTypesLoading] = useState(true);
+  const [productTypesError, setProductTypesError] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [notice, setNotice] = useState("");
 
@@ -82,7 +92,6 @@ export default function AdAccountRequestPage() {
   const [reloadKey, setReloadKey] = useState(0);
 
   const [selected, setSelected] = useState(null);
-  const [detailLoading, setDetailLoading] = useState(false);
   const [infoText, setInfoText] = useState("");
   const [infoError, setInfoError] = useState("");
   const [infoSubmitting, setInfoSubmitting] = useState(false);
@@ -105,6 +114,21 @@ export default function AdAccountRequestPage() {
     }
   }, [user]);
 
+  const loadProductTypes = useCallback(async () => {
+    if (!user?.uid) return;
+    setProductTypesLoading(true);
+    setProductTypesError("");
+    try {
+      const { ok, data } = await authJson("/api/product-types", {}, user);
+      if (!ok || !data.success) throw new Error(data.message || "Unable to load product types.");
+      setProductTypes(data.productTypes || []);
+    } catch (error) {
+      setProductTypesError(error.message || "Unable to load product types.");
+    } finally {
+      setProductTypesLoading(false);
+    }
+  }, [user]);
+
   const loadRequests = useCallback(async (targetPage = page) => {
     if (!user?.uid) return;
     setListLoading(true);
@@ -124,6 +148,7 @@ export default function AdAccountRequestPage() {
   }, [user, page]);
 
   useEffect(() => { loadPlatforms(); }, [loadPlatforms]);
+  useEffect(() => { loadProductTypes(); }, [loadProductTypes]);
   useEffect(() => { loadRequests(page); }, [page, reloadKey, loadRequests]);
   // Live status updates: a notification about this request refreshes the list.
   useEffect(() => {
@@ -144,9 +169,10 @@ export default function AdAccountRequestPage() {
         setSelected(data.request);
         setInfoText("");
         setInfoError("");
+        markReadByRef("ad_account_request", id);
       }
     })();
-  }, [user, reloadKey]);
+  }, [user, reloadKey, markReadByRef]);
 
   useEffect(() => {
     if (!selected || !dialogRef.current) return;
@@ -155,12 +181,14 @@ export default function AdAccountRequestPage() {
   }, [selected]);
 
   const changeField = (field, value) => {
-    setForm((prev) => ({ ...prev, [field]: value }));
+    const nextForm = { ...form, [field]: value };
+    setForm(nextForm);
     if (errors[field]) {
       setErrors((prev) => {
         const next = { ...prev };
-        const check = validateRequestPayload({ ...form, [field]: value });
+        const check = validateRequestPayload(nextForm);
         if (check.ok || !check.errors[field]) delete next[field];
+        else next[field] = check.errors[field];
         return next;
       });
     }
@@ -168,14 +196,58 @@ export default function AdAccountRequestPage() {
 
   const blurField = (field) => {
     const check = validateRequestPayload(form);
-    if (check.errors[field]) setErrors((prev) => ({ ...prev, [field]: check.errors[field] }));
+    if (field === "websitePageLinks") {
+      setErrors((prev) => {
+        const next = Object.fromEntries(Object.entries(prev).filter(([key]) => !key.startsWith("websitePageLinks")));
+        Object.entries(check.errors)
+          .filter(([key]) => key.startsWith("websitePageLinks"))
+          .forEach(([key, message]) => { next[key] = message; });
+        return next;
+      });
+    } else if (check.errors[field]) {
+      setErrors((prev) => ({ ...prev, [field]: check.errors[field] }));
+    }
   };
 
   const clearForm = () => {
     setForm(EMPTY_FORM);
     setErrors({});
     setNotice("");
-    setShowMoreOptions(false);
+  };
+
+  const updateWebsiteLink = (index, value) => {
+    const websitePageLinks = [...form.websitePageLinks];
+    websitePageLinks[index] = value;
+    const nextForm = { ...form, websitePageLinks };
+    setForm(nextForm);
+    if (Object.keys(errors).some((key) => key.startsWith("websitePageLinks"))) {
+      const check = validateRequestPayload(nextForm);
+      setErrors((prev) => {
+        const next = Object.fromEntries(Object.entries(prev).filter(([key]) => !key.startsWith("websitePageLinks")));
+        Object.entries(check.errors)
+          .filter(([key]) => key.startsWith("websitePageLinks"))
+          .forEach(([key, message]) => { next[key] = message; });
+        return next;
+      });
+    }
+  };
+
+  const addWebsiteLink = () => {
+    setForm((prev) => ({ ...prev, websitePageLinks: [...prev.websitePageLinks, ""] }));
+  };
+
+  const removeWebsiteLink = (index) => {
+    const websitePageLinks = form.websitePageLinks.filter((_, linkIndex) => linkIndex !== index);
+    const nextForm = { ...form, websitePageLinks };
+    setForm(nextForm);
+    const check = validateRequestPayload(nextForm);
+    setErrors((prev) => {
+      const next = Object.fromEntries(Object.entries(prev).filter(([key]) => !key.startsWith("websitePageLinks")));
+      Object.entries(check.errors)
+        .filter(([key]) => key.startsWith("websitePageLinks"))
+        .forEach(([key, message]) => { next[key] = message; });
+      return next;
+    });
   };
 
   const handleAddAnother = () => {
@@ -208,11 +280,14 @@ export default function AdAccountRequestPage() {
     const check = validateRequestPayload(form);
     if (!check.ok) {
       setErrors(check.errors);
-      // The website link lives under "More options" — reveal it so the
-      // highlighted field and its error are actually visible.
-      if (check.errors.websitePageLink) setShowMoreOptions(true);
       Swal.fire({ icon: "warning", title: "Check the highlighted fields", timer: 1800, showConfirmButton: false });
-      setTimeout(() => document.getElementById(`aar-${FIELD_ORDER.find((f) => check.errors[f])}`)?.focus(), 60);
+      const invalidField = FIELD_ORDER.find((field) =>
+        check.errors[field] || Object.keys(check.errors).some((key) => key.startsWith(`${field}.`))
+      );
+      const firstInvalidId = invalidField === "websitePageLinks"
+        ? "aar-websitePageLinks-0"
+        : `aar-${invalidField}`;
+      setTimeout(() => document.getElementById(firstInvalidId)?.focus(), 60);
       return;
     }
 
@@ -231,7 +306,6 @@ export default function AdAccountRequestPage() {
       }
       setForm(EMPTY_FORM);
       setErrors({});
-      setShowMoreOptions(false);
       setPage(1);
       setReloadKey((k) => k + 1);
       setNotice("Your request was submitted successfully.");
@@ -243,20 +317,12 @@ export default function AdAccountRequestPage() {
     }
   };
 
-  const openDetails = async (request) => {
+  const openDetails = (request) => {
+    // The request-history response already contains every field shown here.
     setSelected(request);
     setInfoText("");
     setInfoError("");
-    setDetailLoading(true);
-    try {
-      const { ok, data } = await authJson(`/api/user/ad-account-requests?id=${encodeURIComponent(request._id)}`, {}, user);
-      if (ok && data.success && data.request) {
-        setSelected(data.request);
-        setInfoText("");
-        setInfoError("");
-      }
-    } catch { /* keep the row already on screen */ }
-    finally { setDetailLoading(false); }
+    markReadByRef("ad_account_request", String(request._id));
   };
 
   const closeDetails = () => {
@@ -328,6 +394,7 @@ export default function AdAccountRequestPage() {
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#EDEDF3] px-4 py-2.5">
           <h2 className="text-[12px] font-bold text-slate-800">Ad account details</h2>
           <div className="flex items-center gap-2">
+            <label htmlFor="aar-platform" className="text-[10px] font-medium text-slate-600">Select platform</label>
             <div className="relative">
               <span className="pointer-events-none absolute left-2 top-1/2 flex h-[14px] w-[14px] -translate-y-1/2 items-center justify-center rounded-full bg-[#0866FF] text-[8px] font-bold text-white" aria-hidden="true">
                 {(form.platform || "M").charAt(0).toUpperCase()}
@@ -341,6 +408,7 @@ export default function AdAccountRequestPage() {
                 className={`h-[28px] w-[122px] appearance-none rounded-md border bg-white pl-6 pr-6 text-[11px] font-medium text-slate-700 outline-none transition focus:border-[#E24B0B] focus:ring-2 focus:ring-[#E24B0B]/10 ${errors.platform ? "border-rose-400" : "border-[#D9D9E3]"}`}
                 aria-invalid={!!errors.platform}
                 aria-describedby={errors.platform ? "aar-platform-error" : undefined}
+                disabled={platformsLoading || Boolean(platformsError) || platforms.length === 0}
                 required
               >
                 <option value="">{platformsLoading ? "Loading…" : "Select platform"}</option>
@@ -410,7 +478,28 @@ export default function AdAccountRequestPage() {
                   />
                 </div>
               </FormField>
-              <FormField id="aar-product" label="Products" error={errors.product}>
+              <FormField id="aar-productType" label="Product Type" error={errors.productType}>
+                <select
+                  id="aar-productType"
+                  name="productType"
+                  value={form.productType}
+                  onChange={(e) => changeField("productType", e.target.value)}
+                  onBlur={() => blurField("productType")}
+                  className={`${compactInput(errors.productType)} w-full`}
+                  aria-invalid={!!errors.productType}
+                  aria-describedby={errors.productType ? "aar-productType-error" : undefined}
+                  disabled={productTypesLoading || Boolean(productTypesError) || productTypes.length === 0}
+                  required
+                >
+                  <option value="">
+                    {productTypesLoading ? "Loading…" : productTypesError ? "Unable to load product types" : productTypes.length ? "Select product type" : "No product types available"}
+                  </option>
+                  {productTypes.map((productType) => (
+                    <option key={productType.id} value={productType.name}>{productType.name}</option>
+                  ))}
+                </select>
+              </FormField>
+              <FormField id="aar-product" label="Product" error={errors.product}>
                 <input
                   id="aar-product"
                   name="product"
@@ -427,6 +516,14 @@ export default function AdAccountRequestPage() {
                 />
               </FormField>
             </div>
+            {productTypesError && (
+              <p className="mt-2 text-[10px] text-rose-600 md:col-start-2">
+                {productTypesError} <button type="button" onClick={loadProductTypes} className="underline">Retry</button>
+              </p>
+            )}
+            {!productTypesLoading && !productTypesError && productTypes.length === 0 && (
+              <p className="mt-2 text-[10px] text-slate-500 md:col-start-2">No enabled product types are configured yet. Please contact support.</p>
+            )}
           </section>
 
           <section className="grid grid-cols-1 gap-3 border-b border-[#EDEDF3] px-4 py-3 md:grid-cols-[104px_minmax(0,1fr)] md:gap-4">
@@ -455,40 +552,55 @@ export default function AdAccountRequestPage() {
           </section>
 
           <section className="grid grid-cols-1 gap-3 px-4 py-3 md:grid-cols-[104px_minmax(0,1fr)] md:gap-4">
-            <h3 className="pt-1 text-[11px] font-bold text-slate-800">More options</h3>
-            <div>
-              <div className="flex justify-end">
-                <button
-                  type="button"
-                  onClick={() => setShowMoreOptions((value) => !value)}
-                  aria-expanded={showMoreOptions}
-                  aria-controls="aar-more-options-panel"
-                  className={toolbarButton}
-                >
-                  {showMoreOptions ? "Done" : "Change"}
-                </button>
-              </div>
-              {showMoreOptions && (
-                <div id="aar-more-options-panel" className="mt-2">
-                  <FormField id="aar-websitePageLink" label="Website / Page Link" error={errors.websitePageLink}>
-                    <input
-                      id="aar-websitePageLink"
-                      name="websitePageLink"
-                      type="url"
-                      inputMode="url"
-                      value={form.websitePageLink}
-                      onChange={(e) => changeField("websitePageLink", e.target.value)}
-                      onBlur={() => blurField("websitePageLink")}
-                      placeholder="https://example.com or facebook.com/your-page"
-                      maxLength={2000}
-                      className={compactInput(errors.websitePageLink)}
-                      aria-invalid={!!errors.websitePageLink}
-                      aria-describedby={errors.websitePageLink ? "aar-websitePageLink-error" : undefined}
-                      required
-                    />
+            <h3 className="pt-1 text-[11px] font-bold text-slate-800">Website / Page Links</h3>
+            <div className="space-y-3">
+              <p className="text-[11px] text-slate-500">Enter one or more website or page URLs. Every link is required.</p>
+              {form.websitePageLinks.map((link, index) => {
+                const id = `aar-websitePageLinks-${index}`;
+                const error = errors[`websitePageLinks.${index}`] || errors.websitePageLinks;
+                return (
+                  <FormField key={id} id={id} label={`Website / Page Link ${index + 1}`} error={error}>
+                    <div className="flex items-start gap-2">
+                      <input
+                        id={id}
+                        name={`websitePageLinks[${index}]`}
+                        type="url"
+                        inputMode="url"
+                        value={link}
+                        onChange={(event) => updateWebsiteLink(index, event.target.value)}
+                        onBlur={() => blurField("websitePageLinks")}
+                        placeholder="https://example.com or facebook.com/your-page"
+                        maxLength={2000}
+                        className={compactInput(error)}
+                        aria-invalid={Boolean(error)}
+                        aria-describedby={`aar-website-links-hint ${error ? `${id}-error` : ""}`.trim()}
+                        required
+                      />
+                      {form.websitePageLinks.length > 1 && (
+                        <button
+                          type="button"
+                          onClick={() => removeWebsiteLink(index)}
+                          className="inline-flex h-[34px] w-[38px] shrink-0 items-center justify-center rounded-md border border-[#DCDCE5] text-slate-500 transition hover:bg-slate-50 hover:text-slate-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#E24B0B]"
+                          aria-label={`Remove website or page link ${index + 1}`}
+                        >
+                          <X size={15} aria-hidden="true" />
+                        </button>
+                      )}
+                      {index === form.websitePageLinks.length - 1 && (
+                        <button
+                          type="button"
+                          onClick={addWebsiteLink}
+                          className="inline-flex h-[34px] w-[38px] shrink-0 items-center justify-center rounded-md border border-[#DCDCE5] bg-white text-slate-700 transition hover:bg-slate-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#E24B0B]"
+                          aria-label="Add another website or page link"
+                        >
+                          <Plus size={16} aria-hidden="true" />
+                        </button>
+                      )}
+                    </div>
                   </FormField>
-                </div>
-              )}
+                );
+              })}
+              <p id="aar-website-links-hint" className="text-[10px] text-slate-500">Use an http or https website address.</p>
             </div>
           </section>
         </div>
@@ -529,7 +641,7 @@ export default function AdAccountRequestPage() {
               <table className="min-w-[1100px] w-full text-sm">
                 <thead className="border-b border-slate-200 bg-white">
                   <tr>
-                    {["Platform", "Ad Account Name", "Monthly Budget", "Product", "Business Manager ID", "Website / Page Link", "Request Date", "Status", "Actions"].map((h) => (
+                    {["Platform", "Ad Account Name", "Monthly Budget", "Product Type", "Product", "Business Manager ID", "Website / Page Links", "Request Date", "Status", "Actions"].map((h) => (
                       <th key={h} scope="col" className="whitespace-nowrap px-4 py-3 text-left text-[11px] font-bold uppercase tracking-wide text-slate-500">{h}</th>
                     ))}
                   </tr>
@@ -540,12 +652,17 @@ export default function AdAccountRequestPage() {
                       <td className="whitespace-nowrap px-4 py-3 font-medium text-slate-800">{request.platform}</td>
                       <td className="px-4 py-3 text-slate-700">{request.adAccountName}</td>
                       <td className="whitespace-nowrap px-4 py-3 text-slate-700">${Number(request.monthlyBudget || 0).toFixed(2)}</td>
+                      <td className="whitespace-nowrap px-4 py-3 text-slate-700">{request.productType || "—"}</td>
                       <td className="max-w-[180px] truncate px-4 py-3 text-slate-700" title={request.product}>{request.product}</td>
                       <td className="whitespace-nowrap px-4 py-3 font-mono text-xs text-slate-700">{request.businessManagerId}</td>
                       <td className="max-w-[200px] truncate px-4 py-3">
-                        <a href={request.websitePageLink} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-amber-700 hover:underline">
-                          {request.websitePageLink?.replace(/^https?:\/\//, "")} <ExternalLink size={12} aria-hidden="true" />
-                        </a>
+                        {websiteLinksForRequest(request).length > 0 ? (
+                          <a href={websiteLinksForRequest(request)[0]} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-amber-700 hover:underline">
+                            {websiteLinksForRequest(request)[0].replace(/^https?:\/\//, "")}
+                            {websiteLinksForRequest(request).length > 1 ? ` +${websiteLinksForRequest(request).length - 1}` : ""}
+                            <ExternalLink size={12} aria-hidden="true" />
+                          </a>
+                        ) : "—"}
                       </td>
                       <td className="whitespace-nowrap px-4 py-3 text-slate-500">{formatDateTime(request.createdAt)}</td>
                       <td className="whitespace-nowrap px-4 py-3"><StatusPill status={request.status} /></td>
@@ -572,7 +689,7 @@ export default function AdAccountRequestPage() {
         onClose={() => setSelected(null)}
         onClick={(event) => { if (event.target === dialogRef.current) closeDetails(); }}
         aria-labelledby="aar-detail-title"
-        className="w-[calc(100%-2rem)] max-w-2xl rounded-2xl border border-slate-200 bg-white p-0 text-slate-900 shadow-2xl backdrop:bg-slate-950/50"
+        className="fixed left-1/2 top-1/2 m-0 max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-2xl -translate-x-1/2 -translate-y-1/2 overflow-hidden rounded-2xl border border-slate-200 bg-white p-0 text-slate-900 shadow-2xl backdrop:bg-slate-950/50"
       >
         {selected && (
           <div>
@@ -585,8 +702,6 @@ export default function AdAccountRequestPage() {
             </div>
 
             <div className="max-h-[70vh] space-y-5 overflow-y-auto px-5 py-5">
-              {detailLoading && <div className="flex items-center gap-2 text-xs text-slate-500" role="status"><Loader2 size={14} className="animate-spin" aria-hidden="true" /> Loading full details…</div>}
-
               <div className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white p-4">
                 <div>
                   <p className="text-xs text-slate-500">Current status</p>
@@ -600,6 +715,7 @@ export default function AdAccountRequestPage() {
                   ["Platform", selected.platform],
                   ["Ad Account Name", selected.adAccountName],
                   ["Monthly Budget", `$${Number(selected.monthlyBudget || 0).toFixed(2)}`],
+                  ["Product Type", selected.productType],
                   ["Product", selected.product],
                   ["Business Manager ID", selected.businessManagerId],
                 ].map(([label, value]) => (
@@ -609,9 +725,13 @@ export default function AdAccountRequestPage() {
                   </div>
                 ))}
                 <div className="border-b border-slate-100 pb-2 sm:col-span-2">
-                  <dt className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">Website / Page Link</dt>
-                  <dd className="mt-1 break-all text-sm">
-                    <a className="text-amber-700 hover:underline" href={selected.websitePageLink} target="_blank" rel="noopener noreferrer">{selected.websitePageLink}</a>
+                  <dt className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">Website / Page Links</dt>
+                  <dd className="mt-1 space-y-1 break-all text-sm">
+                    {websiteLinksForRequest(selected).map((link, index) => (
+                      <a key={`${link}-${index}`} className="block text-amber-700 hover:underline" href={link} target="_blank" rel="noopener noreferrer">
+                        {link}
+                      </a>
+                    ))}
                   </dd>
                 </div>
               </dl>

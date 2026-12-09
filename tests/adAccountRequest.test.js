@@ -11,11 +11,12 @@ import {
 
 const valid = {
   platform: "Meta",
+  productType: "E-commerce",
   adAccountName: "Summer Campaign",
   monthlyBudget: "1250.50",
   product: "Headphones",
   businessManagerId: "bm-123456",
-  websitePageLink: "https://example.com/shop",
+  websitePageLinks: ["https://example.com/shop"],
 };
 
 describe("validateRequestPayload", () => {
@@ -25,13 +26,14 @@ describe("validateRequestPayload", () => {
     assert.deepEqual(result.errors, {});
     assert.equal(result.value.monthlyBudget, 1250.5);
     assert.equal(result.value.businessManagerId, "bm-123456");
+    assert.deepEqual(result.value.websitePageLinks, ["https://example.com/shop"]);
     assert.equal(result.value.websitePageLink, "https://example.com/shop");
   });
 
   it("reports every missing mandatory field", () => {
     const result = validateRequestPayload({});
     assert.equal(result.ok, false);
-    for (const field of ["platform", "adAccountName", "monthlyBudget", "product", "businessManagerId", "websitePageLink"]) {
+    for (const field of ["platform", "productType", "adAccountName", "monthlyBudget", "product", "businessManagerId", "websitePageLinks"]) {
       assert.ok(result.errors[field], `expected an error for ${field}`);
     }
   });
@@ -45,15 +47,29 @@ describe("validateRequestPayload", () => {
   });
 
   it("accepts a bare social page link by prefixing https", () => {
-    const result = validateRequestPayload({ ...valid, websitePageLink: "facebook.com/my-page" });
+    const result = validateRequestPayload({ ...valid, websitePageLinks: ["facebook.com/my-page"] });
     assert.equal(result.ok, true);
-    assert.equal(result.value.websitePageLink, "https://facebook.com/my-page");
+    assert.equal(result.value.websitePageLinks[0], "https://facebook.com/my-page");
   });
 
   it("rejects non-web protocols and invalid URLs", () => {
     for (const link of ["javascript:alert(1)", "not a url", "ftp://example.com", ""]) {
       assert.equal(normalizeWebsiteLink(link), null, `expected ${link} to be rejected`);
     }
+  });
+
+  it("validates every required URL row independently", () => {
+    const result = validateRequestPayload({
+      ...valid,
+      websitePageLinks: ["https://example.com", "bad url", ""],
+    });
+    assert.equal(result.ok, false);
+    assert.equal(result.errors["websitePageLinks.1"], "Enter a valid URL for link 2.");
+    assert.equal(result.errors["websitePageLinks.2"], "Enter a valid URL for link 3.");
+    assert.deepEqual(validateRequestPayload({ ...valid, websitePageLinks: ["https://one.example", "https://two.example"] }).value.websitePageLinks, [
+      "https://one.example",
+      "https://two.example",
+    ]);
   });
 
   it("keeps the Business Manager ID exactly as entered", () => {

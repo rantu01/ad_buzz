@@ -5,14 +5,17 @@ import { useRouter } from "next/navigation";
 import { useAdmin } from "../components/AdminProvider";
 import { useNotifications } from "../components/NotificationProvider";
 import NotificationHistory from "@/app/Component/Notifications/NotificationHistory";
+import { useAuth } from "@/app/Component/Auth/AuthProvider";
+import { authJson } from "@/lib/authFetch";
 
 const PAGE_LIMIT = 20;
 
 export default function AdminNotificationsPage() {
   const router = useRouter();
+  const { user } = useAuth();
   const { profile } = useAdmin();
   const uid = profile?.uid || null;
-  const { markRead, markAllRead, refresh, lastEventSeq } = useNotifications();
+  const { markRead, markReadByRef, markAllRead, refresh, lastEventSeq } = useNotifications();
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(true);
   const [page, setPage] = useState(1);
@@ -26,14 +29,12 @@ export default function AdminNotificationsPage() {
     setLoading(true);
     try {
       const params = new URLSearchParams({
-        uid,
         page: String(targetPage),
         limit: String(PAGE_LIMIT),
       });
       if (targetFilter === "unread") params.set("unreadOnly", "1");
       else if (targetFilter && targetFilter !== "all") params.set("category", targetFilter);
-      const res = await fetch(`/api/notifications?${params}`, { cache: "no-store" });
-      const data = await res.json();
+      const { data } = await authJson(`/api/notifications?${params}`, {}, user);
       if (data.success) {
         setItems(data.notifications || []);
         setTotalPages(typeof data.totalPages === "number" ? data.totalPages : 1);
@@ -42,15 +43,19 @@ export default function AdminNotificationsPage() {
       }
     } catch { /* ignore */ }
     finally { setLoading(false); }
-  }, [uid, page, filter]);
+  }, [uid, page, filter, user]);
 
   useEffect(() => {
+    // Fetch the initial notification page after the authenticated user loads.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     if (uid) load(1, filter);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [uid]);
 
   // A new arrival refreshes the current view.
   useEffect(() => {
+    // Refresh on each new notification event.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     if (lastEventSeq > 0) load(page, filter);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [lastEventSeq]);
@@ -84,6 +89,12 @@ export default function AdminNotificationsPage() {
   };
 
   const handleSelect = async (n) => {
+    if (n.refType === "ad_account_request" && n.refId) {
+      await markReadByRef("ad_account_request", String(n.refId));
+      try { window.sessionStorage.setItem("ab_open_admin_ad_request", String(n.refId)); } catch {}
+      router.push("/admin/ad-account-requests");
+      return;
+    }
     await markRead(String(n._id), n.refType === "ticket" && n.refId ? { ticketDbId: String(n.refId) } : undefined);
     setItems((prev) => prev.map((x) => (String(x._id) === String(n._id) ? { ...x, read: true } : x)));
     setUnreadCount((c) => Math.max(0, c - (n.read ? 0 : 1)));
@@ -111,7 +122,7 @@ export default function AdminNotificationsPage() {
   return (
     <div>
       <h1 className="text-2xl font-semibold mb-1">Notifications</h1>
-      <p className="text-sm text-slate-500 mb-6">Ticket replies, stage changes and deposit updates</p>
+      <p className="text-sm text-slate-500 mb-6">Ticket, deposit, and ad account request updates</p>
       <NotificationHistory
         items={items}
         loading={loading}

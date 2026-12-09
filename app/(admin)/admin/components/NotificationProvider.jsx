@@ -4,13 +4,16 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import useSSE from "@/app/Component/Hooks/useSSE";
 import { useNotificationSound } from "@/app/Component/Notifications/useNotificationSound";
 import { useAdmin } from "./AdminProvider";
+import { useAuth } from "@/app/Component/Auth/AuthProvider";
+import { authFetch } from "@/lib/authFetch";
 
 // Persistent notification-log provider for staff/admin. Single source of
-// truth is GET /api/notifications?uid= (MongoDB); the client never derives
+// truth is the authenticated GET /api/notifications (MongoDB); the client never derives
 // counts itself. Sound plays only for live SSE arrivals of unseen, unread
 // notifications — polling/focus refreshes stay silent.
 const NotificationContext = createContext({
   unread: 0,
+  requestUnread: 0,
   items: [],
   total: 0,
   lastEventSeq: 0,
@@ -31,9 +34,11 @@ const DROPDOWN_LIMIT = 20;
 
 export default function NotificationProvider({ children }) {
   const { profile } = useAdmin();
+  const { user } = useAuth();
   const uid = profile?.uid || null;
 
   const [unread, setUnread] = useState(0);
+  const [requestUnread, setRequestUnread] = useState(0);
   const [items, setItems] = useState([]);
   const [total, setTotal] = useState(0);
   const [lastEventSeq, setLastEventSeq] = useState(0);
@@ -43,6 +48,7 @@ export default function NotificationProvider({ children }) {
   const applyState = useCallback((data) => {
     if (!data || data.success === false) return;
     if (typeof data.unread === "number") setUnread(data.unread);
+    if (typeof data.requestUnread === "number") setRequestUnread(data.requestUnread);
     if (Array.isArray(data.notifications)) setItems(data.notifications);
     if (typeof data.total === "number") setTotal(data.total);
   }, []);
@@ -50,15 +56,12 @@ export default function NotificationProvider({ children }) {
   const refresh = useCallback(async () => {
     if (!uid) return;
     try {
-      const res = await fetch(
-        `/api/notifications?uid=${encodeURIComponent(uid)}&limit=${DROPDOWN_LIMIT}`,
-        { cache: "no-store" }
-      );
+      const res = await authFetch(`/api/notifications?limit=${DROPDOWN_LIMIT}`, {}, user);
       applyState(await res.json());
     } catch {
       // Keep last known values; next event/poll/focus retries.
     }
-  }, [uid, applyState]);
+  }, [uid, user, applyState]);
 
   const scheduleRefresh = useCallback(() => {
     if (refreshTimerRef.current) return;
@@ -70,6 +73,9 @@ export default function NotificationProvider({ children }) {
 
   useEffect(() => {
     if (!uid) return;
+    // Load server state on mount; React's set-state-in-effect rule flags the
+    // asynchronous refresh call itself even though its updates are deferred.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     refresh();
     const id = setInterval(refresh, POLL_MS);
     const onFocus = () => refresh();
@@ -101,13 +107,14 @@ export default function NotificationProvider({ children }) {
     const nid = String(id);
     setItems((prev) => prev.map((n) => (String(n._id) === nid ? { ...n, read: true } : n)));
     try {
-      const res = await fetch("/api/notifications/read", {
+      const res = await authFetch("/api/notifications/read", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ uid, ids: [nid] }),
-      });
+        body: JSON.stringify({ ids: [nid] }),
+      }, user);
       const data = await res.json();
       if (typeof data.unread === "number") setUnread(data.unread);
+      if (typeof data.requestUnread === "number") setRequestUnread(data.requestUnread);
       else refresh();
     } catch {
       refresh();
@@ -121,18 +128,19 @@ export default function NotificationProvider({ children }) {
         });
       } catch { /* ticket badge reconciles via its own provider */ }
     }
-  }, [uid, refresh]);
+  }, [uid, user, refresh]);
 
   const markAllRead = useCallback(async () => {
     if (!uid) return;
     setUnread(0);
+    setRequestUnread(0);
     setItems((prev) => prev.map((n) => ({ ...n, read: true })));
     try {
-      const res = await fetch("/api/notifications/read", {
+      const res = await authFetch("/api/notifications/read", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ uid, all: true }),
-      });
+        body: JSON.stringify({ all: true }),
+      }, user);
       const data = await res.json();
       if (typeof data.unread === "number") setUnread(data.unread);
       applyState(data);
@@ -148,31 +156,31 @@ export default function NotificationProvider({ children }) {
         body: JSON.stringify({ uid, all: true }),
       });
     } catch { /* ticket badge reconciles via its own provider */ }
-  }, [uid, applyState, refresh]);
+  }, [uid, user, applyState, refresh]);
 
-  // Mark every log row for one ticket/deposit as read (e.g. the user just
-  // opened that ticket). Updates the bell instantly from the server count.
+  // Mark every log row for one referenced item as read.
   const markReadByRef = useCallback(async (refType, refId) => {
     if (!uid || !refType || !refId) return;
     const rid = String(refId);
     setItems((prev) => prev.map((n) => (n.refType === refType && String(n.refId) === rid ? { ...n, read: true } : n)));
     try {
-      const res = await fetch("/api/notifications/read", {
+      const res = await authFetch("/api/notifications/read", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ uid, refType, refId: rid }),
-      });
+        body: JSON.stringify({ refType, refId: rid }),
+      }, user);
       const data = await res.json();
       if (typeof data.unread === "number") setUnread(data.unread);
+      if (typeof data.requestUnread === "number") setRequestUnread(data.requestUnread);
       else refresh();
     } catch {
       refresh();
     }
-  }, [uid, refresh]);
+  }, [uid, user, refresh]);
 
   const value = useMemo(
-    () => ({ unread, items, total, lastEventSeq, refresh, markRead, markAllRead, markReadByRef, soundOn, toggleSound }),
-    [unread, items, total, lastEventSeq, refresh, markRead, markAllRead, markReadByRef, soundOn, toggleSound]
+    () => ({ unread, requestUnread, items, total, lastEventSeq, refresh, markRead, markAllRead, markReadByRef, soundOn, toggleSound }),
+    [unread, requestUnread, items, total, lastEventSeq, refresh, markRead, markAllRead, markReadByRef, soundOn, toggleSound]
   );
 
   return (

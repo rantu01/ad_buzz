@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import React from "react";
-import { LayoutGrid, Users, User, X, DollarSign, History, Megaphone, RefreshCw, MessageSquare, BarChart3, Settings, LifeBuoy, TrendingUp, CreditCard, ArrowUpCircle, ShieldCheck, ChevronDown, Bell, BellRing, CircleHelp, MessageCircle, ClipboardList } from "lucide-react";
+import { LayoutGrid, Users, User, X, DollarSign, History, Megaphone, RefreshCw, MessageSquare, BarChart3, Settings, LifeBuoy, TrendingUp, CreditCard, ArrowUpCircle, ShieldCheck, ChevronDown, Bell, BellRing, CircleHelp, MessageCircle, ClipboardList, Layers } from "lucide-react";
 import { useSettings } from "@/app/Component/Settings/SettingsProvider";
 import { useAuth } from "@/app/Component/Auth/AuthProvider";
 import { authFetch } from "@/lib/authFetch";
@@ -28,6 +28,8 @@ const ICON_MAP = {
   "top-up-insights": TrendingUp,
   "ad-accounts-topup": ArrowUpCircle,
   "ad-account-requests": ClipboardList,
+  platforms: Megaphone,
+  "product-types": Layers,
   advertising: Megaphone,
   reports: BarChart3,
   "meta-api": RefreshCw,
@@ -44,6 +46,8 @@ const ALL_NAV = [
   { label: "Ad Accounts Insights", href: "/admin/ad-accounts", key: "ad-accounts" },
   { label: "Ad Accounts TopUp", href: "/admin/ad-accounts-topup", key: "ad-accounts-topup" },
   { label: "Ad Account Request", href: "/admin/ad-account-requests", key: "ad-account-requests" },
+  { label: "Platforms", href: "/admin/platforms", key: "platforms" },
+  { label: "Product Types", href: "/admin/product-types", key: "product-types" },
   { label: "Deposit Verification", href: "/admin/deposits", key: "deposits" },
   { label: "Support Tickets", href: "/admin/support-tickets", key: "support-tickets" },
   { label: "Payment Methods", href: "/admin/payment-methods", key: "payment-methods" },
@@ -80,7 +84,7 @@ export default function DashboardSidebar({ open, onClose }) {
   const prefetchAdvertising = useAdvertisingPrefetch();
   const { unread } = useTicketAlerts();
   const { pending: pendingDeposits } = useDepositAlerts();
-  const { unread: notifUnread } = useNotifications();
+  const { unread: notifUnread, requestUnread } = useNotifications();
   const [chatUnread, setChatUnread] = React.useState(0);
   const [internalUnread, setInternalUnread] = React.useState(0);
   React.useEffect(() => {
@@ -123,6 +127,7 @@ export default function DashboardSidebar({ open, onClose }) {
     if (key === "notifications") return notifUnread;
     if (key === "chat") return chatUnread;
     if (key === "internal-chat") return internalUnread;
+    if (key === "ad-account-requests") return requestUnread || 0;
     return 0;
   };
   const logo = settings?.logo || "/logo.jpeg";
@@ -142,6 +147,8 @@ export default function DashboardSidebar({ open, onClose }) {
     "ad-accounts",
     "ad-accounts-topup",
     "ad-account-requests",
+    "platforms",
+    "product-types",
     "advertising",
     "deposits",
     "support-tickets",
