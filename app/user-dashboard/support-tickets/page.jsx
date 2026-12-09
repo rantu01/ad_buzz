@@ -223,7 +223,7 @@ export default function SupportTicketsPage() {
         <button
           type="button"
           onClick={() => setShowForm(true)}
-          className="inline-flex items-center gap-1.5 rounded-xl bg-[#F59E0B] px-4 py-2 text-sm font-semibold text-slate-950 hover:bg-[#D9910A] transition"
+          className="inline-flex items-center gap-1.5 rounded-xl bg-[#F59E0B] px-4 py-2 text-sm font-semibold text-white hover:bg-[#D9910A] transition"
         >
           <Plus size={16} /> New Ticket
         </button>
@@ -397,7 +397,7 @@ export default function SupportTicketsPage() {
               <textarea value={replyText} onChange={(e) => setReplyText(e.target.value)} rows={3} placeholder="Type your reply..." disabled={sendingReply}
                 className="w-full rounded-xl border border-slate-200 px-4 py-3 text-sm text-slate-900 placeholder-slate-400 outline-none focus:ring-2 focus:ring-secondary/30 focus:border-secondary" />
               <button type="submit" disabled={sendingReply || !replyText.trim()}
-                className="rounded-xl bg-[#F59E0B] px-5 py-2 text-sm font-semibold text-slate-950 hover:bg-[#D9910A] transition disabled:opacity-50">
+                className="rounded-xl bg-[#F59E0B] px-5 py-2 text-sm font-semibold text-white hover:bg-[#D9910A] transition disabled:opacity-50">
                 {sendingReply ? "Sending..." : "Send Reply"}
               </button>
             </form>

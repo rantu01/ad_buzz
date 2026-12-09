@@ -7,7 +7,6 @@ import { useRouter } from "next/navigation";
 import { useAuth } from "@/app/Component/Auth/AuthProvider";
 import { useSettings } from "@/app/Component/Settings/SettingsProvider";
 import { useAdmin } from "./AdminProvider";
-import { useTicketAlerts } from "./TicketAlertProvider";
 import { useDepositAlerts } from "./DepositAlertProvider";
 import { useNotifications } from "./NotificationProvider";
 import NotificationBell from "@/app/Component/Notifications/NotificationBell";
@@ -21,7 +20,6 @@ export default function DashboardTopbar({ onToggle }) {
     const [avatarState, setAvatarState] = useState({ uid: null, url: "" });
     const avatarUrl = avatarState.uid === user?.uid ? avatarState.url : "";
     const settings = useSettings();
-    const { canView } = useTicketAlerts();
     const { unread: notifUnread, items: notifItems, markRead: markNotifRead, markAllRead: markAllNotifRead, soundOn, toggleSound, refresh: refreshNotifs } = useNotifications();
     const { canView: canViewDeposits, pending: pendingDeposits, items: depositItems } = useDepositAlerts();
     const [depositOpen, setDepositOpen] = useState(false);
@@ -241,24 +239,25 @@ export default function DashboardTopbar({ onToggle }) {
                             )}
                         </div>
                     )}
-                    {canView && (
-                        <NotificationBell
-                            unread={notifUnread}
-                            items={notifItems}
-                            title="Notifications"
-                            subtitle="Ticket replies, stage changes & deposit updates"
-                            emptyText="No new notifications."
-                            viewAllLabel="View all notifications"
-                            onOpen={openNotifications}
-                            onSelect={goToNotification}
-                            onViewAll={() => router.push("/admin/notifications")}
-                            onMarkAllRead={markAllNotifRead}
-                            soundOn={soundOn}
-                            onToggleSound={toggleSound}
-                            accentClass="bg-amber-100 text-amber-700"
-                            icon={<LifeBuoy size={16} />}
-                        />
-                    )}
+                    {/* Notifications are for every staff member, not only
+                        ticket handlers: deposit and account-request updates
+                        must reach roles without ticket permissions too. */}
+                    <NotificationBell
+                        unread={notifUnread}
+                        items={notifItems}
+                        title="Notifications"
+                        subtitle="Ticket replies, stage changes & deposit updates"
+                        emptyText="No new notifications."
+                        viewAllLabel="View all notifications"
+                        onOpen={openNotifications}
+                        onSelect={goToNotification}
+                        onViewAll={() => router.push("/admin/notifications")}
+                        onMarkAllRead={markAllNotifRead}
+                        soundOn={soundOn}
+                        onToggleSound={toggleSound}
+                        accentClass="bg-amber-100 text-amber-700"
+                        icon={<LifeBuoy size={16} />}
+                    />
                     <div className="relative" ref={accountMenuRef}>
                         <button
                             ref={accountTriggerRef}

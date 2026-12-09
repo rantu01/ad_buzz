@@ -1,16 +1,24 @@
 "use client";
 
 import { useState } from "react";
-import { Bell, LifeBuoy, Banknote, CheckCheck } from "lucide-react";
+import { Bell, LifeBuoy, Banknote, FilePlus2, MessageCircle, Megaphone, CheckCheck } from "lucide-react";
 import Pagination from "@/app/Component/Pagination";
 import { formatDateTime } from "@/lib/dateFormat";
+import { NOTIFICATION_TABS, notificationCategory, notificationCategoryLabel } from "@/lib/notificationCategories";
 
 const ITEMS_PER_PAGE = 20;
 
-function iconFor(type) {
-  if (type?.startsWith("deposit")) return { Icon: Banknote, cls: "bg-emerald-100 text-emerald-700" };
-  if (type?.startsWith("ticket")) return { Icon: LifeBuoy, cls: "bg-amber-100 text-amber-700" };
-  return { Icon: Bell, cls: "bg-slate-100 text-slate-600" };
+const CATEGORY_UI = {
+  ticket: { Icon: LifeBuoy, cls: "bg-amber-100 text-amber-700" },
+  deposit: { Icon: Banknote, cls: "bg-emerald-100 text-emerald-700" },
+  request: { Icon: FilePlus2, cls: "bg-sky-100 text-sky-700" },
+  chat: { Icon: MessageCircle, cls: "bg-violet-100 text-violet-700" },
+  notice: { Icon: Megaphone, cls: "bg-orange-100 text-orange-700" },
+  other: { Icon: Bell, cls: "bg-slate-100 text-slate-600" },
+};
+
+function iconFor(notification) {
+  return CATEGORY_UI[notificationCategory(notification)] || CATEGORY_UI.other;
 }
 
 // Shared notification-history list (read/unread log) used by both the
@@ -21,6 +29,10 @@ function iconFor(type) {
 // - Server mode: pass `serverPaging` ({ page, totalPages, total,
 //   unreadCount, filter, onFilterChange, onPageChange }) and the parent
 //   fetches each page from the API (no row cap).
+//
+// `filter` is a category key from NOTIFICATION_TABS ("all", "unread",
+// "ticket", "deposit", "request", "chat", "notice") so every notification
+// is filed under the same section in the API, the bell and this list.
 export default function NotificationHistory({
   items = [],
   loading = false,
@@ -43,7 +55,11 @@ export default function NotificationHistory({
     else setClientPage(p);
   };
 
-  const visible = isServer ? items : (filter === "unread" ? items.filter((n) => !n.read) : items);
+  const visible = isServer
+    ? items
+    : (filter === "unread" ? items.filter((n) => !n.read)
+      : filter === "all" ? items
+        : items.filter((n) => notificationCategory(n) === filter));
   const totalPages = isServer
     ? Math.max(1, serverPaging.totalPages || 1)
     : Math.max(1, Math.ceil(visible.length / ITEMS_PER_PAGE));
@@ -69,17 +85,17 @@ export default function NotificationHistory({
   return (
     <div>
       <div className="mb-4 flex flex-wrap items-center gap-2">
-        {["all", "unread"].map((f) => (
+        {NOTIFICATION_TABS.map((tab) => (
           <button
-            key={f}
-            onClick={() => { setFilter(f); if (!isServer) setPage(1); }}
+            key={tab.key}
+            onClick={() => { setFilter(tab.key); if (!isServer) setPage(1); }}
             className={`px-4 py-2 rounded-lg font-medium capitalize transition-colors text-sm ${
-              filter === f
-                ? "bg-[#F59E0B] text-slate-950"
+              filter === tab.key
+                ? "bg-[#F59E0B] text-white"
                 : "bg-white border border-slate-200 text-slate-600 hover:bg-slate-50"
             }`}
           >
-            {f === "unread" ? `Unread (${unreadCount})` : `All (${totalCount})`}
+            {tab.key === "unread" ? `Unread (${unreadCount})` : tab.key === "all" ? `All (${totalCount})` : tab.label}
           </button>
         ))}
         {unreadCount > 0 && onMarkAllRead && (
@@ -99,13 +115,13 @@ export default function NotificationHistory({
             {filter === "unread" ? "No unread notifications" : "No notifications yet"}
           </p>
           <p className="mt-1 text-sm text-slate-500">
-            {filter === "unread" ? "You're all caught up." : "Ticket replies and deposit updates will appear here."}
+            {filter === "unread" ? "You're all caught up." : "Ticket replies, deposit updates and account activity will appear here."}
           </p>
         </div>
       ) : (
         <div className="space-y-3">
           {paged.map((n) => {
-            const { Icon, cls } = iconFor(n.type);
+            const { Icon, cls } = iconFor(n);
             const isUnread = !n.read;
             return (
               <div
@@ -123,6 +139,9 @@ export default function NotificationHistory({
                       <p className={`text-sm ${isUnread ? "font-bold text-slate-900" : "font-semibold text-slate-700"}`}>
                         {n.title}
                       </p>
+                      <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide ${cls}`}>
+                        {notificationCategoryLabel(n)}
+                      </span>
                       {isUnread ? (
                         <span className="inline-flex items-center gap-1 rounded-full bg-red-500 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-white">
                           <span className="h-1.5 w-1.5 rounded-full bg-white" /> Unread
@@ -141,7 +160,7 @@ export default function NotificationHistory({
                   {onSelect && (n.link || n.refId) && (
                     <button
                       onClick={() => onSelect(n)}
-                      className="shrink-0 rounded-xl bg-[#F59E0B] px-4 py-2 text-xs font-semibold text-slate-950 hover:bg-[#D9910A] transition"
+                      className="shrink-0 rounded-xl bg-[#F59E0B] px-4 py-2 text-xs font-semibold text-white hover:bg-[#D9910A] transition"
                     >
                       {actionLabel}
                     </button>

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -11,7 +11,6 @@ import {
   History,
   Link2,
   Megaphone,
-  MoreVertical,
   Pencil,
   RefreshCw,
   X,
@@ -21,7 +20,10 @@ import { useSettings } from "@/app/Component/Settings/SettingsProvider";
 import useSSE from "@/app/Component/Hooks/useSSE";
 import useAdAccountRealtime from "@/app/Component/Hooks/useAdAccountRealtime";
 import { formatDateTime } from "@/lib/dateFormat";
+import { authFetch } from "@/lib/authFetch";
 import NewTicketModal from "@/app/user-dashboard/support-tickets/NewTicketModal";
+import AdAccountTable from "./AdAccountTable";
+import BMAccessModal from "./BMAccessModal";
 
 const MENU_WIDTH = 224;
 const MENU_HEIGHT = 310;
@@ -49,18 +51,6 @@ function DetailRow({ label, value, mono = false, className = "" }) {
   );
 }
 
-function timeAgo(date) {
-  if (!date) return "\u2014";
-  const diffMs = Date.now() - new Date(date).getTime();
-  const mins = Math.floor(diffMs / 60000);
-  if (mins < 1) return "Just now";
-  if (mins < 60) return `${mins}m ago`;
-  const hrs = Math.floor(mins / 60);
-  if (hrs < 24) return `${hrs}h ${mins % 60}m ago`;
-  const days = Math.floor(hrs / 24);
-  return `${days}d ago`;
-}
-
 export default function AdAccountPage() {
   const { user, loading: authLoading } = useAuth();
   const router = useRouter();
@@ -80,6 +70,9 @@ export default function AdAccountPage() {
 
   const [detailsModal, setDetailsModal] = useState(null);
   const [ticketModal, setTicketModal] = useState(null);
+  const [bmAccessModal, setBmAccessModal] = useState(null);
+  const [lastRefreshedAt, setLastRefreshedAt] = useState(() => new Date());
+  const [refreshing, setRefreshing] = useState(false);
 
   const [historyModal, setHistoryModal] = useState(null);
   const [historyData, setHistoryData] = useState([]);
@@ -113,6 +106,68 @@ export default function AdAccountPage() {
   const walletBalance = Number(dashboard?.availableBalance || 0);
   const userDollarRate = dashboard?.dollarRate || null;
   const effectiveRate = userDollarRate || defaultDollarRate;
+
+  // Real health state, sourced from the existing advertising accounts API.
+  const advertisingAccountsQuery = useQuery({
+    queryKey: ["user", "advertising-accounts", uid],
+    queryFn: async () => {
+      const res = await authFetch("/api/advertising/accounts", {}, user);
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || data.success === false) throw new Error(data.message || "Failed to load account health");
+      return data.accounts || [];
+    },
+    enabled: Boolean(uid),
+    staleTime: 60000,
+  });
+  const healthById = useMemo(() => {
+    const map = {};
+    for (const a of advertisingAccountsQuery.data || []) {
+      const id = String(a?.metaAccountId || "").replace(/^act_/i, "").replace(/\D/g, "");
+      if (id) map[id] = a.health || null;
+    }
+    return map;
+  }, [advertisingAccountsQuery.data]);
+
+  // Current/previous month spend comes from the real Meta insights
+  // aggregation behind the advertising overview endpoint, never from a
+  // hardcoded value.
+  const monthlySpendQuery = useQuery({
+    queryKey: ["user", "monthly-spend", uid],
+    queryFn: async () => {
+      const [currentRes, previousRes] = await Promise.all([
+        authFetch("/api/advertising/overview?range=this_month", {}, user),
+        authFetch("/api/advertising/overview?range=last_month", {}, user),
+      ]);
+      const [current, previous] = await Promise.all([
+        currentRes.json().catch(() => ({})),
+        previousRes.json().catch(() => ({})),
+      ]);
+      const map = {};
+      const collect = (payload, key) => {
+        if (!payload?.success || !Array.isArray(payload.accounts)) return;
+        for (const a of payload.accounts) {
+          const id = String(a?.metaAccountId || "").replace(/^act_/i, "").replace(/\D/g, "");
+          if (!id) continue;
+          map[id] ||= {};
+          map[id][key] = a.spend == null ? null : Number(a.spend);
+        }
+      };
+      collect(current, "current");
+      collect(previous, "previous");
+      return map;
+    },
+    enabled: Boolean(uid),
+    staleTime: 60000,
+  });
+  const spendById = monthlySpendQuery.data || {};
+  const monthLabels = useMemo(() => {
+    const format = new Intl.DateTimeFormat("en-US", { month: "short" });
+    const today = new Date();
+    return {
+      current: format.format(today),
+      previous: format.format(new Date(today.getFullYear(), today.getMonth() - 1, 1)),
+    };
+  }, []);
 
   const { syncing: metaSyncing, syncError: metaSyncError } = useAdAccountRealtime({
     uid,
@@ -236,9 +291,10 @@ export default function AdAccountPage() {
   const openCampaigns = (account) => {
     closeMenu();
     const metaAccountId = String(account?.metaAccountId || account?.accountId || "").trim();
-    // Meta campaign endpoints need a numeric ad account id. Local-only IDs
-    // must not be sent to the advertising API.
-    if (!/\d/.test(metaAccountId.replace(/^act_/i, ""))) {
+    // Meta campaign endpoints need a numeric ad account id, and the campaigns
+    // page selector matches the `act_` value returned by /api/advertising/accounts.
+    const digits = metaAccountId.replace(/^act_/i, "").replace(/\D/g, "");
+    if (!digits) {
       Swal.fire({
         icon: "warning",
         title: "No Meta ad account ID",
@@ -246,7 +302,7 @@ export default function AdAccountPage() {
       });
       return;
     }
-    router.push(`/user-dashboard/advertising/campaigns?accountId=${encodeURIComponent(metaAccountId)}`);
+    router.push(`/user-dashboard/advertising/campaigns?accountId=${encodeURIComponent(`act_${digits}`)}`);
   };
 
   const toggleMenu = (event, account) => {
@@ -264,15 +320,29 @@ export default function AdAccountPage() {
     setOpenMenuId(account._id);
   };
 
-  // Campaigns and BM access have no implementation yet — keep them clickable.
-  const showComingSoon = (title) => {
-    Swal.fire({
-      icon: "info",
-      title,
-      text: "This action will be available soon.",
-      timer: 1800,
-      showConfirmButton: false,
-    });
+  const handleRefreshAll = async () => {
+    setRefreshing(true);
+    try {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["user", "ad-accounts", uid] }),
+        queryClient.invalidateQueries({ queryKey: ["user", "dashboard", uid] }),
+        queryClient.invalidateQueries({ queryKey: ["user", "advertising-accounts", uid] }),
+        queryClient.invalidateQueries({ queryKey: ["user", "monthly-spend", uid] }),
+      ]);
+      setLastRefreshedAt(new Date());
+      Swal.fire({
+        toast: true,
+        position: "top-end",
+        icon: "success",
+        title: "Account data updated",
+        timer: 1800,
+        showConfirmButton: false,
+      });
+    } catch {
+      Swal.fire("Refresh failed", "Could not fetch the latest account data.", "error");
+    } finally {
+      setRefreshing(false);
+    }
   };
 
   const handleRefresh = async (account) => {
@@ -454,101 +524,20 @@ export default function AdAccountPage() {
         </div>
       </div>
 
-      <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-5">
-          <h3 className="text-lg font-bold text-slate-900">Ad Accounts</h3>
-          <div className="relative w-full sm:max-w-xs">
-            <span className="absolute inset-y-0 left-0 flex items-center pl-3 pointer-events-none">
-              <svg className="w-4 h-4 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" /></svg>
-            </span>
-            <input
-              type="text"
-              placeholder="Search accounts..."
-              className="w-full pl-9 pr-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-orange-500/30 focus:border-orange-500"
-            />
-          </div>
-        </div>
-
-        <div className="overflow-x-auto">
-          <table className="w-full text-left border-collapse">
-            <thead>
-              <tr className="border-b border-slate-200 text-xs font-semibold text-slate-400 uppercase tracking-wider">
-                    <th className="pb-3 pr-4">Name</th>
-                    <th className="pb-3 pr-4">Meta Account ID</th>
-                    <th className="pb-3 pr-4">Meta Status</th>
-                    <th className="pb-3 pr-4">Remaining balance</th>
-                    {/* <th className="pb-3 pr-4">Spent</th> */}
-                    {/* <th className="pb-3 pr-4">Meta Balance</th> */}
-                    <th className="pb-3 pr-4">Last Refreshed</th>
-                    <th className="pb-3"></th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100 text-sm text-slate-700">
-              {adAccounts.map((acc) => {
-                const budgetNum = Number(acc.metaSpendCap ?? acc.spendCap ?? 0);
-                const spentNum = acc.metaStatus != null ? Number(acc.metaAmountSpent ?? 0) : Number(acc.spent || 0);
-                const remaining = acc.remainingBalance;
-                const spendPct = budgetNum > 0 ? Math.min((spentNum / budgetNum) * 100, 100) : 0;
-                const metaBalanceDollars = Number(acc.metaBalance || 0);
-                return (
-                  <tr key={acc._id} className="hover:bg-slate-50/60 transition-colors">
-                    <td className="py-4 pr-4 font-medium text-slate-900 max-w-[220px] truncate" title={acc.displayName || acc.metaAccountName || acc.name}>
-                      {acc.displayName || acc.metaAccountName || acc.name}
-                    </td>
-                    <td className="py-4 pr-4 font-mono text-xs text-blue-600">ID: {(acc.metaAccountId || acc.accountId || "").replace(/^act_/, "")}</td>
-                    <td className="py-4 pr-4">
-                      {getStatusBadge(acc.status, acc.metaStatusLabel)}
-                    </td>
-                    <td className="py-4 pr-4">
-                      <div className="text-sm font-semibold text-slate-900">{remaining == null ? "N/A" : `${acc.currency || "USD"} $${formatMoney(remaining)}`} </div>
-                      <div className="flex items-center gap-2 mt-1.5">
-                        <div className="w-16 h-1.5 bg-slate-100 rounded-full overflow-hidden">
-                          <div className={`h-full rounded-full ${spendPct > 90 ? "bg-red-500" : spendPct > 70 ? "bg-amber-500" : "bg-emerald-500"}`} style={{ width: `${spendPct}%` }}></div>
-                        </div>
-                        {/* <span className="text-xs text-slate-500">$${formatMoney(spentNum)} spent</span> */}
-                      </div>
-                    </td>
-                    {/* <td className="py-4 pr-4 text-sm">${formatMoney(spentNum)}</td> */}
-                    {/* <td className="py-4 pr-4 text-sm font-medium text-slate-900">${formatMoney(metaBalanceDollars)}</td> */}
-                    <td className="py-4 pr-4 text-xs text-slate-400" title={acc.lastSyncedAt ? formatDateTime(acc.lastSyncedAt) : ""}>
-                      <span className="flex items-center gap-1">
-                        {metaSyncing ? "Syncing..." : acc.lastSyncedAt ? timeAgo(acc.lastSyncedAt) : (adAccountsQuery.dataUpdatedAt ? "Cached" : "Loading...")}
-                      </span>
-                    </td>
-                    <td className="py-4 text-right whitespace-nowrap">
-                      <div className="flex items-center justify-end gap-2">
-                        <button
-                          onClick={() => openTopUp(acc)}
-                          className="px-3 py-1.5 bg-gradient-to-r from-orange-600 to-rose-600 text-white text-xs font-semibold rounded-lg hover:from-orange-700 hover:to-rose-700 transition shadow-sm"
-                        >
-                          Top Up
-                        </button>
-                        <div className="relative" data-menu>
-                          <button
-                            type="button"
-                            aria-label={`Actions for ${acc.displayName || acc.metaAccountName || acc.name}`}
-                            aria-haspopup="menu"
-                            aria-expanded={openMenuId === acc._id}
-                            onClick={(e) => toggleMenu(e, acc)}
-                            className="inline-flex items-center justify-center p-1.5 text-slate-400 rounded-lg hover:text-slate-600 hover:bg-slate-100 transition"
-                          >
-                            <MoreVertical size={18} />
-                          </button>
-                        </div>
-                      </div>
-                    </td>
-                  </tr>
-                );
-              })}
-              {adAccounts.length === 0 && (
-                <tr>
-                  <td colSpan={8} className="py-10 text-center text-slate-400 text-sm">No ad accounts found</td>
-                </tr>
-              )}
-            </tbody>
-          </table>
-        </div>
-      </div>
+      <AdAccountTable
+        accounts={adAccounts}
+        loading={Boolean(isLoading || adAccountsQuery.isLoading)}
+        error={error || null}
+        healthById={healthById}
+        spendById={spendById}
+        monthLabels={monthLabels}
+        onTopUp={openTopUp}
+        onToggleMenu={toggleMenu}
+        openMenuId={openMenuId}
+        onRefreshAll={handleRefreshAll}
+        refreshing={refreshing}
+        lastRefreshedAt={lastRefreshedAt}
+      />
 
       {topUpModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm">
@@ -751,7 +740,7 @@ export default function AdAccountPage() {
           <MenuItem
             icon={Link2}
             iconClassName="text-sky-500"
-            onClick={() => { closeMenu(); showComingSoon("BM access"); }}
+            onClick={() => { closeMenu(); setBmAccessModal(menuAccount); }}
           >
             BM access
           </MenuItem>
@@ -829,6 +818,14 @@ export default function AdAccountPage() {
         user={user}
         adAccounts={adAccounts}
         initialAccountId={ticketModal?._id || null}
+      />
+
+      <BMAccessModal
+        open={Boolean(bmAccessModal)}
+        onClose={() => setBmAccessModal(null)}
+        user={user}
+        adAccounts={adAccounts}
+        initialAccountId={bmAccessModal?._id || null}
       />
     </div>
   );

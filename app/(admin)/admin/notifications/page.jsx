@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useAdmin } from "../components/AdminProvider";
 import { useNotifications } from "../components/NotificationProvider";
@@ -21,7 +21,7 @@ export default function AdminNotificationsPage() {
   const [unreadCount, setUnreadCount] = useState(0);
   const [filter, setFilter] = useState("all");
 
-  const load = async (targetPage = page, targetFilter = filter) => {
+  const load = useCallback(async (targetPage = page, targetFilter = filter) => {
     if (!uid) return;
     setLoading(true);
     try {
@@ -31,6 +31,7 @@ export default function AdminNotificationsPage() {
         limit: String(PAGE_LIMIT),
       });
       if (targetFilter === "unread") params.set("unreadOnly", "1");
+      else if (targetFilter && targetFilter !== "all") params.set("category", targetFilter);
       const res = await fetch(`/api/notifications?${params}`, { cache: "no-store" });
       const data = await res.json();
       if (data.success) {
@@ -41,7 +42,7 @@ export default function AdminNotificationsPage() {
       }
     } catch { /* ignore */ }
     finally { setLoading(false); }
-  };
+  }, [uid, page, filter]);
 
   useEffect(() => {
     if (uid) load(1, filter);
@@ -53,6 +54,22 @@ export default function AdminNotificationsPage() {
     if (lastEventSeq > 0) load(page, filter);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [lastEventSeq]);
+
+  // Safety net: the live SSE counter is best-effort (reconnects, multi-process
+  // deployments and missed events all happen), so the history page also
+  // reconciles against the server on a timer and whenever the tab regains
+  // focus. Without this the page can stay empty forever while the bell shows
+  // unread rows.
+  useEffect(() => {
+    if (!uid) return undefined;
+    const refresh = () => load(page, filter);
+    const id = setInterval(refresh, 60000);
+    window.addEventListener("focus", refresh);
+    return () => {
+      clearInterval(id);
+      window.removeEventListener("focus", refresh);
+    };
+  }, [uid, page, filter, load]);
 
   const handleFilterChange = (f) => {
     setFilter(f);

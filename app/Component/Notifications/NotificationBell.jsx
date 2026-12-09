@@ -3,6 +3,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { Bell, CheckCheck, Volume2, VolumeX } from "lucide-react";
 import { formatDateTime } from "@/lib/dateFormat";
+import { notificationCategory, notificationCategoryLabel } from "@/lib/notificationCategories";
 
 // Shared notification bell + dropdown used identically by the admin and
 // customer topbars. Unread rows render highlighted with a dot; read rows
@@ -57,6 +58,20 @@ export default function NotificationBell({
     if (onSelect) onSelect(item);
   };
 
+  // Group live notifications into their sections (tickets, deposits,
+  // account requests, chat, notices) instead of one undifferentiated list.
+  // This uses the same shared taxonomy as the history page and the API.
+  const grouped = new Map();
+  for (const n of items) {
+    const key = notificationCategory(n);
+    if (!grouped.has(key)) grouped.set(key, []);
+    grouped.get(key).push(n);
+  }
+  const SECTION_ORDER = ["ticket", "deposit", "request", "chat", "notice", "other"];
+  const sections = [...grouped.entries()].sort(
+    (a, b) => SECTION_ORDER.indexOf(a[0]) - SECTION_ORDER.indexOf(b[0])
+  );
+
   return (
     <div className="relative" ref={menuRef}>
       <button
@@ -108,43 +123,50 @@ export default function NotificationBell({
               <p className="text-xs text-slate-500">{subtitle}</p>
             </div>
             <div className="max-h-80 overflow-y-auto">
-              {items.length === 0 ? (
+              {sections.length === 0 ? (
                 <p className="px-4 py-8 text-center text-sm text-slate-400">{emptyText}</p>
-              ) : items.map((n) => {
-                const isUnread = !n.read;
-                return (
-                  <button
-                    key={String(n._id)}
-                    type="button"
-                    onClick={() => handleSelect(n)}
-                    className={`flex w-full items-start gap-3 px-4 py-3 text-left transition hover:bg-slate-50 ${isUnread ? "bg-amber-50/60" : ""}`}
-                  >
-                    <span className={`mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl ${accentClass}`}>
-                      {icon || <Bell size={16} />}
-                    </span>
-                    <span className="min-w-0 flex-1">
-                      <span className={`block truncate text-sm ${isUnread ? "font-bold text-slate-900" : "font-semibold text-slate-700"}`}>
-                        {n.title}
-                      </span>
-                      {n.body && (
-                        <span className="block truncate text-xs text-slate-500">
-                          {n.body}
+              ) : sections.map(([category, group]) => (
+                <div key={category}>
+                  <p className="border-b border-slate-100 bg-slate-50/80 px-4 py-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                    {notificationCategoryLabel(group[0])}
+                  </p>
+                  {group.map((n) => {
+                    const isUnread = !n.read;
+                    return (
+                      <button
+                        key={String(n._id)}
+                        type="button"
+                        onClick={() => handleSelect(n)}
+                        className={`flex w-full items-start gap-3 px-4 py-3 text-left transition hover:bg-slate-50 ${isUnread ? "bg-amber-50/60" : ""}`}
+                      >
+                        <span className={`mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl ${accentClass}`}>
+                          {icon || <Bell size={16} />}
                         </span>
-                      )}
-                      <span className="block text-[11px] text-slate-400">
-                        {n.createdAt ? formatDateTime(n.createdAt) : ""}
-                      </span>
-                    </span>
-                    {isUnread ? (
-                      <span className="mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full bg-red-500" title="Unread" />
-                    ) : (
-                      <span className="mt-1 shrink-0 rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-slate-400">
-                        Read
-                      </span>
-                    )}
-                  </button>
-                );
-              })}
+                        <span className="min-w-0 flex-1">
+                          <span className={`block truncate text-sm ${isUnread ? "font-bold text-slate-900" : "font-semibold text-slate-700"}`}>
+                            {n.title}
+                          </span>
+                          {n.body && (
+                            <span className="block truncate text-xs text-slate-500">
+                              {n.body}
+                            </span>
+                          )}
+                          <span className="block text-[11px] text-slate-400">
+                            {n.createdAt ? formatDateTime(n.createdAt) : ""}
+                          </span>
+                        </span>
+                        {isUnread ? (
+                          <span className="mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full bg-red-500" title="Unread" />
+                        ) : (
+                          <span className="mt-1 shrink-0 rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-slate-400">
+                            Read
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              ))}
             </div>
             {onViewAll && (
               <button

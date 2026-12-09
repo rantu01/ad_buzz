@@ -319,7 +319,7 @@ export default function SupportTicketsPage() {
             const count = s.key === "all" ? (totalTickets || 0) : s.key === "unread" ? (totalUnread || 0) : ((stageTotals || {})[s.key] || 0);
             return (
               <button key={s.key} onClick={() => setFilter(s.key)}
-                className={`px-4 py-2 rounded-lg font-medium capitalize transition-colors text-sm ${filter === s.key ? "bg-[#F59E0B] text-slate-950" : "bg-white border border-slate-200 text-slate-600 hover:bg-slate-50"}`}>
+                className={`px-4 py-2 rounded-lg font-medium capitalize transition-colors text-sm ${filter === s.key ? "bg-[#F59E0B] text-white" : "bg-white border border-slate-200 text-slate-600 hover:bg-slate-50"}`}>
                 {s.label} ({count})
               </button>
             );
@@ -343,7 +343,7 @@ export default function SupportTicketsPage() {
           <input type="date" value={dateTo} onChange={(e) => setDateTo(e.target.value)}
             className="rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-secondary/30" />
           <button type="button" onClick={() => { setPage(1); loadTickets(1); }}
-            className="rounded-lg bg-[#F59E0B] px-4 py-2 text-sm font-semibold text-slate-950 hover:bg-[#D9910A]">Apply</button>
+            className="rounded-lg bg-[#F59E0B] px-4 py-2 text-sm font-semibold text-white hover:bg-[#D9910A]">Apply</button>
         </div>
       </div>
 
@@ -481,7 +481,7 @@ export default function SupportTicketsPage() {
                       className="w-full rounded-xl border border-slate-200 px-4 py-3 text-sm text-slate-900 placeholder-slate-400 outline-none focus:ring-2 focus:ring-secondary/30 focus:border-secondary" />
                     <div className="flex gap-2 flex-wrap">
                       <button type="submit" disabled={!replyText.trim()}
-                        className="rounded-xl bg-[#F59E0B] px-5 py-2 text-sm font-semibold text-slate-950 hover:bg-[#D9910A] transition disabled:opacity-50">
+                        className="rounded-xl bg-[#F59E0B] px-5 py-2 text-sm font-semibold text-white hover:bg-[#D9910A] transition disabled:opacity-50">
                         Send Reply
                       </button>
                       {selected.status !== "in_progress" && (

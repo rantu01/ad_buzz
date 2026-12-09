@@ -35,6 +35,10 @@ export default function CustomerCampaignsPage() {
   const [accountId, setAccountId] = useState("");
   // Opened from an ad account's three-dot menu: ?accountId= selects that account.
   const [queryAccount, setQueryAccount] = useState("");
+  // The URL is read on the client (SSR cannot see it). Hold the first request
+  // until it is resolved, otherwise the service would briefly return the
+  // first assigned account instead of the one the customer clicked.
+  const [queryReady, setQueryReady] = useState(false);
   const activeAccountId = accountId || queryAccount || accounts[0]?.metaAccountId || "";
   const [type, setType] = useState("campaigns");
   const [status, setStatus] = useState("all");
@@ -51,8 +55,12 @@ export default function CustomerCampaignsPage() {
 
   useEffect(() => {
     if (typeof window === "undefined") return;
-    const id = new URLSearchParams(window.location.search).get("accountId");
-    if (id) queueMicrotask(() => setQueryAccount(id));
+    const raw = new URLSearchParams(window.location.search).get("accountId") || "";
+    const digits = raw.replace(/^act_/i, "").replace(/\D/g, "");
+    queueMicrotask(() => {
+      if (digits) setQueryAccount(`act_${digits}`);
+      setQueryReady(true);
+    });
   }, []);
 
   const resetPaging = () => setCursors([""]);
@@ -78,7 +86,7 @@ export default function CustomerCampaignsPage() {
     return `/api/advertising/campaigns?${p.toString()}`;
   }, [accountId, queryAccount, type, status, debouncedSearch, range, from, to, cursor, cursors.length]);
 
-  const { data, loading, error, reload } = useAdvertisingData(url, { refreshToken });
+  const { data, loading, error, reload } = useAdvertisingData(url, { refreshToken, enabled: queryReady });
   const summary = data?.summary || {};
   const currency = data?.account?.currency || "USD";
   const pagination = data?.pagination || null;

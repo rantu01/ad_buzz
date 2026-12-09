@@ -3,7 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useUserAlerts } from "../components/UserAlertProvider";
 import NotificationHistory from "@/app/Component/Notifications/NotificationHistory";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useAuth } from "@/app/Component/Auth/AuthProvider";
 
 const PAGE_LIMIT = 20;
@@ -20,7 +20,7 @@ export default function CustomerNotificationsPage() {
   const [unreadCount, setUnreadCount] = useState(0);
   const [filter, setFilter] = useState("all");
 
-  const load = async (targetPage = page, targetFilter = filter) => {
+  const load = useCallback(async (targetPage = page, targetFilter = filter) => {
     if (!user?.uid) return;
     setLoading(true);
     try {
@@ -30,6 +30,7 @@ export default function CustomerNotificationsPage() {
         limit: String(PAGE_LIMIT),
       });
       if (targetFilter === "unread") params.set("unreadOnly", "1");
+      else if (targetFilter && targetFilter !== "all") params.set("category", targetFilter);
       const res = await fetch(`/api/notifications?${params}`, { cache: "no-store" });
       const data = await res.json();
       if (data.success) {
@@ -40,7 +41,7 @@ export default function CustomerNotificationsPage() {
       }
     } catch { /* ignore */ }
     finally { setLoading(false); }
-  };
+  }, [user, page, filter]);
 
   useEffect(() => {
     if (user?.uid) load(1, filter);
@@ -54,6 +55,20 @@ export default function CustomerNotificationsPage() {
     if (notifSeq > 0) load(page, filter);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [notifSeq]);
+
+  // Safety net: SSE can be missed during reconnects or multi-process
+  // deployments. Poll and refresh on focus so the history always catches up
+  // with whatever the bell already knows about.
+  useEffect(() => {
+    if (!user?.uid) return undefined;
+    const refresh = () => load(page, filter);
+    const id = setInterval(refresh, 60000);
+    window.addEventListener("focus", refresh);
+    return () => {
+      clearInterval(id);
+      window.removeEventListener("focus", refresh);
+    };
+  }, [user?.uid, page, filter, load]);
 
   const handleFilterChange = (f) => {
     setFilter(f);

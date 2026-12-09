@@ -123,6 +123,9 @@ export default function UserAlertProvider({ children }) {
         setDepositSeq((s) => s + 1);
       }
     },
+    // Any notification emitted while the stream was down must be reconciled
+    // as soon as it reconnects (the admin provider already does this).
+    onReconnect: refresh,
   });
 
   const markRead = useCallback(async (id, opts = {}) => {

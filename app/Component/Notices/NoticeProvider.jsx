@@ -109,7 +109,9 @@ export default function NoticeProvider({ children }) {
     uid,
     channels: [],
     onEvent: (type, data) => {
-      if (type === "notice:published" || type === "notice:updated") scheduleRefresh();
+      // noticeDelivery emits both forms: colon for direct/global pushes and
+      // dot for channel broadcasts. Listen to both or updates never arrive.
+      if (type === "notice:published" || type === "notice:updated" || type === "notice.updated") scheduleRefresh();
       if (type === "notify" && data?.notification?.refType === "notice") scheduleRefresh();
     },
     onReconnect: scheduleRefresh,

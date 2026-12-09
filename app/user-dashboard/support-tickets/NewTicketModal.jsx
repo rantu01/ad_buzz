@@ -449,7 +449,7 @@ export default function NewTicketModal({ open, onClose, user, adAccounts = [], o
               type="button"
               onClick={step === 1 ? goNextFromStep1 : goNextFromStep2}
               disabled={submitting}
-              className="inline-flex items-center gap-1 rounded-xl bg-[#F59E0B] px-5 py-2 text-sm font-semibold text-slate-950 hover:bg-[#D9910A] disabled:opacity-50"
+              className="inline-flex items-center gap-1 rounded-xl bg-[#F59E0B] px-5 py-2 text-sm font-semibold text-white hover:bg-[#D9910A] disabled:opacity-50"
             >
               Next <ArrowRight size={14} />
             </button>
@@ -458,7 +458,7 @@ export default function NewTicketModal({ open, onClose, user, adAccounts = [], o
               type="button"
               onClick={handleSubmit}
               disabled={submitting}
-              className="inline-flex items-center gap-1 rounded-xl bg-[#F59E0B] px-5 py-2 text-sm font-semibold text-slate-950 hover:bg-[#D9910A] disabled:opacity-50"
+              className="inline-flex items-center gap-1 rounded-xl bg-[#F59E0B] px-5 py-2 text-sm font-semibold text-white hover:bg-[#D9910A] disabled:opacity-50"
             >
               {submitting ? "Submitting..." : "Submit Ticket"}
             </button>

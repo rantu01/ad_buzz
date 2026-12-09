@@ -1144,7 +1144,7 @@ export default function CentralCallProvider({ children }) {
       <button
         type="button" onClick={toggleMute} aria-pressed={muted}
         aria-label={muted ? "Unmute microphone" : "Mute microphone"}
-        className={`flex min-h-12 min-w-12 items-center justify-center rounded-full p-4 transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-white ${muted ? "bg-orange-500" : "bg-slate-700 hover:bg-slate-600"}`}
+        className={`flex min-h-12 min-w-12 items-center justify-center rounded-full p-4 text-white transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-white ${muted ? "bg-orange-500" : "bg-slate-700 hover:bg-slate-600"}`}
       >
         {muted ? <MicOff size={22} /> : <Mic size={22} />}
       </button>
@@ -1152,7 +1152,7 @@ export default function CentralCallProvider({ children }) {
         type="button" onClick={toggleSpeaker} aria-pressed={speakerOn}
         aria-label={speakerOn ? "Turn speaker off" : "Turn speaker on"}
         title={speakerSupported ? (speakerOn ? "Speaker on" : "Speaker off") : "Speaker selection is not supported on this device"}
-        className={`flex min-h-12 min-w-12 items-center justify-center rounded-full p-4 transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-white ${speakerOn ? "bg-slate-700 hover:bg-slate-600" : "bg-orange-500"}`}
+        className={`flex min-h-12 min-w-12 items-center justify-center rounded-full p-4 text-white transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-white ${speakerOn ? "bg-slate-700 hover:bg-slate-600" : "bg-orange-500"}`}
       >
         {speakerOn ? <Volume2 size={22} /> : <VolumeX size={22} />}
       </button>
@@ -1160,7 +1160,7 @@ export default function CentralCallProvider({ children }) {
         <button
           type="button" onClick={toggleCamera} aria-pressed={cameraOn}
           aria-label={cameraOn ? "Turn camera off" : "Turn camera on"}
-          className={`flex min-h-12 min-w-12 items-center justify-center rounded-full p-4 transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-white ${cameraOn ? "bg-slate-700 hover:bg-slate-600" : "bg-orange-500"}`}
+          className={`flex min-h-12 min-w-12 items-center justify-center rounded-full p-4 text-white transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-white ${cameraOn ? "bg-slate-700 hover:bg-slate-600" : "bg-orange-500"}`}
         >
           {cameraOn ? <Video size={22} /> : <VideoOff size={22} />}
         </button>

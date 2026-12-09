@@ -18,6 +18,11 @@ const GRANULAR_EVENTS = [
   "notify",
   "notice:published",
   "notice:updated",
+  // Server emitters use the dotted form for these; without registering them
+  // the browser never receives the event even though it is emitted.
+  "notice.updated",
+  "request.updated",
+  "internal:group",
   "chat:message",
   "chat:presence",
   "chat:signal",

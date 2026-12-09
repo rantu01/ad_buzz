@@ -168,7 +168,7 @@ export default function DashboardSidebar({ open, onClose }) {
     return (
       <Link key={item.href} href={item.href}
         className={`group flex items-center gap-3 rounded-2xl px-4 py-3 text-sm font-medium transition-colors ${active
-          ? "text-slate-950 shadow-lg"
+          ? "text-white shadow-lg"
           : "text-white/70 hover:bg-white/8 hover:text-white"
           }`}
         style={active ? { backgroundColor: secondary, boxShadow: `0 4px 14px ${secondary}33` } : {}}
@@ -261,7 +261,7 @@ export default function DashboardSidebar({ open, onClose }) {
                   onClick={() => setAdvertisingOpen((v) => !v)}
                   aria-expanded={advertisingExpanded}
                   className={`group flex w-full items-center gap-3 rounded-2xl px-4 py-3 text-sm font-medium transition-colors ${advertisingActive
-                    ? "text-slate-950 shadow-lg"
+                    ? "text-white shadow-lg"
                     : "text-white/70 hover:bg-white/8 hover:text-white"
                     }`}
                   style={advertisingActive ? { backgroundColor: secondary, boxShadow: `0 4px 14px ${secondary}33` } : {}}>
@@ -282,7 +282,7 @@ export default function DashboardSidebar({ open, onClose }) {
                         return (
                           <Link key={child.href} href={child.href}
                             className={`group flex items-center gap-3 rounded-xl px-4 py-2.5 text-sm font-medium transition-colors ${childActive
-                              ? "text-slate-950 shadow-lg"
+                              ? "text-white shadow-lg"
                               : "text-white/60 hover:bg-white/8 hover:text-white"
                               }`}
                             style={childActive ? { backgroundColor: secondary, boxShadow: `0 4px 14px ${secondary}33` } : {}}
@@ -304,7 +304,7 @@ export default function DashboardSidebar({ open, onClose }) {
                   onClick={() => setSettingsOpen((v) => !v)}
                   aria-expanded={settingsExpanded}
                   className={`group flex w-full items-center gap-3 rounded-2xl px-4 py-3 text-sm font-medium transition-colors ${settingsActive
-                    ? "text-slate-950 shadow-lg"
+                    ? "text-white shadow-lg"
                     : "text-white/70 hover:bg-white/8 hover:text-white"
                     }`}
                   style={settingsActive ? { backgroundColor: secondary, boxShadow: `0 4px 14px ${secondary}33` } : {}}>
@@ -323,7 +323,7 @@ export default function DashboardSidebar({ open, onClose }) {
                         return (
                           <Link key={child.href} href={child.href}
                             className={`group flex items-center gap-3 rounded-xl px-4 py-2.5 text-sm font-medium transition-colors ${childActive
-                              ? "text-slate-950 shadow-lg"
+                              ? "text-white shadow-lg"
                               : "text-white/60 hover:bg-white/8 hover:text-white"
                               }`}
                             style={childActive ? { backgroundColor: secondary, boxShadow: `0 4px 14px ${secondary}33` } : {}}
@@ -347,7 +347,7 @@ export default function DashboardSidebar({ open, onClose }) {
                   onClick={() => setHelpCenterOpen((v) => !v)}
                   aria-expanded={helpCenterExpanded}
                   className={`group flex w-full items-center gap-3 rounded-2xl px-4 py-3 text-sm font-medium transition-colors ${helpCenterActive
-                    ? "text-slate-950 shadow-lg"
+                    ? "text-white shadow-lg"
                     : "text-white/70 hover:bg-white/8 hover:text-white"
                     }`}
                   style={helpCenterActive ? { backgroundColor: secondary, boxShadow: `0 4px 14px ${secondary}33` } : {}}>
@@ -365,7 +365,7 @@ export default function DashboardSidebar({ open, onClose }) {
                         return (
                           <Link key={child.href + child.label} href={child.href}
                             className={`group flex items-center gap-3 rounded-xl px-4 py-2.5 text-sm font-medium transition-colors ${childActive
-                              ? "text-slate-950 shadow-lg"
+                              ? "text-white shadow-lg"
                               : "text-white/60 hover:bg-white/8 hover:text-white"
                               }`}
                             style={childActive ? { backgroundColor: secondary, boxShadow: `0 4px 14px ${secondary}33` } : {}}
@@ -382,7 +382,7 @@ export default function DashboardSidebar({ open, onClose }) {
                 </div>
               </div>
             )}
-            {renderNavItem({ label: "Chat", href: "/admin/chat", key: "chat" })}
+            {renderNavItem({ label: "Live Chat", href: "/admin/chat", key: "chat" })}
             {renderNavItem({ label: "Internal Chat", href: "/admin/internal-chat", key: "internal-chat" })}
             {renderNavItem({ label: "Notifications", href: "/admin/notifications", key: "notifications" })}
             {renderNavItem({ label: "Profile", href: "/admin/profile", key: "profile" })}

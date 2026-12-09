@@ -37,14 +37,13 @@ function HelpSections() {
         <h3 className="text-sm font-bold text-slate-900">Your team</h3>
         <div className="mt-3 flex items-center gap-3">
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/logo.jpeg" alt="" className="h-10 w-10 rounded-full object-cover" />
+          <img src="/Adbuzz%20Icon%20Blue%402x%20(2).png" alt="" className="h-10 w-10 rounded-full object-cover" />
           <div>
-            <p className="text-sm font-semibold text-slate-900">Ad Buzz</p>
+            <p className="text-sm font-semibold text-slate-900">Adsbuzz</p>
             <p className="text-xs text-slate-500">Support team</p>
           </div>
         </div>
-        <p className="mt-2 text-xs text-slate-500">Hours: every day, all day</p>
-        <p className="text-xs text-slate-500">You are talking to Ad Buzz.</p>
+        <p className="mt-2 text-xs text-slate-500">24x7 Support. Real people. Reliable support.</p>
       </div>
 
       <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
@@ -340,10 +339,10 @@ export default function UserChatInterface({ compact = false, showSenderIdentity 
               />
             ) : (
               // eslint-disable-next-line @next/next/no-img-element
-              <img src="/logo.jpeg" alt="Ad Buzz" className="h-9 w-9 rounded-full object-cover" />
+              <img src="/Adbuzz%20Icon%20Blue%402x%20(2).png" alt="Adsbuzz" className="h-9 w-9 rounded-full object-cover" />
             )}
             <div>
-              <p className="text-sm font-bold text-slate-900">{conversation?.assignedStaffName || "Ad Buzz"}</p>
+              <p className="text-sm font-bold text-slate-900">Adsbuzz Live Chat</p>
               <p className={`text-xs ${conversation?.assignedStaffOnline ? "text-green-600" : "text-slate-500"}`}>
                 {conversation?.assignedStaffId ? (conversation.assignedStaffOnline ? "Online" : "Offline") : "Support team"}
               </p>
@@ -459,7 +458,7 @@ export default function UserChatInterface({ compact = false, showSenderIdentity 
             <header className="flex shrink-0 items-center justify-between border-b border-slate-200 bg-white px-4 py-3">
               <div>
                 <h2 className="text-sm font-bold text-slate-900">Chat info &amp; help</h2>
-                <p className="text-xs text-slate-500">Ad Buzz Support</p>
+                <p className="text-xs text-slate-500">Adsbuzz Support</p>
               </div>
               <button
                 type="button"

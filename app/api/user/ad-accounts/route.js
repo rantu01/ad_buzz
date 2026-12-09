@@ -60,6 +60,29 @@ export async function GET(request) {
       metaByAccountId[ma.metaAccountId] = ma;
     }
 
+    // Last top-up per account comes from the existing balance-log ledger.
+    // Read-only aggregation: no document is created or changed here.
+    const lastTopUps = new Map();
+    if (adAccounts.length > 0) {
+      const accountIds = adAccounts.map((a) => String(a._id));
+      const logs = await db.collection("balanceLogs").find({
+        uid,
+        type: "ad_account_topup",
+        "metadata.accountId": { $in: accountIds },
+      }).sort({ createdAt: -1 }).toArray();
+      for (const log of logs) {
+        const key = String(log.metadata?.accountId || "");
+        if (key && !lastTopUps.has(key)) {
+          lastTopUps.set(key, {
+            date: log.createdAt || null,
+            amount: Number(log.metadata?.topUpAmount || 0),
+            previousBudget: Number(log.metadata?.previousBudget || 0),
+            newBudget: Number(log.metadata?.newBudget || 0),
+          });
+        }
+      }
+    }
+
     const enriched = adAccounts.map((acc) => {
       const meta = acc.metaAccountId ? metaByAccountId[acc.metaAccountId] : null;
       if (meta) {
@@ -81,6 +104,7 @@ export async function GET(request) {
           isPrepayAccount: meta.isPrepayAccount ?? acc.isPrepayAccount ?? null,
           lastSyncedAt: meta.importedAt || acc.lastSyncedAt || null,
           spent: typeof meta.amountSpent === "number" ? meta.amountSpent : acc.spent,
+          lastTopUp: lastTopUps.get(String(acc._id)) || null,
         };
       }
       return {
@@ -92,6 +116,7 @@ export async function GET(request) {
         metaAmountSpent: null,
         remainingBalance: null,
         remainingBalanceSource: "unavailable",
+        lastTopUp: lastTopUps.get(String(acc._id)) || null,
       };
     });
 

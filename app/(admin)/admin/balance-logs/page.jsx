@@ -74,7 +74,7 @@ export default function AdminBalanceLogsPage() {
             onClick={() => { setFilter(t.value); setPage(1); }}
             className={`px-4 py-2 rounded-lg font-medium capitalize transition-colors text-sm ${
               filter === t.value
-                ? "bg-[#F59E0B] text-slate-950"
+                ? "bg-[#F59E0B] text-white"
                 : "bg-white border border-slate-200 text-slate-600 hover:bg-slate-50"
             }`}
           >

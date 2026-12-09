@@ -16,7 +16,8 @@ export async function GET(request) {
     const page = searchParams.get("page");
     const limit = searchParams.get("limit");
     const unreadOnly = searchParams.get("unreadOnly") === "1" || searchParams.get("unreadOnly") === "true";
-    const result = await getNotificationsByUid(uid, { page, limit, unreadOnly });
+    const category = searchParams.get("category") || null;
+    const result = await getNotificationsByUid(uid, { page, limit, unreadOnly, category });
     return NextResponse.json({ success: true, ...result });
   } catch (error) {
     return NextResponse.json({ success: false, message: error.message }, { status: 500 });
