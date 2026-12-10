@@ -90,7 +90,7 @@ function budgetInfo(acc) {
   return { cap, spent, pct };
 }
 
-function ColumnCustomizer({ order, visible, density, onToggle, onReorder, onDensity, onReset, onClose }) {
+function ColumnCustomizer({ order, visible, density, onToggle, onReorder, onDensity, onReset, onClose, monthLabels }) {
   const [dragKey, setDragKey] = useState(null);
   const [overKey, setOverKey] = useState(null);
 
@@ -134,7 +134,9 @@ function ColumnCustomizer({ order, visible, density, onToggle, onReorder, onDens
                 aria-label={`Show ${col.label} column`}
                 className="h-4 w-4 shrink-0 accent-orange-500 disabled:opacity-50"
               />
-              <span className={`flex-1 text-xs ${col.locked ? "text-slate-400" : "text-slate-700"}`}>{col.label}</span>
+              <span className={`flex-1 text-xs ${col.locked ? "text-slate-400" : "text-slate-700"}`}>
+                {key === "spentCurrent" ? `Spent in ${monthLabels.current}` : key === "spentPrevious" ? `Spent in ${monthLabels.previous}` : col.label}
+              </span>
               {col.locked && <Lock size={12} className="text-slate-400" aria-label="Locked column" />}
             </div>
           );
@@ -455,6 +457,7 @@ export default function AdAccountTable({
                 onDensity={setDensity}
                 onReset={resetColumns}
                 onClose={() => setColumnsOpen(false)}
+                monthLabels={monthLabels}
               />
             )}
           </div>

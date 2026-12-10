@@ -320,7 +320,7 @@ export default function UserChatInterface({ compact = false, showSenderIdentity 
     call?.startCall({
       conversationId: conversation.conversationId,
       targetUid: conversation.assignedStaffId || null,
-      targetName: "Ad Buzz Support",
+      targetName: "Adsbuzz Support",
       callType,
       system: "customer",
     });
@@ -392,7 +392,7 @@ export default function UserChatInterface({ compact = false, showSenderIdentity 
             </div>
             <div className="chat-msg-content">
               <div className="chat-msg-bubble">
-                <p className="chat-msg-text">Welcome to Ad Buzz Support. How can we help you today?</p>
+                <p className="chat-msg-text">Welcome to Adsbuzz Support. How can we help you today?</p>
               </div>
             </div>
           </div>

@@ -150,9 +150,9 @@ export default function UserSidebar({ open, onClose }) {
                     <Link href="/">
                         <div className="flex items-center gap-3">
                             {/* eslint-disable-next-line @next/next/no-img-element */}
-                            <img src={logo} alt="Ad Buzz" className="h-8 w-auto" />
+                            <img src={logo} alt="Adsbuzz" className="h-8 w-auto" />
                             {/* <div>
-                                <p className="text-xs uppercase tracking-[0.35em]" style={{ color: secondary }}>{settings?.siteName || "Ad Buzz"}</p>
+                                <p className="text-xs uppercase tracking-[0.35em]" style={{ color: secondary }}>{settings?.siteName || "Adsbuzz"}</p>
                                 <h2 className="mt-1 text-lg font-semibold">Your Dashboard</h2>
                             </div> */}
                         </div>

@@ -154,35 +154,32 @@ export default function DashboardTopbar({ onToggle }) {
 
     return (
         <header className="sticky top-0 z-20 border-b border-[#E5DED6] bg-white/90 backdrop-blur-xl">
-            <div className="flex items-center justify-between gap-4 px-4 py-4 sm:px-6 lg:px-8">
-                <div className="flex min-w-0 items-center gap-3">
+            <div className="flex items-center justify-between gap-3 px-4 py-3 sm:px-6 lg:px-8">
+                <div className="flex min-w-0 items-center gap-2">
                     <button
                         type="button"
                         onClick={onToggle}
-                        className="inline-flex h-11 w-11 items-center justify-center rounded-2xl border border-[#E5DED6] bg-white text-slate-700 shadow-sm transition hover:border-secondary hover:text-primary-700 lg:hidden"
+                        className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border border-[#E5DED6] bg-white text-slate-700 shadow-sm transition hover:border-secondary hover:text-primary-700 lg:hidden"
                         aria-label="Toggle sidebar"
                     >
                         <Menu size={20} />
                     </button>
 
-                    <div className="flex items-center gap-3">
-                        
-                        {/* <img src={logo} alt="Ad Buzz" className="h-8 w-auto hidden sm:block" /> */}
-                        <div>
-                            <p className="text-xs font-semibold uppercase tracking-[0.3em] text-secondary">Dashboard</p>
-                            <h1 className="truncate text-lg font-semibold text-slate-900 sm:text-xl">{settings?.siteName || "Ad Buzz"} Control Center</h1>
-                        </div>
+                    <div className="min-w-0">
+                        <p className="text-xs font-semibold uppercase tracking-[0.3em] truncate text-secondary">Dashboard</p>
+                        <h1 className="truncate text-lg font-semibold text-slate-900 sm:text-xl">{settings?.siteName || "Adsbuzz"} Control Center</h1>
                     </div>
                 </div>
 
-                <div className="flex items-center gap-3 sm:gap-4">
+                <div className="flex items-center gap-2 sm:gap-3 flex-shrink-0">
+                    {/* Deposit button - hidden on mobile, shown on sm+ */}
                     {canViewDeposits && (
-                        <div className="relative" ref={depositMenuRef}>
+                        <div className="relative hidden sm:block" ref={depositMenuRef}>
                             <button
                                 ref={depositTriggerRef}
                                 type="button"
                                 onClick={() => setDepositOpen((v) => !v)}
-                                className="relative inline-flex h-11 w-11 items-center justify-center rounded-2xl border border-[#E5DED6] bg-white text-slate-600 shadow-sm transition hover:border-secondary hover:text-primary-700"
+                                className="relative inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border border-[#E5DED6] bg-white text-slate-600 shadow-sm transition hover:border-secondary hover:text-primary-700"
                                 aria-label="Deposit request notifications"
                                 aria-expanded={depositOpen}
                                 aria-controls="admin-deposit-menu"
@@ -239,6 +236,22 @@ export default function DashboardTopbar({ onToggle }) {
                             )}
                         </div>
                     )}
+                    {/* Mobile deposit button - only icon, no dropdown on mobile */}
+                    {canViewDeposits && (
+                        <button
+                            type="button"
+                            onClick={() => router.push("/admin/deposits")}
+                            className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border border-[#E5DED6] bg-white text-slate-600 shadow-sm transition hover:border-secondary hover:text-primary-700 sm:hidden"
+                            aria-label="Deposit requests"
+                        >
+                            <Banknote size={20} />
+                            {pendingDeposits > 0 && (
+                                <span className="absolute -right-1 -top-1 flex h-5 min-w-[20px] items-center justify-center rounded-full bg-red-500 px-1 text-[11px] font-bold text-white">
+                                    {pendingDeposits > 99 ? "99+" : pendingDeposits}
+                                </span>
+                            )}
+                        </button>
+                    )}
                     {/* Notifications are for every staff member, not only
                         ticket handlers: deposit and account-request updates
                         must reach roles without ticket permissions too. */}
@@ -258,33 +271,33 @@ export default function DashboardTopbar({ onToggle }) {
                         accentClass="bg-amber-100 text-amber-700"
                         icon={<LifeBuoy size={16} />}
                     />
-                    <div className="relative" ref={accountMenuRef}>
+                    <div className="relative shrink-0" ref={accountMenuRef}>
                         <button
                             ref={accountTriggerRef}
                             type="button"
                             onClick={() => setAccountOpen((open) => !open)}
-                            className="flex items-center gap-3 rounded-2xl border border-[#E5DED6] bg-white px-3 py-2 text-left shadow-sm hover:border-secondary focus-visible:outline focus-visible:outline-2 focus-visible:outline-orange-500"
+                            className="flex items-center gap-2 sm:gap-3 rounded-2xl border border-[#E5DED6] bg-white px-3 py-2 text-left shadow-sm hover:border-secondary focus-visible:outline focus-visible:outline-2 focus-visible:outline-orange-500"
                             aria-expanded={accountOpen}
                             aria-haspopup="true"
                             aria-controls="admin-account-menu"
                         >
                             {avatarUrl ? (
                                 // eslint-disable-next-line @next/next/no-img-element
-                                <img src={avatarUrl} alt="Profile" className="h-9 w-9 rounded-xl border border-slate-200 object-cover" />
+                                <img src={avatarUrl} alt="Profile" className="h-9 w-9 rounded-xl border border-slate-200 object-cover shrink-0" />
                             ) : (
-                                <div className="flex h-9 w-9 items-center justify-center rounded-xl text-sm font-bold text-white"
+                                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-sm font-bold text-white"
                                     style={{ background: `linear-gradient(135deg, ${settings?.primaryColor || "#135B9A"}, ${settings?.secondaryColor || "#F48E2B"})` }}>
                                     AB
                                 </div>
                             )}
-                            <div className="hidden sm:block">
+                            <div className="hidden sm:block min-w-0">
                                 <p className="max-w-36 truncate text-sm font-semibold text-slate-900">{displayName}</p>
-                                <p className="text-xs text-slate-500">{roleName}</p>
+                                <p className="truncate text-xs text-slate-500">{roleName}</p>
                             </div>
-                            <ChevronDown size={16} className="text-slate-400" />
+                            <ChevronDown size={16} className="text-slate-400 shrink-0" />
                         </button>
                         {accountOpen && (
-                            <div id="admin-account-menu" className="absolute right-0 z-40 mt-2 w-64 overflow-hidden rounded-2xl border border-[#E5DED6] bg-white shadow-xl">
+                            <div id="admin-account-menu" className="absolute right-0 z-40 mt-2 w-64 max-w-[calc(100vw-1rem)] overflow-hidden rounded-2xl border border-[#E5DED6] bg-white shadow-xl">
                                 <div className="border-b border-slate-100 px-4 py-3">
                                     <p className="truncate text-sm font-semibold text-slate-900">{displayName}</p>
                                     <p className="truncate text-xs text-slate-500">{profile?.email || user?.email || ""}</p>

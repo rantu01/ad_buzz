@@ -18,8 +18,8 @@ export default function Navbar() {
         <div className="flex items-center justify-between h-16">
           <Link href="/" className="flex items-center gap-3">
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={logo} alt="Ad Buzz" className="h-9 w-auto" />
-            <span className="text-xl font-bold text-primary">{settings?.siteName || "Ad Buzz"}</span>
+            <img src={logo} alt="Adsbuzz" className="h-9 w-auto" />
+            <span className="text-xl font-bold text-primary">{settings?.siteName || "Adsbuzz"}</span>
           </Link>
 
           <div className="hidden md:flex items-center gap-6">

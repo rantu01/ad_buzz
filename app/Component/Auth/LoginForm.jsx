@@ -17,7 +17,7 @@ export default function LoginForm({ onSuccess }) {
   const [error, setError] = useState("");
 
   const logo = settings?.logo || "/logo.jpeg";
-  const siteName = settings?.siteName || "Ad Buzz";
+  const siteName = settings?.siteName || "Adsbuzz";
 
   const handleEmailAuth = async (e) => {
     e.preventDefault();

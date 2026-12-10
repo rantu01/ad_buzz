@@ -8,7 +8,7 @@ export async function GET() {
       success: true,
       settings: settings
         ? {
-            siteName: settings.siteName || "Ad Buzz",
+            siteName: settings.siteName || "Adsbuzz",
             primaryColor: settings.primaryColor || "#135B9A",
             secondaryColor: settings.secondaryColor || "#F48E2B",
             logo: settings.logo || null,

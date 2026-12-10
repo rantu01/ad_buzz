@@ -9,7 +9,7 @@ import { PERMISSIONS, hasPermission } from "@/lib/permissions";
 export default function AdminSettingsPage() {
   const { user } = useAuth();
   const { profile, access, loading: profileLoading } = useAdmin();
-  const [siteName, setSiteName] = useState("Ad Buzz");
+  const [siteName, setSiteName] = useState("Adsbuzz");
   const [primaryColor, setPrimaryColor] = useState("#135B9A");
   const [secondaryColor, setSecondaryColor] = useState("#F48E2B");
   const [dollarRate, setDollarRate] = useState(129);
@@ -31,7 +31,7 @@ export default function AdminSettingsPage() {
       .then((r) => r.json())
       .then((data) => {
         if (data.success && data.settings) {
-          setSiteName(data.settings.siteName || "Ad Buzz");
+          setSiteName(data.settings.siteName || "Adsbuzz");
           setPrimaryColor(data.settings.primaryColor || "#135B9A");
           setSecondaryColor(data.settings.secondaryColor || "#F48E2B");
           setDollarRate(data.settings.dollarRate || 129);

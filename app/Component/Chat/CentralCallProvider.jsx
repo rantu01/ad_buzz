@@ -878,7 +878,7 @@ export default function CentralCallProvider({ children }) {
       showBrowserNotification({
         id: `call_${cId}`,
         title: `Incoming ${callTypeRef.current} call`,
-        body: data.fromName || "Ad Buzz",
+        body: data.fromName || "Adsbuzz",
         tag: `call_${cId}`,
       });
       ringingTimeoutRef.current = setTimeout(() => {

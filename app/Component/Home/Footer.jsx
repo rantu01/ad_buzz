@@ -5,7 +5,7 @@ import { useSettings } from "@/app/Component/Settings/SettingsProvider";
 
 export default function Footer() {
   const settings = useSettings();
-  const siteName = settings?.siteName || "Ad Buzz";
+  const siteName = settings?.siteName || "Adsbuzz";
 
   return (
     <footer className="bg-primary text-white mt-auto">
@@ -24,7 +24,7 @@ export default function Footer() {
           </div>
           <div>
             <h3 className="text-sm font-semibold uppercase tracking-wider mb-3">Contact</h3>
-            <p className="text-sm text-white/70">support@adbuzz.com</p>
+            <p className="text-sm text-white/70">support@adsbuzz.com</p>
           </div>
         </div>
         <div className="border-t border-white/20 mt-8 pt-8 text-center text-sm text-white/50">

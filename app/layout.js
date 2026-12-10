@@ -17,8 +17,8 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata = {
-  title: "Ad Buzz Portal",
-  description: "Ad Buzz - Ad Account Management Platform",
+  title: "Adsbuzz Portal",
+  description: "Adsbuzz - Ad Account Management Platform",
   icons: { icon: "/favicon.png" },
 };
 

@@ -226,7 +226,7 @@ export default function DashboardSidebar({ open, onClose }) {
         <div className="flex items-center justify-between border-b border-white/10 px-6 py-5">
           <Link href="/admin" className="flex items-center gap-3">
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={logo} alt="Ad Buzz" className="h-8 w-auto" />
+            <img src={logo} alt="Adsbuzz" className="h-8 w-auto" />
           </Link>
           <button onClick={onClose} className="rounded-full p-2 text-white/70 hover:bg-white/10 hover:text-white lg:hidden" aria-label="Close sidebar"><X size={18} /></button>
         </div>

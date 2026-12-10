@@ -1,8 +1,8 @@
 import ClientLayout from './ClientLayout';
 
 export const metadata = {
-  title: 'Ad Buzz',
-  description: 'Ad Buzz - Client Dashboard',
+  title: 'Adsbuzz',
+  description: 'Adsbuzz - Client Dashboard',
 };
 
 export default function UserDashboardLayout({ children }) {

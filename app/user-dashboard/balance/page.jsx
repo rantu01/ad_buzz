@@ -147,7 +147,7 @@ export default function BalancePage() {
       <div className="mb-8">
         <p className="text-sm text-slate-500 font-medium uppercase tracking-wider">Balance</p>
         <h1 className="text-3xl font-bold text-slate-900 mt-0.5">Balance Overview</h1>
-        <p className="text-sm text-slate-600 mt-1">Summary of your financial activity within Ad Buzz.</p>
+        <p className="text-sm text-slate-600 mt-1">Summary of your financial activity within Adsbuzz.</p>
       </div>
       {error && <div className="bg-red-50 text-red-600 px-4 py-2 rounded-lg border border-red-200 text-sm mb-4">{error}</div>}
 
