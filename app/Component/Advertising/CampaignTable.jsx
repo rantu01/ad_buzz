@@ -76,23 +76,40 @@ export function CampaignTable({
                     />
                   </td>
                   <td className="max-w-[260px] px-3 py-2.5">
-                    {onPreview ? (
-                      <button
-                        type="button"
-                        onClick={() => onPreview(c)}
-                        className="max-w-full truncate text-left font-medium text-slate-800 underline decoration-transparent underline-offset-2 hover:text-primary hover:decoration-current focus-visible:rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-                        title={`Preview ${c.name}`}
-                        aria-label={`Preview ad: ${c.name}`}
-                      >
-                        {c.name}
-                      </button>
-                    ) : (
-                      <p className="truncate font-medium text-slate-800" title={c.name}>{c.name}</p>
-                    )}
-                    <div className="mt-1 flex flex-wrap items-center gap-1.5">
-                      <StatusPill status={isActive ? "Active" : c.status} />
-                      {c.objective && <span className="text-[9px] text-slate-400">{String(c.objective).toLowerCase().replace(/_/g, " ")}</span>}
-                      {c.createdTime && <span className="text-[9px] text-slate-400">{formatDate(c.createdTime)}</span>}
+                    <div className="flex items-start gap-2">
+                      {c.thumbnailUrl && (
+                        <div className="flex-shrink-0 w-16 h-16 relative overflow-hidden rounded bg-slate-100" aria-hidden="true">
+                          <img
+                            src={c.thumbnailUrl}
+                            alt=""
+                            loading="lazy"
+                            className="w-full h-full object-cover transition-opacity duration-200"
+                            style={{ opacity: 0 }}
+                            onLoad={(e) => { e.currentTarget.style.opacity = 1; }}
+                            onError={(e) => { e.currentTarget.style.display = 'none'; }}
+                          />
+                        </div>
+                      )}
+                      <div className="min-w-0 flex-1">
+                        {onPreview ? (
+                          <button
+                            type="button"
+                            onClick={() => onPreview(c)}
+                            className="max-w-full truncate block text-left font-medium text-slate-800 underline decoration-transparent underline-offset-2 hover:text-primary hover:decoration-current focus-visible:rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                            title={`Preview ${c.name}`}
+                            aria-label={`Preview ad: ${c.name}`}
+                          >
+                            {c.name}
+                          </button>
+                        ) : (
+                          <p className="truncate font-medium text-slate-800" title={c.name}>{c.name}</p>
+                        )}
+                        <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                          <StatusPill status={isActive ? "Active" : c.status} />
+                          {c.objective && <span className="text-[9px] text-slate-400">{String(c.objective).toLowerCase().replace(/_/g, " ")}</span>}
+                          {c.createdTime && <span className="text-[9px] text-slate-400">{formatDate(c.createdTime)}</span>}
+                        </div>
+                      </div>
                     </div>
                   </td>
                   <td className="px-3 py-2.5"><StatusPill status={c.delivery || c.effectiveStatus} /></td>
