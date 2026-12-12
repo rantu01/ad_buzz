@@ -25,15 +25,15 @@ const LOW_BALANCE_RATIO = 0.2;
 // Exact order from the column customization reference.
 const COLUMN_DEFS = [
   { key: "account", label: "Ad account", locked: true, defaultVisible: true, sortable: true },
-  { key: "code", label: "Account code", defaultVisible: true, sortable: true },
+  { key: "code", label: "Account code", defaultVisible: false, sortable: true },
   { key: "status", label: "Status", defaultVisible: true, sortable: true },
   { key: "health", label: "Health", defaultVisible: true, sortable: true },
-  { key: "plan", label: "Plan", defaultVisible: true, sortable: false },
+  { key: "plan", label: "Plan", defaultVisible: false, sortable: false },
   { key: "spendLimit", label: "Spend limit", defaultVisible: false, sortable: true },
   { key: "lifetimeSpent", label: "Lifetime spent", defaultVisible: false, sortable: true },
   { key: "remaining", label: "Remaining", defaultVisible: true, sortable: true },
-  { key: "spentCurrent", label: "Spent in Dec", defaultVisible: true, sortable: true },
-  { key: "spentPrevious", label: "Spent in Nov", defaultVisible: false, sortable: true },
+  { key: "spentCurrent", label: "Spent this month", defaultVisible: true, sortable: true },
+  { key: "spentPrevious", label: "Spent last month", defaultVisible: false, sortable: true },
   { key: "budgetUsed", label: "Budget used", defaultVisible: true, sortable: true },
   { key: "lastTopUp", label: "Last top-up", defaultVisible: true, sortable: true },
   { key: "billing", label: "Billing", defaultVisible: false, sortable: false },
@@ -374,7 +374,7 @@ export default function AdAccountTable({
         return (
           <div className="flex items-center justify-end gap-1.5">
             <button type="button" onClick={() => onTopUp?.(acc)}
-              className="whitespace-nowrap rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 shadow-sm transition hover:bg-slate-50">
+              className="whitespace-nowrap rounded-lg bg-[#EA580C] px-3 py-1.5 text-xs font-medium text-white shadow-sm transition hover:bg-[#C2410C]">
               Top up
             </button>
             <button type="button" aria-label={`Actions for ${accountName(acc)}`} aria-haspopup="menu"
