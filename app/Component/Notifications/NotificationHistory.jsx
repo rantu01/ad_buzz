@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Bell, LifeBuoy, Banknote, FilePlus2, MessageCircle, Megaphone, CheckCheck } from "lucide-react";
+import { Bell, LifeBuoy, Banknote, FilePlus2, MessageCircle, Megaphone, CheckCheck, MonitorCog } from "lucide-react";
 import Pagination from "@/app/Component/Pagination";
 import { formatDateTime } from "@/lib/dateFormat";
 import { NOTIFICATION_TABS, notificationCategory, notificationCategoryLabel } from "@/lib/notificationCategories";
@@ -13,6 +13,7 @@ const CATEGORY_UI = {
   deposit: { Icon: Banknote, cls: "bg-emerald-100 text-emerald-700" },
   request: { Icon: FilePlus2, cls: "bg-sky-100 text-sky-700" },
   chat: { Icon: MessageCircle, cls: "bg-violet-100 text-violet-700" },
+  ad_account: { Icon: MonitorCog, cls: "bg-cyan-100 text-cyan-700" },
   notice: { Icon: Megaphone, cls: "bg-orange-100 text-orange-700" },
   other: { Icon: Bell, cls: "bg-slate-100 text-slate-600" },
 };

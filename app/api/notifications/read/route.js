@@ -8,6 +8,7 @@ import {
   countUnreadNotifications,
   countUnreadAdAccountRequestNotifications,
 } from "@/lib/notificationModel";
+import { emitToUser } from "@/lib/sseManager";
 
 // Mark notification logs as read for the authenticated user only.
 //   POST { ids: [...] }                    -> marks those rows read
@@ -37,6 +38,15 @@ export async function POST(request) {
       countUnreadNotifications(uid),
       countUnreadAdAccountRequestNotifications(uid),
     ]);
+    emitToUser(uid, "notification:read", {
+      ids: Array.isArray(ids) ? ids.map(String) : [],
+      all: Boolean(all),
+      refType: refType || null,
+      refId: refId ? String(refId) : null,
+      types: Array.isArray(types) ? types : [],
+      unread,
+      requestUnread,
+    });
     return NextResponse.json({ success: true, unread, requestUnread });
   } catch (error) {
     return NextResponse.json({ success: false, message: error.message }, { status: 500 });

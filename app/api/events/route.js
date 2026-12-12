@@ -1,4 +1,4 @@
-import { registerClient, subscribeChannel, sendHeartbeat, emitToUser } from "@/lib/sseManager";
+import { registerClient, subscribeChannel, sendHeartbeat, emitToUser, consumeSseTicket } from "@/lib/sseManager";
 import { startAutoMetaFetch } from "@/lib/autoMetaFetch";
 import clientPromise from "@/lib/mongodb";
 import { isStaffRole } from "@/lib/permissions";
@@ -24,10 +24,9 @@ async function getSseIdentity(uid) {
       staff: Boolean(user) && isStaffRole(user.role),
     };
   } catch (err) {
-    // DB outage must not break the admin UI: keep the previous fail-open
-    // staff behavior, but do not publish presence for an unverified uid.
-    console.error("[sse] Staff lookup failed, subscribing to admin:meta:", err.message);
-    return { staff: true, known: false };
+    // Fail closed: a DB outage must never grant a customer staff channels.
+    console.error("[sse] Identity lookup failed:", err.message);
+    return { staff: false, known: false };
   }
 }
 
@@ -46,7 +45,10 @@ async function notifyAssignedCustomers(staffUid, online) {
 
 export async function GET(request) {
   const { searchParams } = new URL(request.url);
-  const uid = searchParams.get("uid") || null;
+  const uid = consumeSseTicket(searchParams.get("ticket"));
+  if (!uid) {
+    return new Response("Unauthorized SSE ticket", { status: 401 });
+  }
   // Resolve staff membership once per (long-lived) connection so only staff
   // dashboards auto-receive the admin:meta account feed. Customers receive
   // only their own assigned accounts via targeted emitToUser delivery.

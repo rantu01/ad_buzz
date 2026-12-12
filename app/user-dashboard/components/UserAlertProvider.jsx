@@ -102,6 +102,12 @@ export default function UserAlertProvider({ children }) {
     uid,
     channels: [],
     onEvent: (type, data) => {
+      if (type === "notification:read") {
+        if (typeof data?.unread === "number") setUnread(data.unread);
+        refresh();
+        setNotifSeq((s) => s + 1);
+        return;
+      }
       if (type !== "notify") return;
       if (data?.notification) playFor(data.notification);
       refresh();

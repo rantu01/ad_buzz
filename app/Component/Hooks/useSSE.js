@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import { auth } from "@/lib/firebaseClient";
 
 const GRANULAR_EVENTS = [
   "balance",
@@ -16,6 +17,7 @@ const GRANULAR_EVENTS = [
   "deposit.created",
   "deposit.updated",
   "notify",
+  "notification:read",
   "notice:published",
   "notice:updated",
   // Server emitters use the dotted form for these; without registering them
@@ -87,32 +89,52 @@ function createConnection(uid) {
     connect() {
       if (conn.closed) return;
       conn.disconnectSource();
-      const params = new URLSearchParams({ uid });
-      for (const channel of unionChannels(conn.listeners)) params.append("channel", channel);
-      const es = new EventSource(`/api/events?${params.toString()}`);
-      conn.eventSource = es;
-      es.onopen = () => {
-        conn.retryMs = SERVER_RETRY_MS;
-        if (conn.everOpened) {
-          // A reconnect means events may have been missed while offline.
-          for (const listener of [...conn.listeners]) {
-            try { listener.onReconnect?.(); } catch {}
+      const start = async () => {
+        try {
+          const user = auth.currentUser;
+          if (!user) throw new Error("Not authenticated");
+          const token = await user.getIdToken();
+          const ticketRes = await fetch("/api/events/token", {
+            method: "POST",
+            headers: { Authorization: `Bearer ${token}` },
+            cache: "no-store",
+          });
+          const ticketData = await ticketRes.json();
+          if (!ticketRes.ok || !ticketData.ticket) throw new Error("SSE ticket failed");
+          const params = new URLSearchParams({ ticket: ticketData.ticket });
+          for (const channel of unionChannels(conn.listeners)) params.append("channel", channel);
+          const es = new EventSource(`/api/events?${params.toString()}`);
+          conn.eventSource = es;
+          es.onopen = () => {
+            conn.retryMs = SERVER_RETRY_MS;
+            if (conn.everOpened) {
+              for (const listener of [...conn.listeners]) {
+                try { listener.onReconnect?.(); } catch {}
+              }
+            }
+            conn.everOpened = true;
+          };
+          es.onmessage = (event) => conn.notify("message", event);
+          for (const type of GRANULAR_EVENTS) {
+            es.addEventListener(type, (event) => conn.notify(type, event));
           }
+          es.onerror = () => {
+            if (conn.closed) return;
+            conn.disconnectSource();
+            const jitter = Math.floor(Math.random() * Math.max(200, conn.retryMs * JITTER_RATIO));
+            const delay = Math.min(conn.retryMs + jitter, MAX_BACKOFF_MS);
+            conn.retryMs = Math.min(conn.retryMs * 2, MAX_BACKOFF_MS);
+            conn.reconnectTimer = setTimeout(() => conn.connect(), delay);
+          };
+        } catch {
+          if (conn.closed) return;
+          const jitter = Math.floor(Math.random() * Math.max(200, conn.retryMs * JITTER_RATIO));
+          const delay = Math.min(conn.retryMs + jitter, MAX_BACKOFF_MS);
+          conn.retryMs = Math.min(conn.retryMs * 2, MAX_BACKOFF_MS);
+          conn.reconnectTimer = setTimeout(() => conn.connect(), delay);
         }
-        conn.everOpened = true;
       };
-      es.onmessage = (event) => conn.notify("message", event);
-      for (const type of GRANULAR_EVENTS) {
-        es.addEventListener(type, (event) => conn.notify(type, event));
-      }
-      es.onerror = () => {
-        if (conn.closed) return;
-        conn.disconnectSource();
-        const jitter = Math.floor(Math.random() * Math.max(200, conn.retryMs * JITTER_RATIO));
-        const delay = Math.min(conn.retryMs + jitter, MAX_BACKOFF_MS);
-        conn.retryMs = Math.min(conn.retryMs * 2, MAX_BACKOFF_MS);
-        conn.reconnectTimer = setTimeout(() => conn.connect(), delay);
-      };
+      start();
     },
 
     notify(type, event) {

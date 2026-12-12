@@ -91,6 +91,13 @@ export default function NotificationProvider({ children }) {
     uid,
     channels: [],
     onEvent: (type, data) => {
+      if (type === "notification:read") {
+        if (typeof data?.unread === "number") setUnread(data.unread);
+        if (typeof data?.requestUnread === "number") setRequestUnread(data.requestUnread);
+        scheduleRefresh();
+        setLastEventSeq((s) => s + 1);
+        return;
+      }
       if (type !== "notify") return;
       if (data?.notification) playFor(data.notification);
       scheduleRefresh();

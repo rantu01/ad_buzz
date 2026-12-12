@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { requireInternalChatUser } from "@/lib/internalChatAuth";
 import { getConversationForParticipant, createInternalMessage } from "@/lib/internalChatModel";
 import { emitToUser } from "@/lib/sseManager";
+import { createNotification } from "@/lib/notificationModel";
 
 const ALLOWED_TYPES = new Set(["text", "image", "file", "voice"]);
 
@@ -68,6 +69,20 @@ export async function POST(request) {
         system: "internal",
       };
       for (const uid of conv.participants) emitToUser(uid, "internal:message", payload);
+      for (const participantUid of conv.participants.filter((uid) => uid !== auth.uid)) {
+        const notification = await createNotification({
+          uid: participantUid,
+          role: "staff",
+          type: "internal_chat_message",
+          title: senderSnapshot.displayName,
+          body: content.trim().slice(0, 120) || "Sent an internal chat message",
+          link: "/admin/internal-chat",
+          refType: "chat",
+          refId: conversationId,
+          dedupeKey: `internal_chat_message:${message.messageId}:${participantUid}`,
+        });
+        if (notification) emitToUser(participantUid, "notify", { notification });
+      }
     }
     return NextResponse.json({ success: true, message, clientId: message.clientId || null, duplicate });
   } catch (error) {

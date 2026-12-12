@@ -3,11 +3,16 @@ import clientPromise from "@/lib/mongodb";
 import { ObjectId } from "mongodb";
 import { updateSpendCap } from "@/lib/metaApiService";
 import { ROLE_LABELS } from "@/lib/permissions";
+import { requireAdmin } from "@/lib/apiAuth";
+import { createNotification } from "@/lib/notificationModel";
+import { emitToUser } from "@/lib/sseManager";
 
 const DB_NAME = process.env.MONGODB_DB_NAME || "ad_buzz";
 
 export async function POST(request) {
   try {
+    const auth = await requireAdmin(request);
+    if (!auth.ok) return NextResponse.json({ success: false, message: auth.message }, { status: auth.status });
     const { accountId, amount, performedBy, performedByRole, performedByEmail } = await request.json();
     const topUpAmount = Number(amount);
 
@@ -97,6 +102,20 @@ export async function POST(request) {
       createdAt: new Date(),
     };
     await db.collection("balanceLogs").insertOne(logDoc);
+    if (account.uid) {
+      const notification = await createNotification({
+        uid: account.uid,
+        role: "customer",
+        type: "ad_account_topup",
+        title: "Ad account topped up",
+        body: `$${topUpAmount.toFixed(2)} was added to "${account.name || account.accountId}".`,
+        link: "/user-dashboard/ad-account",
+        refType: "ad_account",
+        refId: accountId,
+        dedupeKey: `ad_account_topup:${accountId}:${logDoc.createdAt.toISOString()}`,
+      });
+      if (notification) emitToUser(account.uid, "notify", { notification });
+    }
 
     return NextResponse.json({
       success: true,

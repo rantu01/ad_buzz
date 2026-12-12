@@ -3,12 +3,19 @@ import clientPromise from "@/lib/mongodb";
 import { ObjectId } from "mongodb";
 import { updateSpendCap } from "@/lib/metaApiService";
 import { ROLE_LABELS } from "@/lib/permissions";
+import { requireCustomer } from "@/lib/apiAuth";
+import { createNotification, createNotificationsForUids } from "@/lib/notificationModel";
+import { getStaffUids } from "@/lib/userModel";
+import { emitToUser } from "@/lib/sseManager";
 
 const DB_NAME = process.env.MONGODB_DB_NAME || "ad_buzz";
 
 export async function POST(request) {
   try {
-    const { uid, accountId, amount } = await request.json();
+    const auth = await requireCustomer(request);
+    if (!auth.ok) return NextResponse.json({ success: false, message: auth.message }, { status: auth.status });
+    const { accountId, amount } = await request.json();
+    const uid = auth.uid;
 
     if (!uid || !accountId || !amount || Number(amount) <= 0) {
       return NextResponse.json({ success: false, message: "uid, accountId, and a positive amount are required" }, { status: 400 });
@@ -117,6 +124,34 @@ export async function POST(request) {
       createdAt: new Date(),
     };
     await db.collection("balanceLogs").insertOne(logDoc);
+    const customerNotification = await createNotification({
+      uid,
+      role: "customer",
+      type: "ad_account_topup",
+      title: "Ad account top-up completed",
+      body: `$${topUpAmount.toFixed(2)} was used for "${account.name || account.accountId}".`,
+      link: "/user-dashboard/ad-account",
+      refType: "ad_account",
+      refId: accountId,
+      dedupeKey: `ad_account_topup:customer:${accountId}:${logDoc.createdAt.toISOString()}`,
+    });
+    if (customerNotification) emitToUser(uid, "notify", { notification: customerNotification });
+    try {
+      const staffUids = await getStaffUids([uid]);
+      const staffNotifications = await createNotificationsForUids(staffUids, {
+        role: "staff",
+        type: "ad_account_topup",
+        title: "Customer ad account top-up",
+        body: `${user.email || uid} topped up $${topUpAmount.toFixed(2)} on "${account.name || account.accountId}".`,
+        link: "/admin/ad-accounts",
+        refType: "ad_account",
+        refId: accountId,
+        dedupeKey: `ad_account_topup:staff:${accountId}:${logDoc.createdAt.toISOString()}`,
+      });
+      for (const notification of staffNotifications) emitToUser(notification.uid, "notify", { notification });
+    } catch (error) {
+      console.error("[ad-account-topup] staff notification failed:", error?.message || error);
+    }
 
     return NextResponse.json({
       success: true,
