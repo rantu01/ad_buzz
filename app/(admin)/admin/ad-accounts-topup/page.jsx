@@ -2,10 +2,12 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useAuth } from "@/app/Component/Auth/AuthProvider";
 import { useAdmin } from "../components/AdminProvider";
 import { useSettings } from "@/app/Component/Settings/SettingsProvider";
 import Pagination from "@/app/Component/Pagination";
 import useAdAccountRealtime from "@/app/Component/Hooks/useAdAccountRealtime";
+import { authFetch } from "@/lib/authFetch";
 import { formatDateTime } from "@/lib/dateFormat";
 
 const ITEMS_PER_PAGE = 20;
@@ -26,6 +28,7 @@ function timeAgo(date) {
 }
 
 export default function AdminAdAccountsTopUpPage() {
+  const { user } = useAuth();
   const { profile } = useAdmin();
   const settings = useSettings();
   const defaultDollarRate = settings?.dollarRate || 129;
@@ -123,7 +126,7 @@ export default function AdminAdAccountsTopUpPage() {
     setTopUpLoading(true);
     setTopUpError("");
     try {
-      const res = await fetch("/api/admin/ad-accounts/top-up", {
+      const res = await authFetch("/api/admin/ad-accounts/top-up", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -133,7 +136,7 @@ export default function AdminAdAccountsTopUpPage() {
           performedByRole: profile?.role,
           performedByEmail: profile?.email,
         }),
-      });
+      }, user);
       const data = await res.json();
       if (data.success) {
         setTopUpModal(null);

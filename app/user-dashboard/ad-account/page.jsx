@@ -247,11 +247,11 @@ export default function AdAccountPage() {
     setTopUpLoading(true);
     setTopUpError("");
     try {
-      const res = await fetch("/api/user/ad-accounts/top-up", {
+      const res = await authFetch("/api/user/ad-accounts/top-up", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ uid: user.uid, accountId: topUpModal._id, amount }),
-      });
+      }, user);
       const data = await res.json();
       if (data.success) {
         setTopUpModal(null);
