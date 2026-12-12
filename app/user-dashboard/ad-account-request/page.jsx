@@ -37,7 +37,7 @@ function websiteLinksForRequest(request) {
 
 function StatusPill({ status }) {
   return (
-    <span className={`inline-flex items-center rounded-full border px-2.5 py-1 text-[11px] font-semibold ${STATUS_STYLES[status] || STATUS_STYLES.pending}`}>
+    <span className={`inline-flex items-center rounded-full border px-2.5 py-1 sm:py-0.5 text-[11px] sm:text-[11px] font-semibold ${STATUS_STYLES[status] || STATUS_STYLES.pending}`}>
       {statusLabel(status)}
     </span>
   );
@@ -60,16 +60,16 @@ function FormField({ id, label, error, children, className = "" }) {
 }
 
 function compactInput(error) {
-  return `h-[30px] w-full rounded-md border bg-white px-2.5 text-[11px] text-slate-800 outline-none transition placeholder:text-slate-400 focus:border-[#E24B0B] focus:ring-2 focus:ring-[#E24B0B]/10 ${error ? "border-rose-400" : "border-[#D9D9E3] hover:border-[#C2C2D0]"}`;
+  return `h-[36px] sm:h-[30px] w-full rounded-md border bg-white px-2.5 sm:px-3 text-[11px] sm:text-[11px] text-slate-800 outline-none transition placeholder:text-slate-400 focus:border-[#E24B0B] focus:ring-2 focus:ring-[#E24B0B]/10 ${error ? "border-rose-400" : "border-[#D9D9E3] hover:border-[#C2C2D0]"}`;
 }
 
 function textareaClass(error) {
-  return `w-full rounded-md border bg-white px-3 py-2 text-[11px] text-slate-800 outline-none transition placeholder:text-slate-400 focus:border-[#E24B0B] focus:ring-2 focus:ring-[#E24B0B]/10 ${error ? "border-rose-400" : "border-[#D9D9E3] hover:border-[#C2C2D0]"} resize-y`;
+  return `w-full rounded-md border bg-white px-3 py-2 sm:py-2.5 text-[11px] text-slate-800 outline-none transition placeholder:text-slate-400 focus:border-[#E24B0B] focus:ring-2 focus:ring-[#E24B0B]/10 ${error ? "border-rose-400" : "border-[#D9D9E3] hover:border-[#C2C2D0]"} resize-y`;
 }
 
-const toolbarButton = "inline-flex h-[28px] items-center gap-1 rounded-md border border-[#DCDCE5] bg-white px-2.5 text-[11px] font-medium text-slate-700 transition hover:bg-slate-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#E24B0B]";
+const toolbarButton = "inline-flex h-[40px] sm:h-[28px] items-center gap-1.5 sm:gap-1 rounded-md border border-[#DCDCE5] bg-white px-2.5 sm:px-3 text-[11px] font-medium text-slate-700 transition hover:bg-slate-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#E24B0B]";
 
-const submitButton = "inline-flex h-[28px] items-center gap-1 rounded-md bg-[#E24B0B] px-2.5 text-[11px] font-semibold text-white transition hover:bg-[#C93F08] active:scale-[0.98] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#9A3207] disabled:cursor-wait disabled:opacity-60";
+const submitButton = "inline-flex h-[40px] sm:h-[28px] items-center gap-1.5 sm:gap-1 rounded-md bg-[#E24B0B] px-2.5 sm:px-3 text-[11px] font-semibold text-white transition hover:bg-[#C93F08] active:scale-[0.98] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#9A3207] disabled:cursor-wait disabled:opacity-60";
 
 export default function AdAccountRequestPage() {
   const { user, loading: authLoading } = useAuth();
@@ -364,42 +364,69 @@ export default function AdAccountRequestPage() {
   };
 
   if (authLoading) {
-    return <div className="flex min-h-[50vh] items-center justify-center text-sm text-slate-600" role="status"><Loader2 className="mr-2 animate-spin" size={18} /> Loading…</div>;
+    return (
+      <div className="min-w-0 space-y-5 sm:space-y-6" role="status">
+        <div className="animate-pulse">
+          <div className="h-3 w-24 bg-slate-200 rounded" />
+          <div className="h-7 w-44 bg-slate-200 rounded mt-2" />
+          <div className="h-4 w-60 max-w-full bg-slate-200 rounded mt-2" />
+        </div>
+        <div className="animate-pulse space-y-3">
+          <div className="bg-white rounded-xl border border-slate-200 p-4 sm:p-6 shadow-sm">
+            <div className="h-4 w-1/3 bg-slate-200 rounded mb-3" />
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="h-10 bg-slate-200 rounded" />
+              <div className="h-10 bg-slate-200 rounded" />
+              <div className="h-10 bg-slate-200 rounded sm:col-span-2" />
+              <div className="h-10 bg-slate-200 rounded sm:col-span-2" />
+              <div className="h-10 bg-slate-200 rounded sm:col-span-2" />
+            </div>
+          </div>
+          <div className="bg-white rounded-xl border border-slate-200 p-4 sm:p-6 shadow-sm">
+            <div className="h-4 w-1/4 bg-slate-200 rounded mb-3" />
+            <div className="h-50 bg-slate-200 rounded" />
+          </div>
+        </div>
+      </div>
+    );
   }
 
   return (
-    <div className="space-y-6">
+    <div className="min-w-0 space-y-5 sm:space-y-6">
       <div aria-live="polite" className="sr-only">{notice}</div>
 
       {/* Breadcrumb + composer actions */}
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h1 className="text-[13px] font-semibold text-slate-800">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <h1 className="text-xs sm:text-sm font-semibold text-slate-800">
           <Link href="/user-dashboard" className="inline-flex items-center gap-1 rounded-md px-1 py-1 transition hover:text-slate-950 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#E24B0B]">
-            <ChevronLeft size={15} aria-hidden="true" /> Request Ad Account
+            <ChevronLeft size={14} aria-hidden="true" /> Request Ad Account
           </Link>
         </h1>
         <div className="flex flex-wrap items-center gap-1.5">
-          <button type="button" onClick={handleAddAnother} className={toolbarButton}>
-            <Plus size={13} aria-hidden="true" /> Add another request
+          <button type="button" onClick={handleAddAnother} className={`${toolbarButton} flex-1 sm:flex-initial justify-center`}>
+            <Plus size={13} aria-hidden="true" /> <span className="hidden sm:inline">Add another request</span>
           </button>
-          <button type="button" disabled title="Bulk requests are not available" className={`${toolbarButton} disabled:cursor-not-allowed disabled:opacity-60`}>
-            <Layers size={13} aria-hidden="true" /> Bulk
+          <button type="button" disabled title="Bulk requests are not available" className={`${toolbarButton} disabled:cursor-not-allowed disabled:opacity-60 flex-1 sm:flex-initial justify-center`}>
+            <Layers size={13} aria-hidden="true" /> <span className="hidden sm:inline">Bulk</span>
           </button>
-          <button type="button" onClick={handleCancel} className={toolbarButton}>Cancel</button>
-          <button type="submit" form="ad-account-request-form" disabled={submitting} aria-busy={submitting} className={submitButton}>
-            {submitting ? <Loader2 size={13} className="animate-spin" aria-hidden="true" /> : null}
-            {submitting ? "Submitting…" : "Submit request"}
+          <button type="button" onClick={handleCancel} className={`${toolbarButton} flex-1 sm:flex-initial justify-center`}>
+            <span className="hidden sm:inline">Cancel</span>
+            <X size={13} className="sm:hidden" aria-hidden="true" />
+          </button>
+          <button type="submit" form="ad-account-request-form" disabled={submitting} aria-busy={submitting} className={`${submitButton} flex-1 sm:flex-initial justify-center`}>
+            {submitting ? <Loader2 size={13} className="animate-spin" aria-hidden="true" /> : <Send size={13} aria-hidden="true" />}
+            <span className="hidden sm:inline">{submitting ? "Submitting…" : "Submit request"}</span>
           </button>
         </div>
       </div>
 
       {/* Request composer */}
       <form id="ad-account-request-form" ref={formRef} onSubmit={handleSubmit} noValidate className="overflow-hidden rounded-xl border border-[#E4E4EC] bg-white">
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#EDEDF3] px-4 py-2.5">
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 border-b border-[#EDEDF3] px-3 sm:px-4 py-2.5">
           <h2 className="text-[12px] font-bold text-slate-800">Ad account details</h2>
-          <div className="flex items-center gap-2">
-            <label htmlFor="aar-platform" className="text-[10px] font-medium text-slate-600">Select platform</label>
-            <div className="relative">
+          <div className="flex flex-col sm:flex-row items-start sm:items-center gap-2 w-full">
+            <label htmlFor="aar-platform" className="text-[10px] font-medium text-slate-600 shrink-0">Select platform</label>
+            <div className="relative w-full sm:w-[122px]">
               <span className="pointer-events-none absolute left-2 top-1/2 flex h-[14px] w-[14px] -translate-y-1/2 items-center justify-center rounded-full bg-[#0866FF] text-[8px] font-bold text-white" aria-hidden="true">
                 {(form.platform || "M").charAt(0).toUpperCase()}
               </span>
@@ -409,7 +436,7 @@ export default function AdAccountRequestPage() {
                 value={form.platform}
                 onChange={(e) => changeField("platform", e.target.value)}
                 onBlur={() => blurField("platform")}
-                className={`h-[28px] w-[122px] appearance-none rounded-md border bg-white pl-6 pr-6 text-[11px] font-medium text-slate-700 outline-none transition focus:border-[#E24B0B] focus:ring-2 focus:ring-[#E24B0B]/10 ${errors.platform ? "border-rose-400" : "border-[#D9D9E3]"}`}
+                className={`h-[36px] sm:h-[28px] w-full appearance-none rounded-md border bg-white pl-6 pr-6 text-[11px] font-medium text-slate-700 outline-none transition focus:border-[#E24B0B] focus:ring-2 focus:ring-[#E24B0B]/10 ${errors.platform ? "border-rose-400" : "border-[#D9D9E3]"}`}
                 aria-invalid={!!errors.platform}
                 aria-describedby={errors.platform ? "aar-platform-error" : undefined}
                 disabled={platformsLoading || Boolean(platformsError) || platforms.length === 0}
@@ -420,22 +447,22 @@ export default function AdAccountRequestPage() {
               </select>
               <ChevronDown size={12} className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-slate-500" aria-hidden="true" />
             </div>
-            {errors.platform && <p id="aar-platform-error" className="text-[10px] font-medium text-rose-600" role="alert">{errors.platform}</p>}
+            {errors.platform && <p id="aar-platform-error" className="text-[10px] font-medium text-rose-600 sm:ml-auto" role="alert">{errors.platform}</p>}
           </div>
         </div>
 
         <div>
-          <section className="grid grid-cols-1 gap-3 border-b border-[#EDEDF3] px-4 py-3 md:grid-cols-[104px_minmax(0,1fr)] md:gap-4">
-            <h3 className="pt-0.5 text-[11px] font-bold text-slate-800">Account</h3>
-            <div className="grid grid-cols-1 gap-3 md:grid-cols-2 md:gap-2">
-              <div>
+          <section className="grid grid-cols-1 gap-3 border-b border-[#EDEDF3] px-3 sm:px-4 py-3 sm:grid-cols-[auto_minmax(0,1fr)] sm:gap-4">
+            <h3 className="pt-0.5 text-[10px] sm:text-[11px] font-bold text-slate-800 sm:pt-0">Account</h3>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-2">
+              <div className="sm:col-span-2">
                 <span className="mb-1 block text-[10px] font-medium text-slate-600">Account</span>
-                <div className="flex h-[30px] items-center justify-between rounded-md border border-[#D9D9E3] bg-white px-2.5 text-[11px] text-slate-700" title={user?.email || "Your account"}>
+                <div className="flex h-[36px] sm:h-[36px] items-center justify-between rounded-md border border-[#D9D9E3] bg-white px-2.5 sm:px-3 text-[11px] sm:text-sm text-slate-700" title={user?.email || "Your account"}>
                   <span className="truncate">{user?.displayName || user?.email || "My account"}</span>
                   <ChevronDown size={12} className="ml-2 shrink-0 text-slate-400" aria-hidden="true" />
                 </div>
               </div>
-              <FormField id="aar-adAccountName" label="Ad account name" error={errors.adAccountName}>
+              <FormField id="aar-adAccountName" label="Ad account name" error={errors.adAccountName} className="sm:col-span-2">
                 <input
                   id="aar-adAccountName"
                   name="adAccountName"
@@ -452,18 +479,18 @@ export default function AdAccountRequestPage() {
                 />
               </FormField>
             </div>
-            {platformsError && <p className="mt-2 text-[10px] text-rose-600 md:col-start-2">{platformsError} <button type="button" onClick={loadPlatforms} className="underline">Retry</button></p>}
+            {platformsError && <p className="mt-2 text-[10px] text-rose-600 sm:col-start-2">{platformsError} <button type="button" onClick={loadPlatforms} className="underline">Retry</button></p>}
             {!platformsLoading && !platformsError && platforms.length === 0 && (
-              <p className="mt-2 text-[10px] text-slate-500 md:col-start-2">No active platforms are configured yet. Please contact support.</p>
+              <p className="mt-2 text-[10px] text-slate-500 sm:col-start-2">No active platforms are configured yet. Please contact support.</p>
             )}
           </section>
 
-          <section className="grid grid-cols-1 gap-3 border-b border-[#EDEDF3] px-4 py-3 md:grid-cols-[104px_minmax(0,1fr)] md:gap-4">
-            <h3 className="pt-0.5 text-[11px] font-bold text-slate-800">Spend &amp; products</h3>
-            <div className="grid grid-cols-1 gap-3 md:grid-cols-[minmax(0,1fr)_minmax(0,2fr)] md:gap-2">
-              <FormField id="aar-monthlyBudget" label="Monthly budget (USD)" error={errors.monthlyBudget}>
+          <section className="grid grid-cols-1 gap-3 border-b border-[#EDEDF3] px-3 sm:px-4 py-3 sm:grid-cols-[auto_minmax(0,1fr)] sm:gap-4">
+            <h3 className="pt-0.5 text-[10px] sm:text-[11px] font-bold text-slate-800 sm:pt-0">Spend &amp; products</h3>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-2">
+              <FormField id="aar-monthlyBudget" label="Monthly budget (USD)" error={errors.monthlyBudget} className="sm:col-span-2">
                 <div className="relative">
-                  <span className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-[11px] text-slate-500" aria-hidden="true">$</span>
+                  <span className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-[11px] sm:text-sm text-slate-500" aria-hidden="true">$</span>
                   <input
                     id="aar-monthlyBudget"
                     name="monthlyBudget"
@@ -482,7 +509,7 @@ export default function AdAccountRequestPage() {
                   />
                 </div>
               </FormField>
-              <FormField id="aar-productType" label="Product Type" error={errors.productType}>
+              <FormField id="aar-productType" label="Product Type" error={errors.productType} className="sm:col-span-2">
                 <select
                   id="aar-productType"
                   name="productType"
@@ -503,7 +530,7 @@ export default function AdAccountRequestPage() {
                   ))}
                 </select>
               </FormField>
-              <FormField id="aar-product" label="Product" error={errors.product}>
+              <FormField id="aar-product" label="Product" error={errors.product} className="sm:col-span-2">
                 <input
                   id="aar-product"
                   name="product"
@@ -521,19 +548,19 @@ export default function AdAccountRequestPage() {
               </FormField>
             </div>
             {productTypesError && (
-              <p className="mt-2 text-[10px] text-rose-600 md:col-start-2">
+              <p className="mt-2 text-[10px] text-rose-600 sm:col-start-2">
                 {productTypesError} <button type="button" onClick={loadProductTypes} className="underline">Retry</button>
               </p>
             )}
             {!productTypesLoading && !productTypesError && productTypes.length === 0 && (
-              <p className="mt-2 text-[10px] text-slate-500 md:col-start-2">No enabled product types are configured yet. Please contact support.</p>
+              <p className="mt-2 text-[10px] text-slate-500 sm:col-start-2">No enabled product types are configured yet. Please contact support.</p>
             )}
           </section>
 
-          <section className="grid grid-cols-1 gap-3 border-b border-[#EDEDF3] px-4 py-3 md:grid-cols-[104px_minmax(0,1fr)] md:gap-4">
-            <h3 className="pt-0.5 text-[11px] font-bold text-slate-800">Access</h3>
-            <FormField id="aar-businessManagerId" label="Business Manager ID" error={errors.businessManagerId}>
-              <div className={`flex h-[30px] overflow-hidden rounded-md border ${errors.businessManagerId ? "border-rose-400" : "border-[#D9D9E3]"}`}>
+          <section className="grid grid-cols-1 gap-3 border-b border-[#EDEDF3] px-3 sm:px-4 py-3 sm:grid-cols-[auto_minmax(0,1fr)] sm:gap-4">
+            <h3 className="pt-0.5 text-[10px] sm:text-[11px] font-bold text-slate-800 sm:pt-0">Access</h3>
+            <FormField id="aar-businessManagerId" label="Business Manager ID" error={errors.businessManagerId} className="sm:col-span-2">
+              <div className={`flex h-[30px] sm:h-[36px] overflow-hidden rounded-md border ${errors.businessManagerId ? "border-rose-400" : "border-[#D9D9E3]"}`}>
                 <span className="flex w-[62px] shrink-0 items-center justify-between border-r border-[#D9D9E3] bg-[#FAFAFC] px-2 text-[10px] font-medium text-slate-600" aria-hidden="true">
                   BM ID <ChevronDown size={11} />
                 </span>
@@ -546,7 +573,7 @@ export default function AdAccountRequestPage() {
                   onBlur={() => blurField("businessManagerId")}
                   placeholder="Business Manager ID"
                   maxLength={100}
-                  className="h-full min-w-0 flex-1 border-0 bg-transparent px-2.5 text-[11px] text-slate-800 outline-none placeholder:text-slate-400"
+                  className="h-full min-w-0 flex-1 border-0 bg-transparent px-2.5 sm:px-3 text-[11px] sm:text-sm text-slate-800 outline-none placeholder:text-slate-400"
                   aria-invalid={!!errors.businessManagerId}
                   aria-describedby={errors.businessManagerId ? "aar-businessManagerId-error" : undefined}
                   required
@@ -555,16 +582,16 @@ export default function AdAccountRequestPage() {
             </FormField>
           </section>
 
-          <section className="grid grid-cols-1 gap-3 px-4 py-3 md:grid-cols-[104px_minmax(0,1fr)] md:gap-4">
-            <h3 className="pt-1 text-[11px] font-bold text-slate-800">Website / Page Links</h3>
-            <div className="space-y-3">
-              <p className="text-[11px] text-slate-500">Enter one or more website or page URLs. Every link is required.</p>
+          <section className="grid grid-cols-1 gap-3 px-3 sm:px-4 py-3 sm:grid-cols-[auto_minmax(0,1fr)] sm:gap-4">
+            <h3 className="pt-1 text-[10px] sm:text-[11px] font-bold text-slate-800 sm:pt-0">Website / Page Links</h3>
+            <div className="space-y-3 sm:col-span-2">
+              <p className="text-[10px] sm:text-[11px] text-slate-500">Enter one or more website or page URLs. Every link is required.</p>
               {form.websitePageLinks.map((link, index) => {
                 const id = `aar-websitePageLinks-${index}`;
                 const error = errors[`websitePageLinks.${index}`] || errors.websitePageLinks;
                 return (
                   <FormField key={id} id={id} label={`Website / Page Link ${index + 1}`} error={error}>
-                    <div className="flex items-start gap-2">
+                    <div className="flex flex-col sm:flex-row gap-2 items-start sm:items-center">
                       <input
                         id={id}
                         name={`websitePageLinks[${index}]`}
@@ -575,31 +602,33 @@ export default function AdAccountRequestPage() {
                         onBlur={() => blurField("websitePageLinks")}
                         placeholder="https://example.com or facebook.com/your-page"
                         maxLength={2000}
-                        className={compactInput(error)}
+                        className={`${compactInput(error)} w-full`}
                         aria-invalid={Boolean(error)}
                         aria-describedby={`aar-website-links-hint ${error ? `${id}-error` : ""}`.trim()}
                         required
                       />
-                      {form.websitePageLinks.length > 1 && (
-                        <button
-                          type="button"
-                          onClick={() => removeWebsiteLink(index)}
-                          className="inline-flex h-[34px] w-[38px] shrink-0 items-center justify-center rounded-md border border-[#DCDCE5] text-slate-500 transition hover:bg-slate-50 hover:text-slate-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#E24B0B]"
-                          aria-label={`Remove website or page link ${index + 1}`}
-                        >
-                          <X size={15} aria-hidden="true" />
-                        </button>
-                      )}
-                      {index === form.websitePageLinks.length - 1 && (
-                        <button
-                          type="button"
-                          onClick={addWebsiteLink}
-                          className="inline-flex h-[34px] w-[38px] shrink-0 items-center justify-center rounded-md border border-[#DCDCE5] bg-white text-slate-700 transition hover:bg-slate-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#E24B0B]"
-                          aria-label="Add another website or page link"
-                        >
-                          <Plus size={16} aria-hidden="true" />
-                        </button>
-                      )}
+                      <div className="flex items-center gap-1.5 w-full sm:w-auto">
+                        {form.websitePageLinks.length > 1 && (
+                          <button
+                            type="button"
+                            onClick={() => removeWebsiteLink(index)}
+                            className="inline-flex h-[40px] sm:h-[34px] w-[40px] sm:w-[38px] shrink-0 items-center justify-center rounded-md border border-[#DCDCE5] text-slate-500 transition hover:bg-slate-50 hover:text-slate-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#E24B0B]"
+                            aria-label={`Remove website or page link ${index + 1}`}
+                          >
+                            <X size={15} aria-hidden="true" />
+                          </button>
+                        )}
+                        {index === form.websitePageLinks.length - 1 && (
+                          <button
+                            type="button"
+                            onClick={addWebsiteLink}
+                            className="inline-flex h-[40px] sm:h-[34px] w-[40px] sm:w-[38px] shrink-0 items-center justify-center rounded-md border border-[#DCDCE5] bg-white text-slate-700 transition hover:bg-slate-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#E24B0B]"
+                            aria-label="Add another website or page link"
+                          >
+                            <Plus size={16} aria-hidden="true" />
+                          </button>
+                        )}
+                      </div>
                     </div>
                   </FormField>
                 );
@@ -612,27 +641,27 @@ export default function AdAccountRequestPage() {
 
       {/* Request history */}
       <section aria-labelledby="aar-history-title" className="overflow-hidden rounded-2xl border border-[#E5DED6] bg-white shadow-sm">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 bg-slate-50/70 px-5 py-4">
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 border-b border-slate-100 bg-slate-50/70 px-4 sm:px-5 py-3 sm:py-4">
           <div>
-            <h2 id="aar-history-title" className="text-base font-semibold text-slate-900">My Ad Account Requests</h2>
-            <p className="mt-0.5 text-xs text-slate-500">{total} request{total === 1 ? "" : "s"} submitted</p>
+            <h2 id="aar-history-title" className="text-sm sm:text-base font-semibold text-slate-900">My Ad Account Requests</h2>
+            <p className="mt-0.5 text-xs sm:text-sm text-slate-500">{total} request{total === 1 ? "" : "s"} submitted</p>
           </div>
-          <button type="button" onClick={() => loadRequests(page)} className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-600 transition hover:border-amber-400 hover:text-slate-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-700">
-            <RefreshCw size={14} aria-hidden="true" /> Refresh
+          <button type="button" onClick={() => loadRequests(page)} className="inline-flex min-h-[40px] w-full sm:w-auto items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-600 transition hover:border-amber-400 hover:text-slate-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-700">
+            <RefreshCw size={14} aria-hidden="true" /> <span className="hidden sm:inline">Refresh</span>
           </button>
         </div>
 
         {listError ? (
-          <div className="px-5 py-12 text-center" role="alert">
+          <div className="px-4 sm:px-5 py-10 sm:py-12 text-center" role="alert">
             <AlertCircle className="mx-auto text-rose-500" size={26} aria-hidden="true" />
             <p className="mt-3 text-sm font-medium text-slate-800">We couldn&apos;t load your requests.</p>
             <p className="mt-1 text-xs text-slate-500">{listError}</p>
             <button type="button" onClick={() => loadRequests(page)} className="mt-4 rounded-xl border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-700 hover:border-amber-400">Try again</button>
           </div>
         ) : listLoading && requests.length === 0 ? (
-          <div className="flex items-center justify-center gap-2 px-5 py-14 text-sm text-slate-500" role="status"><Loader2 className="animate-spin" size={18} aria-hidden="true" /> Loading requests…</div>
+          <div className="flex items-center justify-center gap-2 px-4 sm:px-5 py-10 sm:py-14 text-sm text-slate-500" role="status"><Loader2 className="animate-spin" size={18} aria-hidden="true" /> Loading requests…</div>
         ) : requests.length === 0 ? (
-          <div className="px-5 py-14 text-center">
+          <div className="px-4 sm:px-5 py-10 sm:py-14 text-center">
             <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-amber-50 text-amber-600"><FilePlus2 size={22} aria-hidden="true" /></span>
             <p className="mt-3 text-sm font-semibold text-slate-800">No requests yet</p>
             <p className="mt-1 text-xs text-slate-500">Fill in the form above to request your first ad account.</p>
@@ -642,24 +671,24 @@ export default function AdAccountRequestPage() {
           <>
             {listLoading && <div className="h-0.5 w-full animate-pulse bg-amber-300" aria-hidden="true" />}
             <div className="overflow-x-auto">
-              <table className="min-w-[1100px] w-full text-sm">
+              <table className="min-w-[1100px] w-full text-xs sm:text-sm">
                 <thead className="border-b border-slate-200 bg-white">
                   <tr>
                     {["Platform", "Ad Account Name", "Monthly Budget", "Product Type", "Product", "Business Manager ID", "Website / Page Links", "Request Date", "Status", "Actions"].map((h) => (
-                      <th key={h} scope="col" className="whitespace-nowrap px-4 py-3 text-left text-[11px] font-bold uppercase tracking-wide text-slate-500">{h}</th>
+                      <th key={h} scope="col" className="whitespace-nowrap px-3 sm:px-4 py-2.5 sm:py-3 text-left text-[10px] sm:text-[11px] font-bold uppercase tracking-wide text-slate-500">{h}</th>
                     ))}
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
                   {requests.map((request) => (
                     <tr key={String(request._id)} className="hover:bg-slate-50/70">
-                      <td className="whitespace-nowrap px-4 py-3 font-medium text-slate-800">{request.platform}</td>
-                      <td className="px-4 py-3 text-slate-700">{request.adAccountName}</td>
-                      <td className="whitespace-nowrap px-4 py-3 text-slate-700">${Number(request.monthlyBudget || 0).toFixed(2)}</td>
-                      <td className="whitespace-nowrap px-4 py-3 text-slate-700">{request.productType || "—"}</td>
-                      <td className="max-w-[180px] truncate px-4 py-3 text-slate-700" title={request.product}>{request.product}</td>
-                      <td className="whitespace-nowrap px-4 py-3 font-mono text-xs text-slate-700">{request.businessManagerId}</td>
-                      <td className="max-w-[200px] truncate px-4 py-3">
+                      <td className="whitespace-nowrap px-3 sm:px-4 py-2.5 sm:py-3 font-medium text-slate-800">{request.platform}</td>
+                      <td className="px-3 sm:px-4 py-2.5 sm:py-3 text-slate-700">{request.adAccountName}</td>
+                      <td className="whitespace-nowrap px-3 sm:px-4 py-2.5 sm:py-3 text-slate-700">${Number(request.monthlyBudget || 0).toFixed(2)}</td>
+                      <td className="whitespace-nowrap px-3 sm:px-4 py-2.5 sm:py-3 text-slate-700">{request.productType || "—"}</td>
+                      <td className="max-w-[150px] sm:max-w-[180px] truncate px-3 sm:px-4 py-2.5 sm:py-3 text-slate-700" title={request.product}>{request.product}</td>
+                      <td className="whitespace-nowrap px-3 sm:px-4 py-2.5 sm:py-3 font-mono text-[10px] sm:text-xs text-slate-700">{request.businessManagerId}</td>
+                      <td className="max-w-[180px] sm:max-w-[200px] truncate px-3 sm:px-4 py-2.5 sm:py-3">
                         {websiteLinksForRequest(request).length > 0 ? (
                           <a href={websiteLinksForRequest(request)[0]} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-amber-700 hover:underline">
                             {websiteLinksForRequest(request)[0].replace(/^https?:\/\//, "")}
@@ -668,11 +697,11 @@ export default function AdAccountRequestPage() {
                           </a>
                         ) : "—"}
                       </td>
-                      <td className="whitespace-nowrap px-4 py-3 text-slate-500">{formatDateTime(request.createdAt)}</td>
-                      <td className="whitespace-nowrap px-4 py-3"><StatusPill status={request.status} /></td>
-                      <td className="whitespace-nowrap px-4 py-3">
-                        <button type="button" onClick={() => openDetails(request)} className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-semibold text-slate-700 transition hover:border-amber-400 hover:text-amber-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-700">
-                          <Eye size={14} aria-hidden="true" /> View Details
+                      <td className="whitespace-nowrap px-3 sm:px-4 py-2.5 sm:py-3 text-slate-500">{formatDateTime(request.createdAt)}</td>
+                      <td className="whitespace-nowrap px-3 sm:px-4 py-2.5 sm:py-3"><StatusPill status={request.status} /></td>
+                      <td className="whitespace-nowrap px-3 sm:px-4 py-2.5 sm:py-3">
+                        <button type="button" onClick={() => openDetails(request)} className="inline-flex min-h-[36px] sm:min-h-[40px] items-center gap-1.5 rounded-lg border border-slate-200 px-2.5 py-1.5 text-[10px] sm:text-xs font-semibold text-slate-700 transition hover:border-amber-400 hover:text-amber-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-700">
+                          <Eye size={14} aria-hidden="true" /> <span className="hidden sm:inline">View Details</span>
                         </button>
                       </td>
                     </tr>
@@ -680,7 +709,7 @@ export default function AdAccountRequestPage() {
                 </tbody>
               </table>
             </div>
-            <div className="border-t border-slate-100 px-5 py-2">
+            <div className="border-t border-slate-100 px-4 sm:px-5 py-2 sm:py-3">
               <Pagination page={page} totalPages={totalPages} onPageChange={setPage} />
             </div>
           </>
@@ -693,28 +722,28 @@ export default function AdAccountRequestPage() {
         onClose={() => setSelected(null)}
         onClick={(event) => { if (event.target === dialogRef.current) closeDetails(); }}
         aria-labelledby="aar-detail-title"
-        className="fixed left-1/2 top-1/2 m-0 max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-2xl -translate-x-1/2 -translate-y-1/2 overflow-hidden rounded-2xl border border-slate-200 bg-white p-0 text-slate-900 shadow-2xl backdrop:bg-slate-950/50"
+        className="fixed left-1/2 top-1/2 m-0 max-h-[calc(100dvh-1rem)] w-[calc(100%-1rem)] max-w-2xl -translate-x-1/2 -translate-y-1/2 overflow-hidden rounded-2xl border border-slate-200 bg-white p-0 text-slate-900 shadow-2xl backdrop:bg-slate-950/50"
       >
         {selected && (
-          <div>
-            <div className="flex items-start justify-between gap-4 border-b border-slate-100 bg-slate-50/70 px-5 py-4">
-              <div>
-                <h2 id="aar-detail-title" ref={dialogTitleRef} tabIndex={-1} className="text-base font-semibold text-slate-900 outline-none">Request details</h2>
+          <div className="flex flex-col h-full">
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 border-b border-slate-100 bg-slate-50/70 px-4 sm:px-5 py-3 sm:py-4 shrink-0">
+              <div className="min-w-0">
+                <h2 id="aar-detail-title" ref={dialogTitleRef} tabIndex={-1} className="text-sm sm:text-base font-semibold text-slate-900 outline-none truncate">Request details</h2>
                 <p className="mt-1 text-xs text-slate-500">Submitted {formatDateTime(selected.createdAt)}</p>
               </div>
-              <button type="button" onClick={closeDetails} aria-label="Close request details" className="rounded-lg p-2 text-slate-500 hover:bg-slate-100 hover:text-slate-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-700"><X size={18} /></button>
+              <button type="button" onClick={closeDetails} aria-label="Close request details" className="shrink-0 rounded-lg p-2 text-slate-500 hover:bg-slate-100 hover:text-slate-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-700"><X size={18} /></button>
             </div>
 
-            <div className="max-h-[70vh] space-y-5 overflow-y-auto px-5 py-5">
-              <div className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white p-4">
+            <div className="flex-1 max-h-[70vh] space-y-4 overflow-y-auto px-4 sm:px-5 py-4 sm:py-5">
+              <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 rounded-xl border border-slate-200 bg-white p-3 sm:p-4">
                 <div>
                   <p className="text-xs text-slate-500">Current status</p>
                   <div className="mt-2"><StatusPill status={selected.status} /></div>
                 </div>
-                <ArrowUpRight size={18} className="text-slate-300" aria-hidden="true" />
+                <ArrowUpRight size={17} className="text-slate-300" aria-hidden="true" />
               </div>
 
-              <dl className="grid grid-cols-1 gap-x-6 gap-y-3 sm:grid-cols-2">
+              <dl className="grid grid-cols-1 gap-x-4 gap-y-3 sm:grid-cols-2">
                 {[
                   ["Platform", selected.platform],
                   ["Ad Account Name", selected.adAccountName],
@@ -724,12 +753,12 @@ export default function AdAccountRequestPage() {
                   ["Business Manager ID", selected.businessManagerId],
                 ].map(([label, value]) => (
                   <div key={label} className="border-b border-slate-100 pb-2">
-                    <dt className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">{label}</dt>
+                    <dt className="text-[10px] sm:text-[11px] font-semibold uppercase tracking-wide text-slate-500">{label}</dt>
                     <dd className="mt-1 break-words text-sm text-slate-800">{value || "—"}</dd>
                   </div>
                 ))}
                 <div className="border-b border-slate-100 pb-2 sm:col-span-2">
-                  <dt className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">Website / Page Links</dt>
+                  <dt className="text-[10px] sm:text-[11px] font-semibold uppercase tracking-wide text-slate-500">Website / Page Links</dt>
                   <dd className="mt-1 space-y-1 break-all text-sm">
                     {websiteLinksForRequest(selected).map((link, index) => (
                       <a key={`${link}-${index}`} className="block text-amber-700 hover:underline" href={link} target="_blank" rel="noopener noreferrer">
@@ -741,7 +770,7 @@ export default function AdAccountRequestPage() {
               </dl>
 
               {selected.status === "more_info_required" && (
-                <div className="rounded-xl border border-violet-200 bg-violet-50 p-4">
+                <div className="rounded-xl border border-violet-200 bg-violet-50 p-3 sm:p-4">
                   <p className="text-sm font-semibold text-violet-900">Message from our team</p>
                   <p className="mt-1 whitespace-pre-wrap text-sm text-violet-800">{selected.adminNote || "Please provide the requested information."}</p>
                   <form onSubmit={submitInfo} className="mt-4 space-y-2" noValidate>
@@ -757,7 +786,7 @@ export default function AdAccountRequestPage() {
                       className={textareaClass(infoError)}
                     />
                     {infoError && <p id="aar-info-error" className="text-xs font-medium text-rose-600" role="alert">{infoError}</p>}
-                    <button type="submit" disabled={infoSubmitting} aria-busy={infoSubmitting} className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-slate-900 px-4 py-2 text-sm font-semibold text-white transition hover:bg-slate-700 disabled:opacity-60">
+                    <button type="submit" disabled={infoSubmitting} aria-busy={infoSubmitting} className="inline-flex w-full sm:w-auto min-h-[44px] items-center justify-center gap-2 rounded-xl bg-slate-900 px-4 py-2 text-sm font-semibold text-white transition hover:bg-slate-700 disabled:opacity-60">
                       {infoSubmitting ? <Loader2 size={15} className="animate-spin" aria-hidden="true" /> : <Send size={15} aria-hidden="true" />}
                       {infoSubmitting ? "Sending…" : "Send Information"}
                     </button>
@@ -766,14 +795,14 @@ export default function AdAccountRequestPage() {
               )}
 
               {selected.status === "rejected" && selected.rejectionReason && (
-                <div className="rounded-xl border border-rose-200 bg-rose-50 p-4">
+                <div className="rounded-xl border border-rose-200 bg-rose-50 p-3 sm:p-4">
                   <p className="text-sm font-semibold text-rose-900">Reason for rejection</p>
                   <p className="mt-1 whitespace-pre-wrap text-sm text-rose-800">{selected.rejectionReason}</p>
                 </div>
               )}
 
               {selected.status === "approved" && selected.adminNote && (
-                <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-4">
+                <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 sm:p-4">
                   <p className="text-sm font-semibold text-emerald-900">Note from our team</p>
                   <p className="mt-1 whitespace-pre-wrap text-sm text-emerald-800">{selected.adminNote}</p>
                 </div>
@@ -797,8 +826,8 @@ export default function AdAccountRequestPage() {
               </div>
             </div>
 
-            <div className="flex justify-end border-t border-slate-100 bg-slate-50/70 px-5 py-3">
-              <button type="button" onClick={closeDetails} className="min-h-[40px] rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:border-slate-300">Close</button>
+            <div className="flex justify-end border-t border-slate-100 bg-slate-50/70 px-4 sm:px-5 py-3 shrink-0">
+              <button type="button" onClick={closeDetails} className="min-h-[40px] w-full sm:w-auto rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:border-slate-300">Close</button>
             </div>
           </div>
         )}

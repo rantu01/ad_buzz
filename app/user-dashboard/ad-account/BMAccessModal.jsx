@@ -132,16 +132,16 @@ export default function BMAccessModal({ open, onClose, user, adAccounts = [], in
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-3 backdrop-blur-sm sm:p-6">
       <div role="dialog" aria-modal="true" aria-labelledby="bm-access-title"
         className="flex max-h-[92vh] w-full max-w-2xl flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-2xl">
-        <div className="relative shrink-0 border-b border-slate-100 px-6 pb-4 pt-5">
-          <h2 id="bm-access-title" className="text-[17px] font-bold text-slate-900">Request Business Manager Access</h2>
+        <div className="relative shrink-0 border-b border-slate-100 px-4 pb-3.5 pt-4 sm:px-6 sm:pb-4 sm:pt-5 pr-12">
+          <h2 id="bm-access-title" className="text-base sm:text-[17px] font-bold text-slate-900">Request Business Manager Access</h2>
           <p className="mt-1 text-xs text-slate-500">Request access for one or more ad accounts to your Business Manager.</p>
           <button type="button" onClick={onClose} aria-label="Close"
-            className="absolute right-5 top-5 flex h-8 w-8 items-center justify-center rounded-full border border-sky-500 text-sky-600 transition hover:bg-sky-50">
+            className="absolute right-4 top-4 sm:right-5 sm:top-5 flex h-8 w-8 items-center justify-center rounded-full border border-sky-500 text-sky-600 transition hover:bg-sky-50">
             <X size={16} />
           </button>
         </div>
 
-        <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-6 py-5">
+        <div className="min-h-0 flex-1 space-y-4 sm:space-y-5 overflow-y-auto px-4 py-4 sm:px-6 sm:py-5">
           <div>
             <label className="mb-2 block text-sm font-semibold text-slate-800">Ad Accounts</label>
             <div className="space-y-2">
@@ -207,7 +207,7 @@ export default function BMAccessModal({ open, onClose, user, adAccounts = [], in
           {errors.submit && <p className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">{errors.submit}</p>}
         </div>
 
-        <div className="flex shrink-0 items-center justify-end gap-3 border-t border-slate-100 px-6 py-4">
+        <div className="flex shrink-0 items-center justify-end gap-3 border-t border-slate-100 px-4 py-3.5 sm:px-6 sm:py-4">
           <button type="button" onClick={onClose}
             className="rounded-lg border border-slate-300 bg-white px-5 py-2.5 text-sm font-medium text-slate-700 transition hover:bg-slate-50">
             Cancel

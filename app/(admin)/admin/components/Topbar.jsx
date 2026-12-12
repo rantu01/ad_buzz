@@ -13,7 +13,7 @@ import NotificationBell from "@/app/Component/Notifications/NotificationBell";
 import { formatDateTime } from "@/lib/dateFormat";
 import { ROLE_LABELS } from "@/lib/rbacCatalog";
 
-export default function DashboardTopbar({ onToggle }) {
+export default function DashboardTopbar({ onToggle, isOverview = false }) {
     const router = useRouter();
     const { user, logout } = useAuth();
     const { profile, access } = useAdmin();
@@ -153,21 +153,21 @@ export default function DashboardTopbar({ onToggle }) {
     };
 
     return (
-        <header className="sticky top-0 z-20 border-b border-[#E5DED6] bg-white/90 backdrop-blur-xl">
+        <header className={`sticky top-0 z-20 border-b ${isOverview ? "border-[#E5DED6]/90 bg-white/92 backdrop-blur-xl shadow-[0_1px_3px_rgba(15,23,42,0.03)]" : "border-[#E5DED6] bg-white/90 backdrop-blur-xl"}`}>
             <div className="flex items-center justify-between gap-3 px-4 py-3 sm:px-6 lg:px-8">
-                <div className="flex min-w-0 items-center gap-2">
+                <div className="flex min-w-0 items-center gap-2.5 sm:gap-3">
                     <button
                         type="button"
                         onClick={onToggle}
-                        className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border border-[#E5DED6] bg-white text-slate-700 shadow-sm transition hover:border-secondary hover:text-primary-700 lg:hidden"
+                        className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border border-[#E5DED6] bg-white text-slate-700 shadow-sm transition hover:border-secondary hover:text-primary-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary lg:hidden"
                         aria-label="Toggle sidebar"
                     >
                         <Menu size={20} />
                     </button>
 
                     <div className="min-w-0">
-                        <p className="text-xs font-semibold uppercase tracking-[0.3em] truncate text-secondary">Dashboard</p>
-                        <h1 className="truncate text-lg font-semibold text-slate-900 sm:text-xl">{settings?.siteName || "Adsbuzz"} Control Center</h1>
+                        <p className={`text-xs font-semibold uppercase ${isOverview ? "tracking-[0.24em]" : "tracking-[0.3em]"} truncate text-secondary`}>Dashboard</p>
+                        <h1 className={`truncate text-lg font-semibold ${isOverview ? "tracking-tight" : ""} text-slate-900 sm:text-xl`}>{settings?.siteName || "Adsbuzz"} Control Center</h1>
                     </div>
                 </div>
 
@@ -179,14 +179,14 @@ export default function DashboardTopbar({ onToggle }) {
                                 ref={depositTriggerRef}
                                 type="button"
                                 onClick={() => setDepositOpen((v) => !v)}
-                                className="relative inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border border-[#E5DED6] bg-white text-slate-600 shadow-sm transition hover:border-secondary hover:text-primary-700"
+                                className="relative inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border border-[#E5DED6] bg-white text-slate-600 shadow-sm transition hover:border-secondary hover:text-primary-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
                                 aria-label="Deposit request notifications"
                                 aria-expanded={depositOpen}
                                 aria-controls="admin-deposit-menu"
                             >
                                 <Banknote size={20} />
                                 {pendingDeposits > 0 && (
-                                    <span className="absolute -right-1 -top-1 flex h-5 min-w-[20px] items-center justify-center rounded-full bg-red-500 px-1 text-[11px] font-bold text-white">
+                                    <span className="absolute -right-1 -top-1 flex h-5 min-w-[20px] items-center justify-center rounded-full bg-red-500 px-1 text-[11px] font-bold text-white tabular-nums">
                                         {pendingDeposits > 99 ? "99+" : pendingDeposits}
                                     </span>
                                 )}
@@ -241,12 +241,12 @@ export default function DashboardTopbar({ onToggle }) {
                         <button
                             type="button"
                             onClick={() => router.push("/admin/deposits")}
-                            className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border border-[#E5DED6] bg-white text-slate-600 shadow-sm transition hover:border-secondary hover:text-primary-700 sm:hidden"
+                            className={`${isOverview ? "relative" : ""} inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border border-[#E5DED6] bg-white text-slate-600 shadow-sm transition hover:border-secondary hover:text-primary-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary sm:hidden`}
                             aria-label="Deposit requests"
                         >
                             <Banknote size={20} />
                             {pendingDeposits > 0 && (
-                                <span className="absolute -right-1 -top-1 flex h-5 min-w-[20px] items-center justify-center rounded-full bg-red-500 px-1 text-[11px] font-bold text-white">
+                                <span className="absolute -right-1 -top-1 flex h-5 min-w-[20px] items-center justify-center rounded-full bg-red-500 px-1 text-[11px] font-bold text-white tabular-nums">
                                     {pendingDeposits > 99 ? "99+" : pendingDeposits}
                                 </span>
                             )}

@@ -74,14 +74,16 @@ function DashboardLayoutInner({ children }) {
       ? true
       : canAccessAdminPath(profile.role, pathname, access?.permissions);
 
+  const isOverview = pathname === "/admin" || pathname === "/admin/";
+
   return (
     <div className="min-h-screen bg-[#F8F5F1] text-slate-900">
       <TicketAlertProvider>
         <DepositAlertProvider>
         <NotificationProvider>
-        <DashboardSidebar open={open} onClose={() => setOpen(false)} />
+        <DashboardSidebar open={open} onClose={() => setOpen(false)} isOverview={isOverview} />
         <div className="min-h-screen lg:pl-72">
-          <DashboardTopbar onToggle={() => setOpen((value) => !value)} />
+          <DashboardTopbar onToggle={() => setOpen((value) => !value)} isOverview={isOverview} />
           <main className="px-4 py-5 sm:px-6 lg:px-8 lg:py-8">
             <div className="mx-auto w-full max-w-7xl">
               {allowed ? children : <AccessDenied />}

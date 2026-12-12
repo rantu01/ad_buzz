@@ -11,6 +11,7 @@ import { authFetch, authJson } from "@/lib/authFetch";
 import { formatDate } from "@/lib/dateFormat";
 import {
   ArrowUpRight,
+  ChevronLeft,
   ChevronRight,
   CircleAlert,
   CircleCheck,
@@ -27,24 +28,29 @@ import NoticeProvider from "@/app/Component/Notices/NoticeProvider";
 import { useNotices } from "@/app/Component/Notices/NoticeProvider";
 import { formatNoticeDate } from "@/lib/noticeConstants";
 
+const AD_ACCOUNTS_PAGE_SIZE = 4;
+const ACTIVITY_PAGE_SIZE = 4;
+const DEPOSITS_PAGE_SIZE = 5;
+const WALLET_HISTORY_PAGE_SIZE = 5;
+
 function SkeletonCard() {
   return (
-    <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm flex flex-col justify-between animate-pulse">
+    <div className="bg-white rounded-xl sm:rounded-2xl border border-slate-200 p-3 sm:p-5 shadow-sm flex flex-col justify-between animate-pulse">
       <div>
-        <div className="flex items-center justify-between">
-          <div className="h-3 w-24 bg-slate-200 rounded" />
-          <div className="h-9 w-9 bg-slate-200 rounded-lg" />
+        <div className="flex items-center justify-between gap-2">
+          <div className="h-2.5 sm:h-3 w-16 sm:w-24 bg-slate-200 rounded" />
+          <div className="h-7 w-7 sm:h-9 sm:w-9 bg-slate-200 rounded-lg shrink-0" />
         </div>
-        <div className="h-8 w-28 bg-slate-200 rounded mt-4" />
+        <div className="h-6 sm:h-8 w-20 sm:w-28 bg-slate-200 rounded mt-2.5 sm:mt-4" />
       </div>
-      <div className="h-4 w-20 bg-slate-200 rounded mt-4" />
+      <div className="h-3.5 sm:h-4 w-16 sm:w-20 bg-slate-200 rounded mt-3 sm:mt-4" />
     </div>
   );
 }
 
 function SkeletonTable({ rows = 3 }) {
   return (
-    <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm animate-pulse">
+    <div className="bg-white rounded-xl sm:rounded-2xl border border-slate-200 p-4 sm:p-6 shadow-sm animate-pulse">
       <div className="flex items-center justify-between mb-4">
         <div className="h-5 w-32 bg-slate-200 rounded" />
         <div className="h-3 w-16 bg-slate-200 rounded" />
@@ -70,15 +76,16 @@ function NoticeWidget({ counts, unreadNotices, onOpenNotices }) {
   const latestUnread = unreadNotices[0];
 
   return (
-    <div className="fixed bottom-6 right-6 z-40 lg:bottom-24 lg:right-8">
+    <div className="fixed bottom-4 right-4 z-40 sm:bottom-6 sm:right-6 lg:bottom-24 lg:right-8">
       <div className="relative">
         {/* Main widget button */}
         <button
           type="button"
           onClick={onOpenNotices}
-          className="group flex items-center gap-3 rounded-2xl border-2 bg-white px-4 py-3 shadow-xl transition-all duration-200 hover:shadow-2xl hover:-translate-y-0.5
-            {counts.pendingAck > 0 ? 'border-amber-400 ring-2 ring-amber-400/30' : 'border-amber-200'}"
-          aria-label={`${counts.unread} unread notice${counts.unread !== 1 ? 's' : ''}`}
+          className={`group flex items-center gap-3 rounded-2xl border-2 bg-white px-3.5 py-2.5 sm:px-4 sm:py-3 shadow-xl transition-all duration-200 hover:shadow-2xl hover:-translate-y-0.5 ${
+            counts.pendingAck > 0 ? "border-amber-400 ring-2 ring-amber-400/30" : "border-amber-200"
+          }`}
+          aria-label={`${counts.unread} unread notice${counts.unread !== 1 ? "s" : ""}`}
         >
           <div className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${
             counts.pendingAck > 0 ? 'bg-amber-100 text-amber-600 animate-pulse' : 'bg-amber-50 text-amber-600'
@@ -256,7 +263,7 @@ function SpendingChart({ series, adSpend, average }) {
 
   return (
     <div className="w-full overflow-hidden">
-      <svg viewBox={`0 0 ${width} ${height}`} className="h-auto w-full min-w-[520px]" role="img" aria-label="Top-up and ad spend overview">
+      <svg viewBox={`0 0 ${width} ${height}`} className="h-auto w-full" role="img" aria-label="Top-up and ad spend overview">
         <defs>
           <linearGradient id="adBuzzSpendFill" x1="0" y1="0" x2="0" y2="1">
             <stop offset="0%" stopColor="#38bdf8" stopOpacity="0.45" />
@@ -295,15 +302,59 @@ function SpendingChart({ series, adSpend, average }) {
   );
 }
 
-function Panel({ title, action, children, className = "", bodyClassName = "p-4" }) {
+function Panel({ title, action, children, footer = null, className = "", bodyClassName = "p-3 sm:p-4" }) {
   return (
-    <section className={`overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm ${className}`}>
-      <div className="flex min-h-[46px] items-center justify-between gap-3 border-b border-slate-100 px-4 py-3">
+    <section className={`overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm flex flex-col ${className}`}>
+      <div className="flex min-h-[46px] flex-wrap items-center justify-between gap-2 sm:gap-3 border-b border-slate-100 px-3.5 py-2.5 sm:px-4 sm:py-3">
         <h3 className="text-sm font-semibold text-slate-900">{title}</h3>
         {action}
       </div>
-      <div className={bodyClassName}>{children}</div>
+      <div className={`flex-1 ${bodyClassName}`}>{children}</div>
+      {footer}
     </section>
+  );
+}
+
+function PanelPagination({ page, totalItems, pageSize, onPageChange, label }) {
+  const totalPages = Math.max(1, Math.ceil(totalItems / pageSize));
+  if (totalItems === 0) return null;
+  const safePage = Math.min(Math.max(1, page), totalPages);
+  const start = (safePage - 1) * pageSize + 1;
+  const end = Math.min(safePage * pageSize, totalItems);
+
+  return (
+    <div className="mt-auto border-t border-slate-100 bg-slate-50/60 px-3.5 py-2 sm:px-4 sm:py-2.5 flex flex-wrap items-center justify-between gap-2">
+      <span className="text-[11px] text-slate-500 tabular-nums">
+        Showing {start}–{end} of {totalItems}
+      </span>
+      {totalPages > 1 ? (
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            disabled={safePage <= 1}
+            onClick={() => onPageChange(Math.max(1, safePage - 1))}
+            aria-label={`Previous page of ${label}`}
+            className="inline-flex items-center gap-0.5 rounded-lg border border-slate-200 bg-white px-2 py-1 text-[11px] font-medium text-slate-700 transition hover:bg-slate-50 disabled:opacity-45 disabled:cursor-not-allowed"
+          >
+            <ChevronLeft size={13} />
+            <span>Prev</span>
+          </button>
+          <span className="px-1.5 text-[11px] font-semibold text-slate-600 tabular-nums">
+            {safePage} / {totalPages}
+          </span>
+          <button
+            type="button"
+            disabled={safePage >= totalPages}
+            onClick={() => onPageChange(Math.min(totalPages, safePage + 1))}
+            aria-label={`Next page of ${label}`}
+            className="inline-flex items-center gap-0.5 rounded-lg border border-slate-200 bg-white px-2 py-1 text-[11px] font-medium text-slate-700 transition hover:bg-slate-50 disabled:opacity-45 disabled:cursor-not-allowed"
+          >
+            <span>Next</span>
+            <ChevronRight size={13} />
+          </button>
+        </div>
+      ) : null}
+    </div>
   );
 }
 
@@ -324,6 +375,11 @@ export default function UserDashboardPage() {
   const defaultDollarRate = settings?.dollarRate || 129;
   const greeting = useTimeGreeting();
   const [period, setPeriod] = useState("Monthly");
+  const [adAccountsPage, setAdAccountsPage] = useState(1);
+  const [overviewPage, setOverviewPage] = useState(1);
+  const [activityPage, setActivityPage] = useState(1);
+  const [depositsPage, setDepositsPage] = useState(1);
+  const [walletPage, setWalletPage] = useState(1);
   const { ticketUnread } = useUserAlerts();
   const { counts, refresh: refreshNotices } = useNotices();
 
@@ -454,27 +510,27 @@ export default function UserDashboardPage() {
     },
   });
 
-  if (loading) return <div className="max-w-7xl mx-auto px-4 py-10 text-slate-600 font-medium">Loading dashboard...</div>;
+  if (loading) return <div className="py-10 text-slate-600 font-medium">Loading dashboard...</div>;
 
   if (!user) {
-    return (<div className="max-w-7xl mx-auto px-4 py-10 text-center"><h1 className="text-2xl font-bold text-slate-900">User Dashboard</h1><p className="mt-2 text-slate-600">Please login to view your dashboard.</p></div>);
+    return (<div className="py-10 text-center"><h1 className="text-2xl font-bold text-slate-900">User Dashboard</h1><p className="mt-2 text-slate-600">Please login to view your dashboard.</p></div>);
   }
 
   if (isLoading) {
     return (
-      <div className="max-w-7xl mx-auto px-4 py-8">
-        <div className="mb-8">
+      <div className="space-y-6">
+        <div>
           <div className="h-3 w-24 bg-slate-200 rounded animate-pulse" />
-          <div className="h-8 w-48 bg-slate-200 rounded mt-2 animate-pulse" />
-          <div className="h-4 w-72 bg-slate-200 rounded mt-2 animate-pulse" />
+          <div className="h-7 w-48 bg-slate-200 rounded mt-2 animate-pulse" />
+          <div className="h-4 w-64 max-w-full bg-slate-200 rounded mt-2 animate-pulse" />
         </div>
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5 mb-10">
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-4 lg:gap-5">
           <SkeletonCard />
           <SkeletonCard />
           <SkeletonCard />
           <SkeletonCard />
         </div>
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
           <SkeletonTable rows={3} />
           <SkeletonTable rows={3} />
         </div>
@@ -550,8 +606,7 @@ export default function UserDashboardPage() {
       href: "/user-dashboard/balance-history",
     })),
   ]
-    .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
-    .slice(0, 4);
+    .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
 
   const quickActions = [
     { label: "Make Wallet Deposit", hint: "Add funds to your wallet", icon: Wallet, href: "/user-dashboard/deposits", tone: "bg-blue-50 text-blue-600" },
@@ -563,23 +618,35 @@ export default function UserDashboardPage() {
   // Build wallet balance history from balance logs (excluding ad_account_topup which goes to spending chart)
   const walletHistory = balanceLogs
     .filter((log) => log.type !== "ad_account_topup")
-    .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
-    .slice(0, 5);
+    .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+
+  const paginate = (items, page, pageSize) => {
+    const totalPages = Math.max(1, Math.ceil(items.length / pageSize));
+    const safePage = Math.min(Math.max(1, page), totalPages);
+    const start = (safePage - 1) * pageSize;
+    return items.slice(start, start + pageSize);
+  };
+
+  const pagedAdAccounts = paginate(adAccounts, adAccountsPage, AD_ACCOUNTS_PAGE_SIZE);
+  const pagedOverviewAccounts = paginate(adAccounts, overviewPage, AD_ACCOUNTS_PAGE_SIZE);
+  const pagedActivity = paginate(activity, activityPage, ACTIVITY_PAGE_SIZE);
+  const pagedDeposits = paginate(deposits, depositsPage, DEPOSITS_PAGE_SIZE);
+  const pagedWalletHistory = paginate(walletHistory, walletPage, WALLET_HISTORY_PAGE_SIZE);
 
   return (
     <NoticeProvider>
-      <div className="max-w-7xl mx-auto px-4 py-8 min-h-screen">
-        <div className="mb-8 flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
+      <div className="min-w-0 space-y-5 sm:space-y-6">
+        <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
           <div className="min-w-0">
-            <h1 className="mt-0.5 text-3xl font-bold text-slate-900">
+            <h1 className="text-xl sm:text-2xl lg:text-3xl font-bold tracking-tight text-slate-900">
               Hello, {greeting} {dashboard.displayName || user.displayName || user.email?.split('@')[0] || 'Client'}
             </h1>
-            <p className="mt-1 text-sm text-slate-600">Manage your ad accounts, balance and requests efficiently.</p>
+            <p className="mt-0.5 sm:mt-1 text-xs sm:text-sm text-slate-600">Manage your ad accounts, balance and requests efficiently.</p>
           </div>
-          <div className="flex flex-wrap items-center gap-3">
-            {error && <div className="bg-red-50 text-red-600 px-4 py-2 rounded-lg border border-red-200 text-sm">{error}</div>}
+          <div className="flex flex-wrap items-center gap-2.5 sm:gap-3 shrink-0">
+            {error && <div className="bg-red-50 text-red-600 px-3 py-1.5 sm:px-4 sm:py-2 rounded-lg border border-red-200 text-xs sm:text-sm">{error}</div>}
             <button type="button" onClick={() => router.push("/user-dashboard/profile")}
-              className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-600 transition-colors duration-200 hover:border-secondary/50 hover:text-primary-700">
+              className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-white px-3 py-1.5 sm:py-2 text-xs font-medium text-slate-600 shadow-xs transition-colors duration-200 hover:border-secondary/50 hover:text-primary-700">
               Profile settings <ChevronRight size={14} />
             </button>
           </div>
@@ -588,99 +655,99 @@ export default function UserDashboardPage() {
       {/* Notice Widget - Fixed corner widget for unread notices */}
       <NoticeWidget counts={counts} unreadNotices={unreadNotices} onOpenNotices={handleOpenNotices} />
 
-      {/* Quick Actions - Moved to top after welcome area */}
-      <Panel title="Quick Actions" className="mb-8" bodyClassName="p-3">
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      {/* Quick Actions - Compact 2x2 grid on mobile, 4 cols on desktop */}
+      <Panel title="Quick Actions" bodyClassName="p-2 sm:p-3">
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-3">
           {quickActions.map(({ label, hint, icon: Icon, href, tone }) => (
             <button key={label} type="button" onClick={() => router.push(href)}
-              className="group flex items-center gap-3 rounded-lg border border-transparent px-3 py-3 text-left transition-all duration-200 hover:border-slate-200 hover:bg-slate-50 hover:shadow-sm h-full">
-              <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-lg transition-transform duration-200 group-hover:scale-105 ${tone}`}>
-                <Icon size={18} />
+              className="group flex items-center gap-2 sm:gap-3 rounded-xl border border-slate-100 sm:border-transparent bg-slate-50/50 sm:bg-transparent px-2.5 py-2.5 sm:px-3 sm:py-3 text-left transition-all duration-200 hover:border-slate-200 hover:bg-slate-50 hover:shadow-sm h-full">
+              <span className={`flex h-8 w-8 sm:h-10 sm:w-10 shrink-0 items-center justify-center rounded-lg transition-transform duration-200 group-hover:scale-105 ${tone}`}>
+                <Icon className="h-4 w-4 sm:h-[18px] sm:w-[18px]" />
               </span>
               <span className="min-w-0 flex-1">
-                <span className="block text-sm font-semibold text-slate-900">{label}</span>
-                <span className="mt-0.5 block truncate text-xs text-slate-500">{hint}</span>
+                <span className="block text-xs sm:text-sm font-semibold text-slate-900 leading-tight">{label}</span>
+                <span className="mt-0.5 hidden sm:block truncate text-xs text-slate-500">{hint}</span>
               </span>
-              <ChevronRight size={15} className="shrink-0 text-slate-300 transition-all duration-200 group-hover:translate-x-0.5 group-hover:text-primary" />
+              <ChevronRight size={14} className="hidden sm:block shrink-0 text-slate-300 transition-all duration-200 group-hover:translate-x-0.5 group-hover:text-primary" />
             </button>
           ))}
         </div>
       </Panel>
 
-      {/* Stat Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5 mb-10">
-        <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm flex flex-col justify-between">
+      {/* Stat Cards — Compact 2-column grid on mobile, 4 columns on desktop */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-4 lg:gap-5">
+        <div className="bg-white rounded-xl sm:rounded-2xl border border-slate-200 p-3 sm:p-4 lg:p-6 shadow-sm flex flex-col justify-between transition-all duration-200 hover:border-slate-300 hover:shadow-md">
           <div>
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold text-slate-400 uppercase tracking-wider">Wallet Balance</span>
-              <span className="p-2 bg-blue-50 rounded-lg text-blue-600">
-                <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24"><path d="M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z" /></svg>
+            <div className="flex items-start justify-between gap-2">
+              <span className="text-[10px] sm:text-xs font-semibold text-slate-400 uppercase tracking-wider leading-tight">Wallet Balance</span>
+              <span className="p-1.5 sm:p-2 bg-blue-50 rounded-lg text-blue-600 shrink-0">
+                <svg className="w-4 h-4 sm:w-5 sm:h-5" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24"><path d="M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z" /></svg>
               </span>
             </div>
-            <div className="text-3xl font-bold text-slate-900 mt-4">${formatMoney(dashboard.availableBalance)}</div>
+            <div className="text-lg sm:text-2xl lg:text-3xl font-bold text-slate-900 mt-2 sm:mt-3.5 tabular-nums break-words">${formatMoney(dashboard.availableBalance)}</div>
           </div>
-          <div className="mt-4 text-xs font-medium text-blue-600 bg-blue-50/50 py-1.5 px-3 rounded-md w-max">Available for top-up</div>
+          <div className="mt-2.5 sm:mt-4 text-[10px] sm:text-xs font-medium text-blue-600 bg-blue-50/50 py-1 sm:py-1.5 px-2 sm:px-3 rounded-md w-max max-w-full truncate">Available for top-up</div>
         </div>
 
-        <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm flex flex-col justify-between">
+        <div className="bg-white rounded-xl sm:rounded-2xl border border-slate-200 p-3 sm:p-4 lg:p-6 shadow-sm flex flex-col justify-between transition-all duration-200 hover:border-slate-300 hover:shadow-md">
           <div>
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold text-slate-400 uppercase tracking-wider">Total Accounts</span>
-              <span className="p-2 bg-purple-50 rounded-lg text-purple-600">
-                <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24"><path d="M4 7v10c0 2.21 3.58 4 8 4s8-1.79 8-4V7M4 7c0 2.21 3.58 4 8 4s8-1.79 8-4M4 7c0-2.21 3.58-4 8-4s8 1.79 8 4m0 5c0 2.21-3.58 4-8 4s-8-1.79-8-4" /></svg>
+            <div className="flex items-start justify-between gap-2">
+              <span className="text-[10px] sm:text-xs font-semibold text-slate-400 uppercase tracking-wider leading-tight">Total Accounts</span>
+              <span className="p-1.5 sm:p-2 bg-purple-50 rounded-lg text-purple-600 shrink-0">
+                <svg className="w-4 h-4 sm:w-5 sm:h-5" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24"><path d="M4 7v10c0 2.21 3.58 4 8 4s8-1.79 8-4V7M4 7c0 2.21 3.58 4 8 4s8-1.79 8-4M4 7c0-2.21 3.58-4 8-4s8 1.79 8 4m0 5c0 2.21-3.58 4-8 4s-8-1.79-8-4" /></svg>
               </span>
             </div>
-            <div className="text-3xl font-bold text-slate-900 mt-4">{adAccounts.length} <span className="text-lg text-slate-400 font-normal">Accounts</span></div>
+            <div className="text-lg sm:text-2xl lg:text-3xl font-bold text-slate-900 mt-2 sm:mt-3.5 tabular-nums">{adAccounts.length} <span className="text-xs sm:text-base lg:text-lg text-slate-400 font-normal">Accounts</span></div>
           </div>
-          <div className="mt-4 text-xs font-medium text-purple-600 bg-purple-50/50 py-1.5 px-3 rounded-md w-max">{adAccounts.filter(a => a.status === "active").length} Active</div>
+          <div className="mt-2.5 sm:mt-4 text-[10px] sm:text-xs font-medium text-purple-600 bg-purple-50/50 py-1 sm:py-1.5 px-2 sm:px-3 rounded-md w-max max-w-full truncate">{adAccounts.filter(a => a.status === "active").length} Active</div>
         </div>
 
-        <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm flex flex-col justify-between">
+        <div className="bg-white rounded-xl sm:rounded-2xl border border-slate-200 p-3 sm:p-4 lg:p-6 shadow-sm flex flex-col justify-between transition-all duration-200 hover:border-slate-300 hover:shadow-md">
           <div>
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold text-slate-400 uppercase tracking-wider">Total Remaining Balance</span>
-              <span className="p-2 bg-emerald-50 rounded-lg text-emerald-600">
-                <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24"><path d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
+            <div className="flex items-start justify-between gap-2">
+              <span className="text-[10px] sm:text-xs font-semibold text-slate-400 uppercase tracking-wider leading-tight">Remaining Balance</span>
+              <span className="p-1.5 sm:p-2 bg-emerald-50 rounded-lg text-emerald-600 shrink-0">
+                <svg className="w-4 h-4 sm:w-5 sm:h-5" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24"><path d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
               </span>
             </div>
-            <div className="text-3xl font-bold text-slate-900 mt-4">${formatMoney(totalBudget - totalSpent)}</div>
+            <div className="text-lg sm:text-2xl lg:text-3xl font-bold text-slate-900 mt-2 sm:mt-3.5 tabular-nums break-words">${formatMoney(totalBudget - totalSpent)}</div>
           </div>
-          <div className="mt-4 text-xs font-medium text-emerald-600 bg-emerald-50/50 py-1.5 px-3 rounded-md w-max">Balance</div>
+          <div className="mt-2.5 sm:mt-4 text-[10px] sm:text-xs font-medium text-emerald-600 bg-emerald-50/50 py-1 sm:py-1.5 px-2 sm:px-3 rounded-md w-max max-w-full truncate">Balance</div>
         </div>
 
-        <div className="bg-white rounded-2xl border-2 border-amber-500/30 p-6 shadow-sm flex flex-col justify-between relative overflow-hidden">
-          <div className="absolute top-0 right-0 w-24 h-24 bg-amber-500/5 rounded-full -mr-5 -mt-5"></div>
+        <div className="bg-white rounded-xl sm:rounded-2xl border-2 border-amber-500/30 p-3 sm:p-4 lg:p-6 shadow-sm flex flex-col justify-between relative overflow-hidden transition-all duration-200 hover:shadow-md">
+          <div className="absolute top-0 right-0 w-20 h-20 sm:w-24 sm:h-24 bg-amber-500/5 rounded-full -mr-5 -mt-5"></div>
           <div>
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold text-amber-600 uppercase tracking-wider">Conversion Rate</span>
-              <span className="p-2 bg-amber-50 rounded-lg text-amber-600">
-                <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24"><path d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" /></svg>
+            <div className="flex items-start justify-between gap-2">
+              <span className="text-[10px] sm:text-xs font-semibold text-amber-600 uppercase tracking-wider leading-tight">Conversion Rate</span>
+              <span className="p-1.5 sm:p-2 bg-amber-50 rounded-lg text-amber-600 shrink-0">
+                <svg className="w-4 h-4 sm:w-5 sm:h-5" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24"><path d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" /></svg>
               </span>
             </div>
-            <div className="text-2xl font-bold text-slate-900 mt-4 whitespace-nowrap">{effectiveRate} BDT = 1 USD</div>
+            <div className="text-base sm:text-xl lg:text-2xl font-bold text-slate-900 mt-2 sm:mt-3.5 tabular-nums leading-snug">{effectiveRate} BDT = 1 USD</div>
           </div>
-          <div className="mt-4 text-xs font-semibold text-amber-700 bg-amber-50 py-1.5 px-3 rounded-md w-max">Exchange Rate</div>
+          <div className="mt-2.5 sm:mt-4 text-[10px] sm:text-xs font-semibold text-amber-700 bg-amber-50 py-1 sm:py-1.5 px-2 sm:px-3 rounded-md w-max max-w-full truncate">Exchange Rate</div>
         </div>
       </div>
 
       {dashboard.accountStatus === 'frozen' && (
-        <div className="mb-6 rounded-xl border border-red-200 bg-red-50 p-4 flex items-center gap-3 text-sm text-red-700">
+        <div className="rounded-xl border border-red-200 bg-red-50 p-3.5 sm:p-4 flex items-center gap-3 text-xs sm:text-sm text-red-700">
           <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" /></svg>
           <div><span className="font-semibold">Account Frozen:</span> {dashboard.freezeReason || 'Contact support.'}</div>
         </div>
       )}
 
       {/* Main Dashboard Sections */}
-      <div className="space-y-5 mb-8">
+      <div className="space-y-5">
         <div className="grid grid-cols-1 gap-5 xl:grid-cols-3">
           <Panel
             title="Spending (USD)"
             className="xl:col-span-2"
             action={
-              <div className="flex flex-wrap items-center gap-0.5 rounded-lg bg-slate-100 p-0.5">
+              <div className="flex flex-wrap items-center gap-0.5 rounded-lg bg-slate-100 p-0.5 max-w-full">
                 {SPENDING_PERIODS.map((option) => (
                   <button key={option} type="button" onClick={() => setPeriod(option)}
-                    className={`rounded-md px-2 py-1 text-[11px] font-medium transition-all duration-200 ${
+                    className={`rounded-md px-2 py-1 text-[10px] sm:text-[11px] font-medium transition-all duration-200 ${
                       period === option ? "bg-white text-slate-900 shadow-sm" : "text-slate-500 hover:text-slate-800"
                     }`}>
                     {option}
@@ -689,32 +756,30 @@ export default function UserDashboardPage() {
               </div>
             }
           >
-            <div className="mb-3 flex flex-wrap items-center gap-x-6 gap-y-2">
+            <div className="mb-3 flex flex-wrap items-center gap-x-4 sm:gap-x-6 gap-y-1.5">
               <div className="flex items-center gap-2">
                 <span className="h-2 w-2 rounded-full bg-sky-500" />
                 <span className="text-xs text-slate-500">Top up</span>
-                <span className="text-sm font-semibold text-slate-900">${formatMoney(topUpTotal)}</span>
+                <span className="text-xs sm:text-sm font-semibold text-slate-900 tabular-nums">${formatMoney(topUpTotal)}</span>
               </div>
               <div className="flex items-center gap-2">
                 <span className="h-2 w-2 rounded-full bg-amber-500" />
                 <span className="text-xs text-slate-500">Ad spend</span>
-                <span className="text-sm font-semibold text-slate-900">${formatMoney(totalSpent)}</span>
+                <span className="text-xs sm:text-sm font-semibold text-slate-900 tabular-nums">${formatMoney(totalSpent)}</span>
               </div>
               <div className="flex items-center gap-2">
                 <span className="h-2 w-2 rounded-full bg-slate-400" />
                 <span className="text-xs text-slate-500">Avg</span>
-                <span className="text-sm font-semibold text-slate-900">${formatMoney(averageTopUp)}</span>
+                <span className="text-xs sm:text-sm font-semibold text-slate-900 tabular-nums">${formatMoney(averageTopUp)}</span>
               </div>
             </div>
-            <div className="overflow-x-auto">
-              <SpendingChart series={spendingSeries} adSpend={totalSpent} average={averageTopUp} />
-            </div>
+            <SpendingChart series={spendingSeries} adSpend={totalSpent} average={averageTopUp} />
           </Panel>
 
           <div className="flex flex-col gap-5">
             <Panel title="Needs attention">
               {attentionItems.length === 0 ? (
-                <div className="flex min-h-[132px] flex-col items-center justify-center text-center">
+                <div className="flex min-h-[120px] sm:min-h-[132px] flex-col items-center justify-center text-center">
                   <span className="mb-2 flex h-9 w-9 items-center justify-center rounded-full bg-emerald-50 text-emerald-600">
                     <CircleCheck size={18} />
                   </span>
@@ -739,7 +804,7 @@ export default function UserDashboardPage() {
 
             <Panel title="Waiting on you">
               {waitingTickets.length === 0 && infoRequests.length === 0 ? (
-                <div className="flex min-h-[56px] items-center gap-2.5 py-2">
+                <div className="flex min-h-[52px] items-center gap-2.5 py-1.5">
                   <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-emerald-50 text-emerald-600">
                     <CircleCheck size={15} />
                   </span>
@@ -773,9 +838,10 @@ export default function UserDashboardPage() {
           </div>
         </div>
 
-        <div className="grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-3">
+        <div className="grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-3 auto-rows-fr items-stretch">
           <Panel
             title="Ad accounts"
+            className="h-full"
             bodyClassName="px-2 py-1"
             action={
               <div className="flex items-center gap-1">
@@ -786,11 +852,20 @@ export default function UserDashboardPage() {
                 </button>
               </div>
             }
+            footer={
+              <PanelPagination
+                page={adAccountsPage}
+                totalItems={adAccounts.length}
+                pageSize={AD_ACCOUNTS_PAGE_SIZE}
+                onPageChange={setAdAccountsPage}
+                label="Ad accounts"
+              />
+            }
           >
             {adAccounts.length === 0 ? (
-              <p className="px-2 py-6 text-center text-xs text-slate-500">No ad accounts yet.</p>
+              <p className="px-2 py-8 text-center text-xs text-slate-500">No ad accounts yet.</p>
             ) : (
-              adAccounts.slice(0, 4).map((account) => {
+              pagedAdAccounts.map((account) => {
                 const spent = account.metaStatus != null ? Number(account.metaAmountSpent || 0) : Number(account.spent || 0);
                 const remaining = account.remainingBalance != null
                   ? Number(account.remainingBalance)
@@ -805,7 +880,7 @@ export default function UserDashboardPage() {
                         <span className="mt-0.5 block truncate text-[11px] text-slate-500">Spent ${formatMoney(spent)} this month</span>
                       </span>
                     </span>
-                    <span className="shrink-0 text-right">
+                    <span className="shrink-0 text-right tabular-nums">
                       <span className="block text-xs font-semibold text-slate-900">${formatMoney(remaining)}</span>
                       <span className="block text-[11px] text-slate-400">balance</span>
                     </span>
@@ -817,13 +892,23 @@ export default function UserDashboardPage() {
 
           <Panel
             title="Recent activity"
+            className="h-full"
             bodyClassName="px-2 py-1"
             action={<PanelLink onClick={() => router.push("/user-dashboard/balance-history")}>Statement</PanelLink>}
+            footer={
+              <PanelPagination
+                page={activityPage}
+                totalItems={activity.length}
+                pageSize={ACTIVITY_PAGE_SIZE}
+                onPageChange={setActivityPage}
+                label="Recent activity"
+              />
+            }
           >
             {activity.length === 0 ? (
-              <p className="px-2 py-6 text-center text-xs text-slate-500">No recent activity yet.</p>
+              <p className="px-2 py-8 text-center text-xs text-slate-500">No recent activity yet.</p>
             ) : (
-              activity.map((item) => (
+              pagedActivity.map((item) => (
                 <button key={`${item.label}-${item._id}`} type="button" onClick={() => router.push(item.href)}
                   className="flex w-full items-center justify-between gap-3 rounded-lg px-2 py-2 text-left transition-colors duration-200 hover:bg-slate-50">
                   <span className="flex min-w-0 items-center gap-2.5">
@@ -835,7 +920,7 @@ export default function UserDashboardPage() {
                       <span className="mt-0.5 block truncate text-[11px] text-slate-500">{item.detail}</span>
                     </span>
                   </span>
-                  <span className="shrink-0 text-xs font-semibold text-emerald-600">${formatMoney(item.amount)}</span>
+                  <span className="shrink-0 text-xs font-semibold text-emerald-600 tabular-nums">${formatMoney(item.amount)}</span>
                 </button>
               ))
             )}
@@ -843,13 +928,23 @@ export default function UserDashboardPage() {
 
           <Panel
             title="Ad Account Overview"
+            className="h-full md:col-span-2 xl:col-span-1"
             bodyClassName="px-2 py-1"
             action={<PanelLink onClick={() => router.push("/user-dashboard/ad-account")}>View all</PanelLink>}
+            footer={
+              <PanelPagination
+                page={overviewPage}
+                totalItems={adAccounts.length}
+                pageSize={AD_ACCOUNTS_PAGE_SIZE}
+                onPageChange={setOverviewPage}
+                label="Ad Account Overview"
+              />
+            }
           >
             {adAccounts.length === 0 ? (
-              <p className="px-2 py-6 text-center text-xs text-slate-500">No ad accounts yet.</p>
+              <p className="px-2 py-8 text-center text-xs text-slate-500">No ad accounts yet.</p>
             ) : (
-              adAccounts.slice(0, 4).map((account) => {
+              pagedOverviewAccounts.map((account) => {
                 const spent = account.metaStatus != null ? Number(account.metaAmountSpent || 0) : Number(account.spent || 0);
                 const budget = account.metaSpendCap ?? account.spendCap ?? 0;
                 const remaining = account.remainingBalance != null ? Number(account.remainingBalance) : Number(budget) - spent;
@@ -858,12 +953,12 @@ export default function UserDashboardPage() {
                   <div key={account._id} className="border-b border-slate-50 px-2 py-2.5 last:border-0">
                     <div className="flex items-center justify-between gap-2 mb-1">
                       <span className="text-xs font-semibold text-slate-900 truncate">{account.metaAccountName || account.name || account.accountId || "Ad account"}</span>
-                      <span className="text-xs font-medium text-emerald-600 whitespace-nowrap">${formatMoney(remaining)} left</span>
+                      <span className="text-xs font-medium text-emerald-600 whitespace-nowrap tabular-nums">${formatMoney(remaining)} left</span>
                     </div>
                     <div className="h-1.5 bg-slate-100 rounded-full overflow-hidden">
                       <div className="h-full bg-blue-500 transition-all duration-300" style={{ width: `${Math.min(pct, 100)}%` }} />
                     </div>
-                    <div className="mt-1 flex justify-between text-[10px] text-slate-500">
+                    <div className="mt-1 flex justify-between text-[10px] text-slate-500 tabular-nums">
                       <span>Spent: ${formatMoney(spent)}</span>
                       <span>Budget: ${formatMoney(budget)}</span>
                     </div>
@@ -876,14 +971,24 @@ export default function UserDashboardPage() {
       </div>
 
       {/* Bottom Section: Recent Deposits (Left) & Wallet Balance History (Right) */}
-      <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-2 auto-rows-fr items-stretch">
         {/* Recent Deposits */}
         <Panel
           title="Recent Deposits"
-          action={<span onClick={() => router.push("/user-dashboard/deposits")} className="text-xs text-blue-600 font-medium cursor-pointer hover:underline">View All</span>}
+          className="h-full"
+          action={<PanelLink onClick={() => router.push("/user-dashboard/deposits")}>View All</PanelLink>}
+          footer={
+            <PanelPagination
+              page={depositsPage}
+              totalItems={deposits.length}
+              pageSize={DEPOSITS_PAGE_SIZE}
+              onPageChange={setDepositsPage}
+              label="Recent Deposits"
+            />
+          }
         >
           {deposits.length === 0 ? (
-            <p className="text-sm text-slate-500 py-2">No deposits registered yet.</p>
+            <p className="text-sm text-slate-500 py-4 text-center">No deposits registered yet.</p>
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-sm text-left">
@@ -896,10 +1001,10 @@ export default function UserDashboardPage() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-50">
-                  {deposits.slice(0, 5).map((deposit) => (
+                  {pagedDeposits.map((deposit) => (
                     <tr key={deposit._id} className="hover:bg-slate-50/50 transition-colors">
                       <td className="py-2.5 pr-3 text-xs text-slate-500 whitespace-nowrap">{formatDate(deposit.createdAt)}</td>
-                      <td className="py-2.5 pr-3 text-right font-semibold text-slate-900 whitespace-nowrap">${formatMoney(deposit.amount)}</td>
+                      <td className="py-2.5 pr-3 text-right font-semibold text-slate-900 whitespace-nowrap tabular-nums">${formatMoney(deposit.amount)}</td>
                       <td className="py-2.5 pr-3 text-xs text-slate-600 capitalize whitespace-nowrap">{(deposit.paymentMethod || "bank_transfer").replace(/_/g, " ")}</td>
                       <td className="py-2.5">{statusBadge(deposit.status)}</td>
                     </tr>
@@ -913,13 +1018,23 @@ export default function UserDashboardPage() {
         {/* Wallet Balance History */}
         <Panel
           title="Wallet Balance History"
+          className="h-full"
           action={<PanelLink onClick={() => router.push("/user-dashboard/balance-history")}>Statement</PanelLink>}
+          footer={
+            <PanelPagination
+              page={walletPage}
+              totalItems={walletHistory.length}
+              pageSize={WALLET_HISTORY_PAGE_SIZE}
+              onPageChange={setWalletPage}
+              label="Wallet Balance History"
+            />
+          }
         >
           {walletHistory.length === 0 ? (
-            <p className="text-sm text-slate-500 py-2">No balance history yet.</p>
+            <p className="text-sm text-slate-500 py-4 text-center">No balance history yet.</p>
           ) : (
             <div className="space-y-2">
-              {walletHistory.map((log) => {
+              {pagedWalletHistory.map((log) => {
                 const isCredit = Number(log.amount || 0) > 0;
                 const typeLabels = {
                   wallet_deposit: "Wallet Deposit",
@@ -942,7 +1057,7 @@ export default function UserDashboardPage() {
                         <span className="mt-0.5 block truncate text-[11px] text-slate-500">{log.description || formatDate(log.createdAt)}</span>
                       </span>
                     </span>
-                    <span className={`shrink-0 text-xs font-semibold ${isCredit ? "text-emerald-600" : "text-rose-600"}`}>
+                    <span className={`shrink-0 text-xs font-semibold tabular-nums ${isCredit ? "text-emerald-600" : "text-rose-600"}`}>
                       {isCredit ? "+" : "-"} ${formatMoney(Math.abs(Number(log.amount || 0)))}
                     </span>
                   </button>

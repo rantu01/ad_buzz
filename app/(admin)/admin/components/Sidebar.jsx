@@ -76,7 +76,7 @@ const ADVERTISING_CHILDREN = [
   { label: "Settings", href: "/admin/advertising/settings" },
 ];
 
-export default function DashboardSidebar({ open, onClose }) {
+export default function DashboardSidebar({ open, onClose, isOverview = false }) {
   const pathname = usePathname();
   const settings = useSettings();
   const { profile, access } = useAdmin();
@@ -174,18 +174,18 @@ export default function DashboardSidebar({ open, onClose }) {
     const Icon = ICON_MAP[item.key] || LayoutGrid;
     return (
       <Link key={item.href} href={item.href}
-        className={`group flex items-center gap-3 rounded-2xl px-4 py-3 text-sm font-medium transition-colors ${active
+        className={`group flex items-center gap-3 ${isOverview ? "rounded-xl px-3.5 py-2.5" : "rounded-2xl px-4 py-3"} text-sm font-medium transition-all duration-150 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white/70 ${active
           ? "text-white shadow-lg"
           : "text-white/70 hover:bg-white/8 hover:text-white"
           }`}
         style={active ? { backgroundColor: secondary, boxShadow: `0 4px 14px ${secondary}33` } : {}}
         onClick={() => { if (window.innerWidth < 1024) onClose(); }}>
-        <span className={`flex h-9 w-9 items-center justify-center rounded-xl ${active ? "bg-white/20" : "bg-white/10 group-hover:bg-white/15"}`}>
-          <Icon size={18} />
+        <span className={`flex ${isOverview ? "h-8 w-8" : "h-9 w-9"} shrink-0 items-center justify-center rounded-xl transition-colors ${active ? "bg-white/20 text-white" : "bg-white/10 group-hover:bg-white/15"}`}>
+          <Icon size={isOverview ? 17 : 18} />
         </span>
-        <span>{item.label}</span>
+        <span className="truncate">{item.label}</span>
         {badgeFor(item.key) > 0 && (
-          <span className="ml-auto flex h-5 min-w-[20px] items-center justify-center rounded-full bg-red-500 px-1.5 text-[11px] font-bold text-white">
+          <span className="ml-auto flex h-5 min-w-[20px] items-center justify-center rounded-full bg-red-500 px-1.5 text-[11px] font-bold text-white tabular-nums">
             {badgeFor(item.key) > 99 ? "99+" : badgeFor(item.key)}
           </span>
         )}
@@ -223,21 +223,22 @@ export default function DashboardSidebar({ open, onClose }) {
       <aside
         className={`fixed left-0 top-0 z-40 flex h-full w-72 flex-col border-r border-white/10 bg-gradient-to-b from-[#101828] via-[#0F172A] to-[#111827] text-white shadow-2xl transition-transform duration-300 lg:translate-x-0 ${open ? "translate-x-0" : "-translate-x-full"}`}
       >
-        <div className="flex items-center justify-between border-b border-white/10 px-6 py-5">
-          <Link href="/admin" className="flex items-center gap-3">
+        <div className={`flex items-center justify-between border-b border-white/10 ${isOverview ? "px-5 py-4" : "px-6 py-5"}`}>
+          <Link href="/admin" className="flex items-center gap-3 rounded-lg focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white/70">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src={logo} alt="Adsbuzz" className="h-8 w-auto" />
           </Link>
           <button onClick={onClose} className="rounded-full p-2 text-white/70 hover:bg-white/10 hover:text-white lg:hidden" aria-label="Close sidebar"><X size={18} /></button>
         </div>
 
-        <div className="px-6 py-5">
+        <div className={isOverview ? "px-4 pt-4 pb-3" : "px-6 py-5"}>
           {/* Level Switcher */}
-          <div className="px-3 pt-3">
-            <div className="flex items-center gap-1 p-1 rounded-xl bg-slate-800 border border-slate-700">
+          <div className={isOverview ? "" : "px-3 pt-3"}>
+            <div className={`flex items-center gap-1 p-1 rounded-xl ${isOverview ? "bg-slate-800/90 border border-white/10 shadow-inner" : "bg-slate-800 border border-slate-700"}`}>
               {/* Level 1 */}
               <button
-                className="flex-1 py-2 rounded-lg text-xs font-bold bg-orange-500 text-white shadow-md cursor-default"
+                className={`flex-1 py-2 rounded-lg text-xs font-bold text-white shadow-md cursor-default ${isOverview ? "" : "bg-orange-500"}`}
+                style={isOverview ? { backgroundColor: secondary, boxShadow: `0 2px 10px ${secondary}40` } : undefined}
                 title="Current Level"
                 aria-current="page"
               >
@@ -258,8 +259,8 @@ export default function DashboardSidebar({ open, onClose }) {
           </div>
         </div>
 
-        <nav className="flex-1 overflow-y-auto px-4 pb-6">
-          <p className="px-2 pb-3 text-xs font-semibold uppercase tracking-[0.3em] text-white/40">Navigation</p>
+        <nav className={`flex-1 overflow-y-auto px-4 pb-6 ${isOverview ? "[scrollbar-width:thin] [scrollbar-color:rgba(255,255,255,0.16)_transparent]" : ""}`}>
+          <p className={`px-2 ${isOverview ? "pb-2.5 text-[11px] tracking-[0.22em] text-white/45" : "pb-3 text-xs tracking-[0.3em] text-white/40"} font-semibold uppercase`}>Navigation</p>
           <div className="space-y-1">
             {orderedTopItems.map((item) => renderNavItem(item))}
             {showAdvertising && (
@@ -267,13 +268,13 @@ export default function DashboardSidebar({ open, onClose }) {
                 <button
                   onClick={() => setAdvertisingOpen((v) => !v)}
                   aria-expanded={advertisingExpanded}
-                  className={`group flex w-full items-center gap-3 rounded-2xl px-4 py-3 text-sm font-medium transition-colors ${advertisingActive
+                  className={`group flex w-full items-center gap-3 ${isOverview ? "rounded-xl px-3.5 py-2.5" : "rounded-2xl px-4 py-3"} text-sm font-medium transition-all duration-150 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white/70 ${advertisingActive
                     ? "text-white shadow-lg"
                     : "text-white/70 hover:bg-white/8 hover:text-white"
                     }`}
                   style={advertisingActive ? { backgroundColor: secondary, boxShadow: `0 4px 14px ${secondary}33` } : {}}>
-                  <span className={`flex h-9 w-9 items-center justify-center rounded-xl ${advertisingActive ? "bg-white/20" : "bg-white/10 group-hover:bg-white/15"}`}>
-                    <Megaphone size={18} />
+                  <span className={`flex ${isOverview ? "h-8 w-8" : "h-9 w-9"} shrink-0 items-center justify-center rounded-xl transition-colors ${advertisingActive ? "bg-white/20" : "bg-white/10 group-hover:bg-white/15"}`}>
+                    <Megaphone size={isOverview ? 17 : 18} />
                   </span>
                   <span className="flex-1 text-left">Advertising</span>
                   <ChevronDown size={16} className={`transition-transform duration-200 ${advertisingExpanded ? "rotate-0" : "-rotate-90"}`} />
@@ -310,13 +311,13 @@ export default function DashboardSidebar({ open, onClose }) {
                 <button
                   onClick={() => setSettingsOpen((v) => !v)}
                   aria-expanded={settingsExpanded}
-                  className={`group flex w-full items-center gap-3 rounded-2xl px-4 py-3 text-sm font-medium transition-colors ${settingsActive
+                  className={`group flex w-full items-center gap-3 ${isOverview ? "rounded-xl px-3.5 py-2.5" : "rounded-2xl px-4 py-3"} text-sm font-medium transition-all duration-150 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white/70 ${settingsActive
                     ? "text-white shadow-lg"
                     : "text-white/70 hover:bg-white/8 hover:text-white"
                     }`}
                   style={settingsActive ? { backgroundColor: secondary, boxShadow: `0 4px 14px ${secondary}33` } : {}}>
-                  <span className={`flex h-9 w-9 items-center justify-center rounded-xl ${settingsActive ? "bg-white/20" : "bg-white/10 group-hover:bg-white/15"}`}>
-                    <Settings size={18} />
+                  <span className={`flex ${isOverview ? "h-8 w-8" : "h-9 w-9"} shrink-0 items-center justify-center rounded-xl transition-colors ${settingsActive ? "bg-white/20" : "bg-white/10 group-hover:bg-white/15"}`}>
+                    <Settings size={isOverview ? 17 : 18} />
                   </span>
                   <span className="flex-1 text-left">Settings</span>
                   <ChevronDown size={16} className={`transition-transform duration-200 ${settingsExpanded ? "rotate-0" : "-rotate-90"}`} />
@@ -353,13 +354,13 @@ export default function DashboardSidebar({ open, onClose }) {
                 <button
                   onClick={() => setHelpCenterOpen((v) => !v)}
                   aria-expanded={helpCenterExpanded}
-                  className={`group flex w-full items-center gap-3 rounded-2xl px-4 py-3 text-sm font-medium transition-colors ${helpCenterActive
+                  className={`group flex w-full items-center gap-3 ${isOverview ? "rounded-xl px-3.5 py-2.5" : "rounded-2xl px-4 py-3"} text-sm font-medium transition-all duration-150 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white/70 ${helpCenterActive
                     ? "text-white shadow-lg"
                     : "text-white/70 hover:bg-white/8 hover:text-white"
                     }`}
                   style={helpCenterActive ? { backgroundColor: secondary, boxShadow: `0 4px 14px ${secondary}33` } : {}}>
-                  <span className={`flex h-9 w-9 items-center justify-center rounded-xl ${helpCenterActive ? "bg-white/20" : "bg-white/10 group-hover:bg-white/15"}`}>
-                    <CircleHelp size={18} />
+                  <span className={`flex ${isOverview ? "h-8 w-8" : "h-9 w-9"} shrink-0 items-center justify-center rounded-xl transition-colors ${helpCenterActive ? "bg-white/20" : "bg-white/10 group-hover:bg-white/15"}`}>
+                    <CircleHelp size={isOverview ? 17 : 18} />
                   </span>
                   <span className="flex-1 text-left">Help Center</span>
                   <ChevronDown size={16} className={`transition-transform duration-200 ${helpCenterExpanded ? "rotate-0" : "-rotate-90"}`} />
