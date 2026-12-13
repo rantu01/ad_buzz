@@ -24,12 +24,16 @@ export async function POST(request) {
     }
 
     const ids = Array.isArray(accountIds) ? accountIds : [accountIds];
+    if (ids.length === 0) {
+      return NextResponse.json({ success: false, message: "At least one accountId is required" }, { status: 400 });
+    }
 
     // Independent per-account writes: run concurrently instead of serially
     // (was: 2 sequential DB ops × N accounts). Same results/errors shape.
     const settled = await Promise.all(ids.map(async (accountId) => {
       try {
         const result = await assignAdAccount(accountId, uid, user.email || "", assignedBy);
+        if (!result) throw new Error("Ad account not found");
         return { ok: true, result };
       } catch (err) {
         return { ok: false, accountId, message: err.message };
@@ -39,18 +43,35 @@ export async function POST(request) {
     const results = settled.filter((s) => s.ok).map((s) => s.result);
     const errors = settled.filter((s) => !s.ok).map((s) => ({ accountId: s.accountId, message: s.message }));
     for (const account of results) {
-      const notification = await createNotification({
-        uid,
-        role: "customer",
-        type: "ad_account_assigned",
-        title: "Ad account assigned",
-        body: `Ad account "${account.name || account.accountId || account._id}" was assigned to you.`,
-        link: "/user-dashboard/ad-account",
-        refType: "ad_account",
-        refId: String(account._id),
-        dedupeKey: `ad_account_assigned:${String(account._id)}:${uid}`,
-      });
-      if (notification) emitToUser(uid, "notify", { notification });
+      // The assignment itself already succeeded; a notification failure must
+      // not turn a successful write into an "Assign failed" response.
+      try {
+        const notification = await createNotification({
+          uid,
+          role: "customer",
+          type: "ad_account_assigned",
+          title: "Ad account assigned",
+          body: `Ad account "${account.name || account.accountId || account._id}" was assigned to you.`,
+          link: "/user-dashboard/ad-account",
+          refType: "ad_account",
+          refId: String(account._id),
+          dedupeKey: `ad_account_assigned:${String(account._id)}:${uid}`,
+        });
+        if (notification) emitToUser(uid, "notify", { notification });
+      } catch (notificationError) {
+        console.error(`[admin/ad-accounts/assign] Notification failed for account ${account._id}:`, notificationError.message);
+      }
+    }
+
+    if (results.length === 0) {
+      return NextResponse.json({
+        success: false,
+        message: errors.length === 1 ? errors[0].message : `Failed to assign ${errors.length} account(s)`,
+        assigned: 0,
+        errors: errors.length,
+        adAccounts: [],
+        errorDetails: errors,
+      }, { status: 400 });
     }
 
     return NextResponse.json({
