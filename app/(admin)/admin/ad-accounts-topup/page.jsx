@@ -32,7 +32,6 @@ export default function AdminAdAccountsTopUpPage() {
   const { profile } = useAdmin();
   const settings = useSettings();
   const defaultDollarRate = settings?.dollarRate || 129;
-  const adminName = profile?.displayName || profile?.email || "Admin";
   const queryClient = useQueryClient();
 
   const [topUpModal, setTopUpModal] = useState(null);
@@ -132,9 +131,6 @@ export default function AdminAdAccountsTopUpPage() {
         body: JSON.stringify({
           accountId: topUpModal._id,
           amount,
-          performedBy: adminName,
-          performedByRole: profile?.role,
-          performedByEmail: profile?.email,
         }),
       }, user);
       const data = await res.json();

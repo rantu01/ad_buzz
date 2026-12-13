@@ -4,8 +4,10 @@ import { useEffect, useState, useCallback, useMemo } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import Swal from "sweetalert2";
 import { Megaphone, RefreshCw, UserPlus, UserX, ExternalLink, CheckCircle, XCircle, AlertTriangle, Search, X, ChevronDown, Clock, DollarSign } from "lucide-react";
+import { useAuth } from "@/app/Component/Auth/AuthProvider";
 import { useAdmin } from "../components/AdminProvider";
 import { hasPermission, ROLES } from "@/lib/permissions";
+import { authFetch } from "@/lib/authFetch";
 import Pagination from "@/app/Component/Pagination";
 import useAdAccountRealtime from "@/app/Component/Hooks/useAdAccountRealtime";
 import { formatDate, formatDateTime } from "@/lib/dateFormat";
@@ -28,6 +30,7 @@ function timeAgo(date) {
 }
 
 export default function AdminAdAccountsPage() {
+  const { user } = useAuth();
   const { profile } = useAdmin();
   const role = profile?.role || "customer";
   const isAdmin = role === ROLES.ADMIN;
@@ -201,11 +204,11 @@ export default function AdminAdAccountsPage() {
     }
 
     try {
-      const res = await fetch("/api/admin/ad-accounts/assign", {
+      const res = await authFetch("/api/admin/ad-accounts/assign", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ accountIds: selectedAccounts, uid: selectedUser.uid, assignedBy: "admin" }),
-      });
+      }, user);
       const data = await res.json();
       if (data.success) {
         await Swal.fire({
@@ -237,17 +240,14 @@ export default function AdminAdAccountsPage() {
     });
     if (!amount) return;
     try {
-      const res = await fetch("/api/admin/ad-accounts/top-up", {
+      const res = await authFetch("/api/admin/ad-accounts/top-up", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           accountId: acc._id,
           amount: Number(amount),
-          performedBy: profile?.displayName || profile?.email || "Admin",
-          performedByRole: profile?.role,
-          performedByEmail: profile?.email,
         }),
-      });
+      }, user);
       const data = await res.json();
       if (data.success) {
         await Swal.fire({ icon: "success", title: "Top-up successful", timer: 1500, showConfirmButton: false });
@@ -271,7 +271,7 @@ export default function AdminAdAccountsPage() {
     });
     if (!isConfirmed) return;
 
-    const res = await fetch(`/api/admin/ad-accounts/assign?accountId=${_id}`, { method: "DELETE" });
+    const res = await authFetch(`/api/admin/ad-accounts/assign?accountId=${_id}`, { method: "DELETE" }, user);
     const result = await res.json();
     if (!res.ok || !result.success) {
       await Swal.fire({ icon: "error", title: "Unassign failed", text: result.message || "Try again." });

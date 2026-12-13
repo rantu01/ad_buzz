@@ -2,18 +2,36 @@ import { NextResponse } from "next/server";
 import clientPromise from "@/lib/mongodb";
 import { ObjectId } from "mongodb";
 import { updateSpendCap } from "@/lib/metaApiService";
-import { ROLE_LABELS } from "@/lib/permissions";
+import { ROLE_LABELS, AD_ACCOUNT_TOPUP_PERMISSIONS } from "@/lib/permissions";
 import { requireAdmin } from "@/lib/apiAuth";
 import { createNotification } from "@/lib/notificationModel";
 import { emitToUser } from "@/lib/sseManager";
 
 const DB_NAME = process.env.MONGODB_DB_NAME || "ad_buzz";
 
+function authFailure(auth) {
+  return NextResponse.json({
+    success: false,
+    message: auth.message,
+    errorType: "internal_authorization",
+    errorCode: auth.code || "AUTHORIZATION_FAILED",
+    errorSource: auth.source || "internal",
+    ...(auth.requiredPermissions ? { requiredPermissions: auth.requiredPermissions } : {}),
+  }, { status: auth.status });
+}
+
 export async function POST(request) {
   try {
-    const auth = await requireAdmin(request);
-    if (!auth.ok) return NextResponse.json({ success: false, message: auth.message }, { status: auth.status });
-    const { accountId, amount, performedBy, performedByRole, performedByEmail } = await request.json();
+    // Top-ups can be initiated from two admin pages. Accept any of the
+    // existing permissions that authorize that action instead of relying on
+    // an implicit/default permission (which denied every non-admin role).
+    const auth = await requireAdmin(
+      request,
+      AD_ACCOUNT_TOPUP_PERMISSIONS,
+      "top up ad accounts"
+    );
+    if (!auth.ok) return authFailure(auth);
+    const { accountId, amount } = await request.json();
     const topUpAmount = Number(amount);
 
     if (!accountId || !topUpAmount || topUpAmount <= 0) {
@@ -46,9 +64,22 @@ export async function POST(request) {
       try {
         await updateSpendCap(account.metaAccountId, newBudgetDollars);
       } catch (metaErr) {
+        // Internal authorization already passed. This failure is from Meta,
+        // and no local balance/log/spend-cap write has happened yet.
+        const metaDetail = String(metaErr.message || "Unknown Meta API error")
+          .replace(/^Meta API error:\s*/i, "");
+        const metaHint = metaErr.metaPermission
+          ? "The configured Meta token does not have the required ads_management access to this ad account. This is a Meta-side permission/access problem, not an internal role permission problem."
+          : "Check the configured Meta API token and confirm it can manage this ad account.";
         return NextResponse.json({
           success: false,
-          message: `Meta spend cap update failed: ${metaErr.message}. Top-up cancelled.`,
+          message: `Meta API rejected the spend cap update: ${metaDetail}. Top-up cancelled; no local balance, history or spending records were changed. ${metaHint}`,
+          errorType: "meta_api",
+          errorCode: metaErr.metaCode != null ? `META_${metaErr.metaCode}` : "META_API_ERROR",
+          errorSource: "meta",
+          metaCode: metaErr.metaCode ?? null,
+          metaSubcode: metaErr.metaSubcode ?? null,
+          metaTraceId: metaErr.metaTraceId ?? null,
         }, { status: 500 });
       }
     }
@@ -72,8 +103,13 @@ export async function POST(request) {
       ).catch(() => {});
     }
 
-    const performedByName = performedBy || "Admin";
-    const performedByRoleLabel = performedByRole ? (ROLE_LABELS[performedByRole] || performedByRole) : "Admin";
+    // Actor identity comes from the verified Firebase token + database user,
+    // never from client-supplied performedBy fields.
+    const performedBy = auth.user?.displayName || auth.user?.email || "Admin";
+    const performedByRole = auth.role;
+    const performedByEmail = auth.user?.email || "";
+    const performedByName = performedBy;
+    const performedByRoleLabel = ROLE_LABELS[performedByRole] || performedByRole || "Admin";
     const actorLabel = `${performedByRoleLabel} (${performedByEmail || performedByName})`;
 
     const accountOwnerEmail = account.email || ownerDoc?.email || "";
@@ -96,6 +132,7 @@ export async function POST(request) {
         topUpAmount,
         accountIdentifier: account.metaAccountId || account.accountId,
         performedBy: performedByName,
+        performedByUid: auth.uid,
         performedByRole,
         performedByEmail,
       },
@@ -123,6 +160,12 @@ export async function POST(request) {
       accountBudget: newBudgetDollars,
     });
   } catch (error) {
-    return NextResponse.json({ success: false, message: error.message || "Top-up failed" }, { status: 500 });
+    return NextResponse.json({
+      success: false,
+      message: error.message || "Top-up failed",
+      errorType: "server",
+      errorCode: "TOPUP_FAILED",
+      errorSource: "server",
+    }, { status: 500 });
   }
 }

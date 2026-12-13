@@ -127,7 +127,7 @@ export async function GET(request) {
 
 export async function PATCH(request) {
   try {
-    const auth = await requireAdmin(request, PERMISSIONS.MANAGE_AD_ACCOUNT_REQUESTS);
+    const auth = await requireAdmin(request, PERMISSIONS.MANAGE_AD_ACCOUNT_REQUESTS, "manage ad account requests");
     if (!auth.ok) return unauth(auth);
 
     const body = await request.json().catch(() => ({}));
