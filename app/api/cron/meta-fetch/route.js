@@ -1,14 +1,21 @@
+import { timingSafeEqual } from "node:crypto";
 import { NextResponse } from "next/server";
 import { getMetaSettings } from "@/lib/metaSettingsModel";
 import { startAutoMetaFetch, runFullReconcile } from "@/lib/autoMetaFetch";
 import { initializeIndexes } from "@/lib/indexes";
 
-const CRON_SECRET = process.env.CRON_SECRET || "";
-
-function isAuthorized(request) {
-  if (!CRON_SECRET) return true;
+function checkCronAuth(request) {
+  const secret = process.env.CRON_SECRET || "";
+  if (!secret) {
+    return { ok: false, status: 503, message: "CRON_SECRET is not configured on the server" };
+  }
   const authHeader = request.headers.get("authorization") || "";
-  return authHeader === `Bearer ${CRON_SECRET}`;
+  const expected = Buffer.from(`Bearer ${secret}`, "utf8");
+  const actual = Buffer.from(authHeader, "utf8");
+  if (expected.length !== actual.length || !timingSafeEqual(expected, actual)) {
+    return { ok: false, status: 401, message: "Unauthorized" };
+  }
+  return { ok: true };
 }
 
 startAutoMetaFetch();
@@ -16,8 +23,9 @@ initializeIndexes();
 
 export async function POST(request) {
   try {
-    if (!isAuthorized(request)) {
-      return NextResponse.json({ success: false, message: "Unauthorized" }, { status: 401 });
+    const auth = checkCronAuth(request);
+    if (!auth.ok) {
+      return NextResponse.json({ success: false, message: auth.message }, { status: auth.status });
     }
 
     const settings = await getMetaSettings();

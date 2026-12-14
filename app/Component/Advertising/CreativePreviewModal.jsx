@@ -22,7 +22,7 @@ const PREVIEW_TABS = [
 const VIDEO_PROXY_ENDPOINT = "/api/advertising/video-proxy";
 const ADMIN_VIDEO_PROXY_ENDPOINT = "/api/admin/advertising/video-proxy";
 
-function buildProxyUrl(originalUrl, isAdmin = false) {
+function buildProxyUrl(originalUrl, isAdmin = false, proxyParams = null) {
   if (!originalUrl) return null;
   try {
     const url = new URL(originalUrl);
@@ -35,7 +35,11 @@ function buildProxyUrl(originalUrl, isAdmin = false) {
       hostname.includes("instagram")
     ) {
       const endpoint = isAdmin ? ADMIN_VIDEO_PROXY_ENDPOINT : VIDEO_PROXY_ENDPOINT;
-      return `${endpoint}?url=${encodeURIComponent(originalUrl)}`;
+      const sigQuery =
+        proxyParams?.exp && proxyParams?.sig
+          ? `&exp=${encodeURIComponent(proxyParams.exp)}&sig=${encodeURIComponent(proxyParams.sig)}`
+          : "";
+      return `${endpoint}?url=${encodeURIComponent(originalUrl)}${sigQuery}`;
     }
   } catch {
     // Invalid URL, return original
@@ -90,7 +94,14 @@ function PreviewImage({ src, alt, className = "" }) {
   );
 }
 
-function VideoPlayer({ src, poster, compact = false, isAdmin = false }) {
+function VideoPlayer({
+  src,
+  poster,
+  proxySrcParams = null,
+  proxyPosterParams = null,
+  compact = false,
+  isAdmin = false,
+}) {
   const videoRef = useRef(null);
   const [state, setState] = useState({
     playing: false,
@@ -102,8 +113,8 @@ function VideoPlayer({ src, poster, compact = false, isAdmin = false }) {
     waiting: true,
   });
 
-  const proxySrc = buildProxyUrl(src, isAdmin);
-  const proxyPoster = poster ? buildProxyUrl(poster, isAdmin) : null;
+  const proxySrc = buildProxyUrl(src, isAdmin, proxySrcParams);
+  const proxyPoster = poster ? buildProxyUrl(poster, isAdmin, proxyPosterParams) : null;
 
   const handleTimeUpdate = useCallback(() => {
     const video = videoRef.current;
@@ -289,6 +300,8 @@ function CreativeMedia({ media = [], compact = false, isAdmin = false }) {
             <VideoPlayer
               src={asset.src}
               poster={asset.poster}
+              proxySrcParams={asset.proxySrcParams}
+              proxyPosterParams={asset.proxyPosterParams}
               compact={compact}
               isAdmin={isAdmin}
             />

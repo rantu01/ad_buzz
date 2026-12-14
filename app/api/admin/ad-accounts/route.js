@@ -6,9 +6,30 @@ import { updateSpendCap } from "@/lib/metaApiService";
 import { META_AD_ACCOUNT_PROJECTION } from "@/lib/projections";
 import { initializeIndexes } from "@/lib/indexes";
 import { startAutoMetaFetch } from "@/lib/autoMetaFetch";
-import { computeRemainingBalance, remainingBalanceSource } from "@/lib/accountMath";
+import { computeRemainingBalance, remainingBalanceSource, roundCurrency2 } from "@/lib/accountMath";
+import { withTopUpLock } from "@/lib/topUpGuard";
+import { requireAdmin } from "@/lib/apiAuth";
+import { PERMISSIONS, AD_ACCOUNT_TOPUP_PERMISSIONS } from "@/lib/permissions";
 
 const DB_NAME = process.env.MONGODB_DB_NAME || "ad_buzz";
+
+const READ_AD_ACCOUNT_PERMISSIONS = [
+  PERMISSIONS.VIEW_AD_ACCOUNTS,
+  PERMISSIONS.MANAGE_AD_ACCOUNTS,
+  PERMISSIONS.ASSIGN_AD_ACCOUNTS,
+  ...AD_ACCOUNT_TOPUP_PERMISSIONS,
+  PERMISSIONS.VIEW_REPORTS,
+  PERMISSIONS.VIEW_TOPUP_INSIGHTS,
+  PERMISSIONS.VIEW_TOPUP_RECORDS,
+  PERMISSIONS.VIEW_AD_INSIGHTS,
+];
+
+function authFailureResponse(auth) {
+  return NextResponse.json(
+    { success: false, message: auth.message, ...(auth.code ? { code: auth.code } : {}) },
+    { status: auth.status || 401 }
+  );
+}
 
 // Keep the shared reconciler alive on the persistent Node process even when
 // the external cron endpoint has not been hit yet.
@@ -16,6 +37,9 @@ startAutoMetaFetch();
 
 export async function GET(request) {
   try {
+    const auth = await requireAdmin(request, READ_AD_ACCOUNT_PERMISSIONS, "view ad accounts");
+    if (!auth.ok) return authFailureResponse(auth);
+
     const { searchParams } = new URL(request.url);
     // Lightweight count for dashboard cards (skips joins entirely).
     if (searchParams.get("countOnly") === "1") {
@@ -161,6 +185,9 @@ export async function GET(request) {
 
 export async function POST(request) {
   try {
+    const auth = await requireAdmin(request, PERMISSIONS.MANAGE_AD_ACCOUNTS, "create ad accounts");
+    if (!auth.ok) return authFailureResponse(auth);
+
     const body = await request.json();
     const { uid, email, name, accountId, budget, status, metaAccountId, metaAccountName, currency, spendCap, assignedBy } = body;
 
@@ -186,6 +213,9 @@ export async function POST(request) {
 
 export async function PATCH(request) {
   try {
+    const auth = await requireAdmin(request, PERMISSIONS.MANAGE_AD_ACCOUNTS, "update ad accounts");
+    if (!auth.ok) return authFailureResponse(auth);
+
     const body = await request.json();
     const { _id, ...updates } = body;
 
@@ -199,19 +229,30 @@ export async function PATCH(request) {
     }
 
     if (updates.spendCap !== undefined && updates.spendCap !== null) {
+      const targetSpendCap = roundCurrency2(updates.spendCap);
+      if (!Number.isFinite(Number(updates.spendCap)) || targetSpendCap < 0) {
+        return NextResponse.json({ success: false, message: "spendCap must be a valid non-negative number" }, { status: 400 });
+      }
+      updates.spendCap = targetSpendCap;
       const client = await clientPromise;
       const db = client.db(DB_NAME);
       const account = await db.collection("adAccounts").findOne({ _id: new ObjectId(_id) });
       if (account?.metaAccountId) {
-        try {
-          await updateSpendCap(account.metaAccountId, Number(updates.spendCap));
-        } catch (metaErr) {
-          return NextResponse.json({ success: false, message: `Meta update failed: ${metaErr.message}` }, { status: 500 });
-        }
-        await db.collection("metaAdAccounts").findOneAndUpdate(
-          { metaAccountId: account.metaAccountId },
-          { $set: { spendCap: Number(updates.spendCap), updatedAt: new Date() } }
-        ).catch(() => {});
+        return await withTopUpLock(account.metaAccountId, async () => {
+          try {
+            await updateSpendCap(account.metaAccountId, targetSpendCap);
+          } catch (metaErr) {
+            return NextResponse.json({ success: false, message: `Meta update failed: ${metaErr.message}` }, { status: metaErr.metaCode === "META_BACKOFF" ? 429 : 500 });
+          }
+          await db.collection("metaAdAccounts").findOneAndUpdate(
+            { metaAccountId: account.metaAccountId },
+            { $set: { spendCap: targetSpendCap, updatedAt: new Date() } }
+          ).catch(() => {});
+          updates.lastSyncedAt = new Date();
+          updates.syncSource = "admin_manual";
+          const result = await updateAdAccount(_id, updates);
+          return NextResponse.json({ success: true, adAccount: result });
+        });
       }
       updates.lastSyncedAt = new Date();
       updates.syncSource = "admin_manual";
@@ -226,6 +267,9 @@ export async function PATCH(request) {
 
 export async function DELETE(request) {
   try {
+    const auth = await requireAdmin(request, PERMISSIONS.MANAGE_AD_ACCOUNTS, "delete ad accounts");
+    if (!auth.ok) return authFailureResponse(auth);
+
     const { searchParams } = new URL(request.url);
 
     if (searchParams.get("all") === "true") {

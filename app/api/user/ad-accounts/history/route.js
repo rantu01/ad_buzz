@@ -1,10 +1,31 @@
 import { NextResponse } from "next/server";
+import { ObjectId } from "mongodb";
 import clientPromise from "@/lib/mongodb";
+import { getAuthenticatedUser, requireAdmin } from "@/lib/apiAuth";
+import { PERMISSIONS, AD_ACCOUNT_TOPUP_PERMISSIONS, isStaffRole } from "@/lib/permissions";
 
 const DB_NAME = process.env.MONGODB_DB_NAME || "ad_buzz";
 
+const STAFF_HISTORY_PERMISSIONS = [
+  ...AD_ACCOUNT_TOPUP_PERMISSIONS,
+  PERMISSIONS.VIEW_AD_ACCOUNTS,
+  PERMISSIONS.VIEW_TOPUP_RECORDS,
+  PERMISSIONS.VIEW_TOPUP_INSIGHTS,
+  PERMISSIONS.VIEW_BALANCE_LOGS,
+];
+
+function authFailureResponse(auth) {
+  return NextResponse.json(
+    { success: false, message: auth.message, ...(auth.code ? { code: auth.code } : {}) },
+    { status: auth.status || 401 }
+  );
+}
+
 export async function GET(request) {
   try {
+    const auth = await getAuthenticatedUser(request);
+    if (!auth.ok) return authFailureResponse(auth);
+
     const { searchParams } = new URL(request.url);
     const accountId = searchParams.get("accountId");
 
@@ -14,6 +35,23 @@ export async function GET(request) {
 
     const client = await clientPromise;
     const db = client.db(DB_NAME);
+
+    if (isStaffRole(auth.role)) {
+      const staffAuth = await requireAdmin(request, STAFF_HISTORY_PERMISSIONS, "view ad account top-up history");
+      if (!staffAuth.ok) return authFailureResponse(staffAuth);
+    } else {
+      const idClauses = [{ accountId }, { metaAccountId: accountId }];
+      if (ObjectId.isValid(accountId)) {
+        idClauses.unshift({ _id: new ObjectId(accountId) });
+      }
+      const ownedAccount = await db.collection("adAccounts").findOne(
+        { $or: idClauses, uid: auth.uid },
+        { projection: { _id: 1, uid: 1 } }
+      );
+      if (!ownedAccount) {
+        return NextResponse.json({ success: false, message: "Ad account not found" }, { status: 404 });
+      }
+    }
 
     const ROLE_LABELS = {
       admin: "Admin",

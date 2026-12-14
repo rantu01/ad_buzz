@@ -5,9 +5,13 @@ import {
   diffMetaAccount,
   parseUsageHeader,
   usagePct,
+  extractRegainAccessMs,
   backoffDelayMs,
   isRateLimitError,
   runWithReschedule,
+  consumeRateWindowSlot,
+  stripAccessTokenFromUrl,
+  verifyCampaignAccountMatch,
 } from "../lib/syncMath.js";
 
 const base = {
@@ -93,9 +97,12 @@ describe("scheduler recovery", () => {
 });
 
 describe("rate-limit helpers", () => {
-  it("parses usage headers and takes the max", () => {
+  it("parses usage headers and takes the max including x-business-use-case-usage", () => {
     const usage = parseUsageHeader('{"call_count": 40, "total_cputime": 75, "total_time": 20}');
     assert.equal(usagePct(usage), 75);
+    const buc = parseUsageHeader('{"123456":[{"type":"ads_management","call_count":82,"total_cputime":15,"total_time":12,"estimated_time_to_regain_access":5}]}');
+    assert.equal(usagePct(buc), 82);
+    assert.equal(extractRegainAccessMs(buc), 5000);
     assert.equal(parseUsageHeader("not-json"), null);
     assert.equal(usagePct(null), 0);
   });
@@ -109,11 +116,45 @@ describe("rate-limit helpers", () => {
     assert.ok(d99 <= 10 * 60 * 1000 + 5000, `d99=${d99}`);
   });
 
-  it("detects rate-limit errors by code and message", () => {
+  it("detects rate-limit errors by code and message including Code 4 and 17", () => {
+    assert.equal(isRateLimitError({ code: 4 }), true);
+    assert.equal(isRateLimitError({ code: 17 }), true);
+    assert.equal(isRateLimitError({ code: 32 }), true);
     assert.equal(isRateLimitError({ code: 613 }), true);
     assert.equal(isRateLimitError({ code: 80004 }), true);
+    assert.equal(isRateLimitError(new Error("Application request limit reached")), true);
     assert.equal(isRateLimitError(new Error("Too many calls, rate limit hit")), true);
     assert.equal(isRateLimitError(new Error("Permissions error")), false);
     assert.equal(isRateLimitError(null), false);
+  });
+
+  it("enforces sliding-window per-minute rate budget", () => {
+    const now = 1_000_000;
+    let stamps = [];
+    for (let i = 0; i < 3; i++) {
+      const slot = consumeRateWindowSlot(stamps, 3, now + i * 100, 60000);
+      assert.equal(slot.allowed, true);
+      stamps = slot.timestamps;
+    }
+    const blocked = consumeRateWindowSlot(stamps, 3, now + 500, 60000);
+    assert.equal(blocked.allowed, false);
+    assert.ok(blocked.retryAfterMs > 0);
+    const expired = consumeRateWindowSlot(stamps, 3, now + 61000, 60000);
+    assert.equal(expired.allowed, true);
+    assert.equal(expired.timestamps.length, 1);
+  });
+
+  it("strips access_token query params cleanly without losing other params", () => {
+    const cleaned = stripAccessTokenFromUrl("https://graph.facebook.com/v22.0/123/owned_ad_accounts?fields=id&limit=100&access_token=SECRET");
+    assert.equal(cleaned.includes("access_token"), false);
+    assert.equal(cleaned.includes("fields=id"), true);
+    assert.equal(cleaned.includes("limit=100"), true);
+  });
+
+  it("validates campaign ownership against expected ad account", () => {
+    assert.equal(verifyCampaignAccountMatch("1186557530328060", "act_1186557530328060"), true);
+    assert.equal(verifyCampaignAccountMatch("act_1186557530328060", "1186557530328060"), true);
+    assert.equal(verifyCampaignAccountMatch("999", "act_1186557530328060"), false);
+    assert.equal(verifyCampaignAccountMatch("", "act_1186557530328060"), false);
   });
 });

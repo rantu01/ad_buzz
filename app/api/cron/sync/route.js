@@ -1,3 +1,4 @@
+import { timingSafeEqual } from "node:crypto";
 import { NextResponse } from "next/server";
 import clientPromise from "@/lib/mongodb";
 import { syncAllAdAccounts } from "@/lib/metaApiService";
@@ -5,15 +6,28 @@ import { getMetaSettings } from "@/lib/metaSettingsModel";
 import { initializeIndexes } from "@/lib/indexes";
 
 const DB_NAME = process.env.MONGODB_DB_NAME || "ad_buzz";
-const CRON_SECRET = process.env.CRON_SECRET || "";
+
+function checkCronAuth(request) {
+  const secret = process.env.CRON_SECRET || "";
+  if (!secret) {
+    return { ok: false, status: 503, message: "CRON_SECRET is not configured on the server" };
+  }
+  const authHeader = request.headers.get("authorization") || "";
+  const expected = Buffer.from(`Bearer ${secret}`, "utf8");
+  const actual = Buffer.from(authHeader, "utf8");
+  if (expected.length !== actual.length || !timingSafeEqual(expected, actual)) {
+    return { ok: false, status: 401, message: "Unauthorized" };
+  }
+  return { ok: true };
+}
 
 initializeIndexes();
 
 export async function POST(request) {
   try {
-    const authHeader = request.headers.get("authorization") || "";
-    if (CRON_SECRET && authHeader !== `Bearer ${CRON_SECRET}`) {
-      return NextResponse.json({ success: false, message: "Unauthorized" }, { status: 401 });
+    const auth = checkCronAuth(request);
+    if (!auth.ok) {
+      return NextResponse.json({ success: false, message: auth.message }, { status: auth.status });
     }
 
     const { type } = await request.json().catch(() => ({ type: "full" }));
@@ -43,9 +57,9 @@ export async function POST(request) {
 
 export async function GET(request) {
   try {
-    const authHeader = request.headers.get("authorization") || "";
-    if (CRON_SECRET && authHeader !== `Bearer ${CRON_SECRET}`) {
-      return NextResponse.json({ success: false, message: "Unauthorized" }, { status: 401 });
+    const auth = checkCronAuth(request);
+    if (!auth.ok) {
+      return NextResponse.json({ success: false, message: auth.message }, { status: auth.status });
     }
 
     const client = await clientPromise;

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { Home, ListChecks, User, CreditCard, X, AppWindowMac, DollarSign, ChevronDown, LifeBuoy, Bell, BellRing, CircleHelp, MessageCircle, FilePlus2, Megaphone } from "lucide-react";
 import { useSettings } from "@/app/Component/Settings/SettingsProvider";
 import { useUserAlerts } from "./UserAlertProvider";
@@ -99,9 +99,38 @@ export default function UserSidebar({ open, onClose }) {
         pathname.startsWith("/user-dashboard/support-tickets") || pathname.startsWith("/help-center")
     );
 
+    const onCloseRef = useRef(onClose);
+    useEffect(() => {
+        onCloseRef.current = onClose;
+    }, [onClose]);
+
     const handleNavClick = () => {
-        if (window.innerWidth < 1024) onClose();
+        if (window.innerWidth < 1024) onCloseRef.current?.();
     };
+
+    // Prevent background page scroll bleed while the mobile sidebar drawer is open.
+    useEffect(() => {
+        if (!open) return;
+        const previousOverflow = document.body.style.overflow;
+        const syncScrollLock = () => {
+            if (window.innerWidth < 1024) {
+                document.body.style.overflow = "hidden";
+            } else {
+                document.body.style.overflow = previousOverflow;
+            }
+        };
+        const onKeyDown = (event) => {
+            if (event.key === "Escape" && window.innerWidth < 1024) onCloseRef.current?.();
+        };
+        syncScrollLock();
+        window.addEventListener("resize", syncScrollLock);
+        window.addEventListener("keydown", onKeyDown);
+        return () => {
+            window.removeEventListener("resize", syncScrollLock);
+            window.removeEventListener("keydown", onKeyDown);
+            document.body.style.overflow = previousOverflow;
+        };
+    }, [open]);
 
     const paymentsActive = pathname.startsWith("/user-dashboard/deposits") || pathname.startsWith("/user-dashboard/Payment-History");
     const balanceActive = pathname.startsWith("/user-dashboard/balance");
@@ -143,10 +172,10 @@ export default function UserSidebar({ open, onClose }) {
             />
 
             <aside
-                className={`fixed left-0 top-0 z-40 flex h-full w-64 flex-col transition-transform duration-300 lg:translate-x-0 ${open ? "translate-x-0" : "-translate-x-full"}`}
+                className={`user-sidebar-aside fixed inset-y-0 left-0 z-40 flex w-64 flex-col overflow-hidden transition-transform duration-300 lg:translate-x-0 ${open ? "translate-x-0" : "-translate-x-full"}`}
                 style={{ backgroundColor: primary }}
             >
-                <div className="flex items-center justify-between border-b border-white/10 px-6 py-5">
+                <div className="flex shrink-0 items-center justify-between border-b border-white/10 px-6 py-5">
                     <Link href="/">
                         <div className="flex items-center gap-3">
                             {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -160,7 +189,7 @@ export default function UserSidebar({ open, onClose }) {
                     <button onClick={onClose} className="rounded-full p-2 text-white/70 hover:bg-white/10 lg:hidden" aria-label="Close sidebar"><X size={18} /></button>
                 </div>
 
-                <nav className="flex-1 px-4 py-6">
+                <nav aria-label="User dashboard navigation" className="user-sidebar-nav min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain touch-pan-y px-4 py-6">
                     <div className="space-y-1">
                         {navTop.map(renderNavLink)}
 
@@ -174,7 +203,7 @@ export default function UserSidebar({ open, onClose }) {
                                 <ChevronDown size={16} className={`transition-transform duration-200 ${advertisingOpen || advertisingActive ? "rotate-0" : "-rotate-90"}`} />
                             </button>
                             <div className={`grid transition-all duration-200 ease-in-out ${advertisingOpen || advertisingActive ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"}`}>
-                                <div className="overflow-hidden">
+                                <div className="min-h-0 overflow-hidden">
                                     <div className="ml-4 mt-1 space-y-1 pl-6 border-l-2 border-white/10">
                                         {advertisingChildren.map((child) => {
                                             const childActive = pathname === child.href;
@@ -201,7 +230,7 @@ export default function UserSidebar({ open, onClose }) {
                                 <ChevronDown size={16} className={`transition-transform duration-200 ${paymentsOpen ? "rotate-0" : "-rotate-90"}`} />
                             </button>
                             <div className={`grid transition-all duration-200 ease-in-out ${paymentsOpen ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"}`}>
-                                <div className="overflow-hidden">
+                                <div className="min-h-0 overflow-hidden">
                                     <div className="ml-4 mt-1 space-y-1 pl-6 border-l-2 border-white/10">
                                         {paymentChildren.map((child) => {
                                             const childActive = pathname === child.href;
@@ -224,7 +253,7 @@ export default function UserSidebar({ open, onClose }) {
                                 <ChevronDown size={16} className={`transition-transform duration-200 ${balanceOpen ? "rotate-0" : "-rotate-90"}`} />
                             </button>
                             <div className={`grid transition-all duration-200 ease-in-out ${balanceOpen ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"}`}>
-                                <div className="overflow-hidden">
+                                <div className="min-h-0 overflow-hidden">
                                     <div className="ml-4 mt-1 space-y-1 pl-6 border-l-2 border-white/10">
                                         {balanceChildren.map((child) => {
                                             const childActive = pathname === child.href;
@@ -250,7 +279,7 @@ export default function UserSidebar({ open, onClose }) {
                                 <ChevronDown size={16} className={`transition-transform duration-200 ${supportOpen || supportActive ? "rotate-0" : "-rotate-90"}`} />
                             </button>
                             <div className={`grid transition-all duration-200 ease-in-out ${supportOpen || supportActive ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"}`}>
-                                <div className="overflow-hidden">
+                                <div className="min-h-0 overflow-hidden">
                                     <div className="ml-4 mt-1 space-y-1 pl-6 border-l-2 border-white/10">
                                         {supportChildren.map((child) => {
                                             const childActive = child.matchPrefix

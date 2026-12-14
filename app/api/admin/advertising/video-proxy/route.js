@@ -1,21 +1,34 @@
 import { NextResponse } from "next/server";
 import { getMetaCredentials } from "@/lib/advertising/credentials";
+import { requireStaff } from "@/lib/advertising/http";
+import { PERMISSIONS } from "@/lib/permissions";
+import { verifyVideoProxySig } from "@/lib/videoProxyAuth";
 import { fetchWithTimeout } from "@/lib/httpUtil";
 
 export const dynamic = "force-dynamic";
 
 export async function GET(request) {
   try {
-    const creds = await getMetaCredentials();
-    if (!creds.accessToken) {
-      return NextResponse.json({ error: "Meta API not configured" }, { status: 500 });
-    }
-
     const { searchParams } = new URL(request.url);
     const videoUrl = searchParams.get("url");
+    const exp = searchParams.get("exp");
+    const sig = searchParams.get("sig");
 
     if (!videoUrl) {
       return NextResponse.json({ error: "Video URL is required" }, { status: 400 });
+    }
+
+    const signedValid = verifyVideoProxySig(videoUrl, exp, sig, { scope: "admin" });
+    if (!signedValid) {
+      const auth = await requireStaff(request, PERMISSIONS.VIEW_AD_INSIGHTS);
+      if (!auth.ok) {
+        return NextResponse.json({ error: auth.message || "Unauthorized" }, { status: auth.status || 401 });
+      }
+    }
+
+    const creds = await getMetaCredentials();
+    if (!creds.accessToken) {
+      return NextResponse.json({ error: "Meta API not configured" }, { status: 500 });
     }
 
     // Validate the URL is from Meta's CDN
@@ -34,19 +47,23 @@ export async function GET(request) {
       return NextResponse.json({ error: "Invalid URL format" }, { status: 400 });
     }
 
-    // Fetch the video with the access token
+    const upstreamHeaders = {
+      "User-Agent": "Mozilla/5.0 (compatible; AdsBuzz/1.0)",
+    };
+    const rangeHeader = request.headers.get("range");
+    if (rangeHeader) upstreamHeaders.Range = rangeHeader;
+
     const videoResponse = await fetchWithTimeout(videoUrl, {
-      headers: {
-        "User-Agent": "Mozilla/5.0 (compatible; AdsBuzz/1.0)",
-      },
+      headers: upstreamHeaders,
     });
 
     if (!videoResponse.ok) {
-      // Try with access token in query param for signed URLs
-      const urlWithToken = new URL(videoUrl);
-      urlWithToken.searchParams.set("access_token", creds.accessToken);
-      const retryResponse = await fetchWithTimeout(urlWithToken.toString(), {
-        headers: { "User-Agent": "Mozilla/5.0 (compatible; AdsBuzz/1.0)" },
+      // Retry with Bearer header instead of putting the access token in URL query params.
+      const retryResponse = await fetchWithTimeout(videoUrl, {
+        headers: {
+          ...upstreamHeaders,
+          Authorization: `Bearer ${creds.accessToken}`,
+        },
       });
 
       if (!retryResponse.ok) {
@@ -88,8 +105,8 @@ function streamVideoResponse(response) {
   headers.set("Access-Control-Allow-Headers", "Range, Content-Range, Content-Type");
   headers.set("Access-Control-Expose-Headers", "Content-Length, Content-Range, Accept-Ranges");
   
-  // Cache control for better performance
-  headers.set("Cache-Control", "public, max-age=3600");
+  // Private cache control so authenticated media is not stored in shared proxies
+  headers.set("Cache-Control", "private, max-age=3600");
 
   return new NextResponse(response.body, {
     status: response.status,

@@ -22,8 +22,9 @@ describe("verifyWebhookSignature", () => {
     assert.equal(verifyWebhookSignature(BODY, null, SECRET), false);
   });
 
-  it("accepts anything when no secret is configured (setup phase)", () => {
-    assert.equal(verifyWebhookSignature(BODY, "", ""), true);
+  it("rejects requests when no secret is configured (fail-closed)", () => {
+    assert.equal(verifyWebhookSignature(BODY, "", ""), false);
+    assert.equal(verifyWebhookSignature(BODY, goodSig, ""), false);
   });
 });
 
@@ -35,7 +36,11 @@ describe("isValidVerifyChallenge", () => {
     );
   });
 
-  it("rejects bad tokens and non-subscribe modes", () => {
+  it("rejects bad tokens, missing server tokens, and non-subscribe modes", () => {
+    assert.equal(
+      isValidVerifyChallenge({ mode: "subscribe", token: "tok", challenge: "123" }, ""),
+      false
+    );
     assert.equal(
       isValidVerifyChallenge({ mode: "subscribe", token: "bad", challenge: "123" }, "tok"),
       false

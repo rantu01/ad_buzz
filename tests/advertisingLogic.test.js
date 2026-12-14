@@ -4,7 +4,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { resolveDateRange, previousRange } from "../lib/advertising/dateRange.js";
-import { classifyMetaError, toPublicError, MetaApiError } from "../lib/advertising/errors.js";
+import { classifyMetaError, toPublicError, MetaApiError, noteUsage, getBackoffRemaining } from "../lib/advertising/errors.js";
 import { normalizeAccountId, metaAccountId, META_ACCOUNT_STATUS } from "../lib/advertising/constants.js";
 import { toCreativePreview } from "../lib/advertising/creative.js";
 import {
@@ -51,9 +51,22 @@ describe("Meta error normalization", () => {
     assert.ok(!err.message.includes("access_token="));
   });
 
-  it("classifies permission and rate limit errors", () => {
+  it("classifies permission and rate limit errors including Code 4, 17, and BUC usage", () => {
     assert.equal(classifyMetaError({ error: { code: 200, message: "Permission denied" } }, 403).type, "permission");
+    assert.equal(classifyMetaError({ error: { code: 4, message: "Application request limit reached" } }, 400).type, "rate_limit");
+    assert.equal(classifyMetaError({ error: { code: 17, message: "User request limit reached" } }, 400).type, "rate_limit");
     assert.equal(classifyMetaError({ error: { code: 613, message: "Rate limit exceeded" } }, 400).type, "rate_limit");
+    assert.equal(classifyMetaError({ error: { code: 80004, message: "Too many calls" } }, 400).type, "rate_limit");
+
+    const headers = new Headers({
+      "x-business-use-case-usage": JSON.stringify({
+        "12345": [{ type: "ads_insights", call_count: 88, total_cputime: 10, total_time: 10 }],
+      }),
+    });
+    const pct = noteUsage(headers, "test_buc_key");
+    assert.equal(pct, 88);
+    assert.ok(getBackoffRemaining("test_buc_key") > 0);
+    globalThis.__adBuzzAdvBackoffState?.clear();
   });
 
   it("redacts URLs from unexpected error messages", () => {

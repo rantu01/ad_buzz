@@ -4,8 +4,17 @@ import clientPromise from "@/lib/mongodb";
 import { META_AD_ACCOUNT_PROJECTION } from "@/lib/projections";
 import { startAutoMetaFetch } from "@/lib/autoMetaFetch";
 import { computeRemainingBalance, remainingBalanceSource } from "@/lib/accountMath";
+import { requireCustomer, requireAdmin } from "@/lib/apiAuth";
+import { PERMISSIONS, isStaffRole, hasPermission } from "@/lib/permissions";
 
 const DB_NAME = process.env.MONGODB_DB_NAME || "ad_buzz";
+
+function authFailureResponse(auth) {
+  return NextResponse.json(
+    { success: false, message: auth.message, ...(auth.code ? { code: auth.code } : {}) },
+    { status: auth.status || 401 }
+  );
+}
 
 startAutoMetaFetch();
 
@@ -40,11 +49,22 @@ function getMetaStatusLabel(accountStatus) {
 
 export async function GET(request) {
   try {
-    const { searchParams } = new URL(request.url);
-    const uid = searchParams.get("uid");
+    const auth = await requireCustomer(request);
+    if (!auth.ok) return authFailureResponse(auth);
 
-    if (!uid) {
-      return NextResponse.json({ success: false, message: "uid required" }, { status: 400 });
+    const { searchParams } = new URL(request.url);
+    const requestedUid = searchParams.get("uid");
+    let uid = auth.uid;
+    if (requestedUid && requestedUid !== auth.uid) {
+      const canInspectOther =
+        isStaffRole(auth.role) &&
+        (auth.role === "admin" ||
+          auth.role === "director" ||
+          hasPermission(auth.role, PERMISSIONS.VIEW_AD_ACCOUNTS, auth.overrides));
+      if (!canInspectOther) {
+        return NextResponse.json({ success: false, message: "Forbidden" }, { status: 403 });
+      }
+      uid = requestedUid;
     }
 
     const adAccounts = await getAdAccountsByUid(uid);
@@ -142,6 +162,9 @@ export async function GET(request) {
 
 export async function POST(request) {
   try {
+    const auth = await requireAdmin(request, PERMISSIONS.MANAGE_AD_ACCOUNTS, "create user ad accounts");
+    if (!auth.ok) return authFailureResponse(auth);
+
     const body = await request.json();
     const { uid, email, name, accountId, budget, status } = body;
 

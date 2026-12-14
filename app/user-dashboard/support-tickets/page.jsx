@@ -10,6 +10,7 @@ import NewTicketModal from "./NewTicketModal";
 import Pagination from "@/app/Component/Pagination";
 import { formatDate, formatDateTime } from "@/lib/dateFormat";
 import { useChatMedia } from "@/app/Component/Chat/ChatMediaLightbox";
+import { authFetch } from "@/lib/authFetch";
 
 const ITEMS_PER_PAGE = 5;
 
@@ -111,7 +112,7 @@ export default function SupportTicketsPage() {
   useEffect(() => {
     if (user?.uid) {
       loadTickets();
-      fetch(`/api/user/ad-accounts?uid=${encodeURIComponent(user.uid)}`)
+      authFetch(`/api/user/ad-accounts?uid=${encodeURIComponent(user.uid)}`, {}, user)
         .then((r) => r.json())
         .then((d) => { if (d.success) setAdAccounts(d.adAccounts || []); })
         .catch(() => {});

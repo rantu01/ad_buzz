@@ -58,13 +58,14 @@ export default function AdminAdAccountsPage() {
   const [page, setPage] = useState(1);
 
   const adAccountsQuery = useQuery({
-    queryKey: ["admin", "ad-accounts", "list"],
+    queryKey: ["admin", "ad-accounts", "list", user?.uid || ""],
     queryFn: async () => {
-      const res = await fetch("/api/admin/ad-accounts?includeUnassigned=true");
+      const res = await authFetch("/api/admin/ad-accounts?includeUnassigned=true", {}, user);
       const data = await res.json();
       if (!res.ok || !data.success) throw new Error(data.message || "Failed to load ad accounts");
       return data.adAccounts || [];
     },
+    enabled: Boolean(user?.uid),
     // Backend already joins fresh Meta state into each row and pushes live
     // updates over SSE (row-level patches, no refetch). A short staleTime
     // stops duplicate fetches on remount/focus; realtime still arrives.
@@ -78,14 +79,14 @@ export default function AdminAdAccountsPage() {
   // Only needed inside the Import-from-Meta modal: lazy so page load is a
   // single list request (the list response already carries joined Meta state).
   const metaAccountsQuery = useQuery({
-    queryKey: ["admin", "meta-accounts"],
+    queryKey: ["admin", "meta-accounts", user?.uid || ""],
     queryFn: async () => {
-      const res = await fetch("/api/admin/meta-api/sync?type=meta-accounts");
+      const res = await authFetch("/api/admin/meta-api/sync?type=meta-accounts", {}, user);
       const data = await res.json();
       if (data.success) return data.accounts || [];
       return [];
     },
-    enabled: !!importModal,
+    enabled: Boolean(user?.uid) && !!importModal,
     staleTime: 30 * 1000,
   });
   const metaAccounts = metaAccountsQuery.data ?? EMPTY_ARRAY;
@@ -129,11 +130,11 @@ export default function AdminAdAccountsPage() {
   const updateAccount = async (_id, updates) => {
     setSavingAccounts((prev) => ({ ...prev, [_id]: true }));
     try {
-      const res = await fetch("/api/admin/ad-accounts", {
+      const res = await authFetch("/api/admin/ad-accounts", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ _id, ...updates }),
-      });
+      }, user);
       const result = await res.json();
       if (!res.ok || !result.success) {
         await Swal.fire({ icon: "error", title: "Update failed", text: result.message || "Try again." });
@@ -156,7 +157,7 @@ export default function AdminAdAccountsPage() {
       confirmButtonText: "Delete",
     });
     if (!isConfirmed) return;
-    const res = await fetch(`/api/admin/ad-accounts?id=${_id}`, { method: "DELETE" });
+    const res = await authFetch(`/api/admin/ad-accounts?id=${_id}`, { method: "DELETE" }, user);
     const result = await res.json();
     if (!res.ok || !result.success) {
       await Swal.fire({ icon: "error", title: "Delete failed", text: result.message || "Try again." });
@@ -239,6 +240,9 @@ export default function AdminAdAccountsPage() {
       inputValidator: (v) => (!v || Number(v) <= 0 ? "Enter a positive amount" : null),
     });
     if (!amount) return;
+    const idempotencyKey = typeof crypto !== "undefined" && crypto.randomUUID
+      ? crypto.randomUUID()
+      : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
     try {
       const res = await authFetch("/api/admin/ad-accounts/top-up", {
         method: "POST",
@@ -246,6 +250,7 @@ export default function AdminAdAccountsPage() {
         body: JSON.stringify({
           accountId: acc._id,
           amount: Number(amount),
+          idempotencyKey,
         }),
       }, user);
       const data = await res.json();
@@ -291,7 +296,7 @@ export default function AdminAdAccountsPage() {
     setImportModal(false);
 
     const deleteParam = mode === "all" ? "all=true" : "unassigned=true";
-    const deleteRes = await fetch(`/api/admin/ad-accounts?${deleteParam}`, { method: "DELETE" });
+    const deleteRes = await authFetch(`/api/admin/ad-accounts?${deleteParam}`, { method: "DELETE" }, user);
     const deleteData = await deleteRes.json();
     if (!deleteData.success) {
       await Swal.fire({ icon: "error", title: "Failed to clear existing accounts" });
@@ -304,7 +309,7 @@ export default function AdminAdAccountsPage() {
     const errorMessages = [];
     for (const ma of metaAccounts) {
       try {
-        const res = await fetch("/api/admin/ad-accounts", {
+        const res = await authFetch("/api/admin/ad-accounts", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
@@ -355,11 +360,11 @@ export default function AdminAdAccountsPage() {
     }
     setSyncing(true);
     try {
-      const res = await fetch("/api/admin/meta-api/sync", {
+      const res = await authFetch("/api/admin/meta-api/sync", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action: "fetch-accounts" }),
-      });
+      }, user);
       const data = await res.json();
       if (data.success) {
         setLastManualRefresh(Date.now());

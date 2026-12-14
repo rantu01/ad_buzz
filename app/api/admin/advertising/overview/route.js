@@ -34,12 +34,12 @@ export async function GET(request) {
       data = await getAdminOverview(input);
     }
 
-    // Ensure the daily ledger is warmed in the background after a cold full
-    // load or explicit refresh so subsequent filter changes are instant.
-    if (input.refresh || !(await hasDailyOverviewLedger())) {
+    // Ensure the daily ledger is warmed in the background only when missing
+    // (avoid double-fanning out when an explicit refresh=1 just ran).
+    if (!input.refresh && !(await hasDailyOverviewLedger())) {
       after(async () => {
         try {
-          await warmAdminOverviewLedger({ incrementalOnly: Boolean(input.refresh) });
+          await warmAdminOverviewLedger({ incrementalOnly: false });
         } catch (error) {
           console.error("[advertising] Failed to warm overview ledger:", error);
         }

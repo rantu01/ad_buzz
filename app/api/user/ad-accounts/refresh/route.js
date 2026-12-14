@@ -3,17 +3,31 @@ import { ObjectId } from "mongodb";
 import clientPromise from "@/lib/mongodb";
 import { requestPrioritySync } from "@/lib/autoMetaFetch";
 import { checkManualThrottle } from "@/lib/metaApiService";
+import { requireCustomer } from "@/lib/apiAuth";
+import { isStaffRole } from "@/lib/permissions";
 
 const DB_NAME = process.env.MONGODB_DB_NAME || "ad_buzz";
 const REFRESH_THROTTLE_MS = 30000;
 
 export async function POST(request) {
   try {
-    const { uid, accountId } = await request.json();
-
-    if (!uid || !accountId) {
-      return NextResponse.json({ success: false, message: "uid and accountId are required" }, { status: 400 });
+    const auth = await requireCustomer(request);
+    if (!auth.ok) {
+      return NextResponse.json(
+        { success: false, message: auth.message, ...(auth.code ? { code: auth.code } : {}) },
+        { status: auth.status || 401 }
+      );
     }
+
+    const { uid: requestedUid, accountId } = await request.json();
+
+    if (!accountId) {
+      return NextResponse.json({ success: false, message: "accountId is required" }, { status: 400 });
+    }
+    if (requestedUid && requestedUid !== auth.uid && !isStaffRole(auth.role)) {
+      return NextResponse.json({ success: false, message: "Forbidden" }, { status: 403 });
+    }
+    const uid = requestedUid && isStaffRole(auth.role) ? requestedUid : auth.uid;
     if (!ObjectId.isValid(accountId)) {
       return NextResponse.json({ success: false, message: "Invalid accountId" }, { status: 400 });
     }

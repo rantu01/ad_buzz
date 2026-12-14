@@ -3,8 +3,11 @@ import { PERMISSIONS } from "@/lib/permissions";
 import { findAdminAccount, invalidateAdvertisingCaches } from "@/lib/advertising/service";
 import { updateCampaignStatus } from "@/lib/advertising/metaClient";
 import { createAdvertisingSyncLog } from "@/lib/advertising/models";
+import { checkManualThrottle } from "@/lib/metaApiService";
 
 export const dynamic = "force-dynamic";
+
+const CAMPAIGN_STATUS_THROTTLE_MS = 5000;
 
 export async function POST(request) {
   const startedAt = new Date();
@@ -14,10 +17,18 @@ export async function POST(request) {
     const body = await request.json().catch(() => ({}));
     const access = await findAdminAccount(body.accountId);
     if (!access.ok) return fail(access.message, access.status);
-    if (!body.campaignId || !["ACTIVE", "PAUSED"].includes(String(body.status || "").toUpperCase())) {
+    const cleanCampaignId = String(body.campaignId || "").replace(/[^\d]/g, "");
+    if (!body.campaignId || !cleanCampaignId || !["ACTIVE", "PAUSED"].includes(String(body.status || "").toUpperCase())) {
       return fail("A valid campaign and status are required.", 400);
     }
-    const result = await updateCampaignStatus(body.campaignId, body.status);
+    const throttle = await checkManualThrottle(
+      `campaign:status:admin:${auth.uid}:${cleanCampaignId}`,
+      CAMPAIGN_STATUS_THROTTLE_MS
+    );
+    if (throttle.throttled) {
+      return fail(`Please wait ${throttle.waitSec}s before updating this campaign again.`, 429);
+    }
+    const result = await updateCampaignStatus(cleanCampaignId, body.status, access.account.metaAccountId);
     await invalidateAdvertisingCaches({ uid: auth.uid, accountId: access.account.metaAccountId }).catch(() => null);
     await createAdvertisingSyncLog({
       type: "campaign_status",

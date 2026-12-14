@@ -382,6 +382,37 @@ main:has(.admin-chat-layout) { overflow: hidden; }
 .admin-chat-scroll { scrollbar-width: none; -ms-overflow-style: none; }
 .admin-chat-scroll::-webkit-scrollbar { display: none; }
 
+/* User dashboard sidebar navigation: keeps scrolling inside the fixed rail
+   when the menu is taller than the viewport, on desktop and touch devices. */
+.user-sidebar-aside {
+  height: 100vh;
+  height: 100dvh;
+  max-height: 100vh;
+  max-height: 100dvh;
+}
+.user-sidebar-nav {
+  flex: 1 1 0%;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+  scroll-behavior: smooth;
+  padding-bottom: calc(1.5rem + env(safe-area-inset-bottom, 0px));
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.22) transparent;
+}
+.user-sidebar-nav::-webkit-scrollbar { width: 6px; }
+.user-sidebar-nav::-webkit-scrollbar-track { background: transparent; }
+.user-sidebar-nav::-webkit-scrollbar-thumb {
+  background-color: rgba(255, 255, 255, 0.22);
+  border-radius: 9999px;
+}
+.user-sidebar-nav::-webkit-scrollbar-thumb:hover {
+  background-color: rgba(255, 255, 255, 0.35);
+}
+
 @media (min-width: 768px) {
   .admin-chat-layout {
     flex-direction: row;
@@ -444,6 +475,7 @@ main:has(.admin-chat-layout) { overflow: hidden; }
 .notice-modal-panel { animation: notice-modal-in 180ms ease-out; }
 
 @media (prefers-reduced-motion: reduce) {
+  .user-sidebar-nav { scroll-behavior: auto; }
   .notice-modal-panel { animation: none; }
   .chat-interface *,
   .internal-chat *,

@@ -2,8 +2,11 @@ import { requireCustomer, authFailure, handleError, ok, fail } from "@/lib/adver
 import { assertCustomerAccount, invalidateAdvertisingCaches } from "@/lib/advertising/service";
 import { updateCampaignStatus } from "@/lib/advertising/metaClient";
 import { createAdvertisingSyncLog } from "@/lib/advertising/models";
+import { checkManualThrottle } from "@/lib/metaApiService";
 
 export const dynamic = "force-dynamic";
+
+const CAMPAIGN_STATUS_THROTTLE_MS = 5000;
 
 // Campaign status is changed ONLY after Meta confirms the update. There is no
 // optimistic UI update and no write to any existing business collection.
@@ -17,14 +20,23 @@ export async function POST(request) {
 
     const access = await assertCustomerAccount(auth.uid, accountId);
     if (!access.ok) return fail(access.message, access.status);
-    if (!campaignId || !/^\d+$/.test(String(campaignId).replace(/[^\d]/g, ""))) {
+    const cleanCampaignId = String(campaignId || "").replace(/[^\d]/g, "");
+    if (!campaignId || !cleanCampaignId) {
       return fail("A valid campaign id is required.", 400);
     }
     if (!["ACTIVE", "PAUSED"].includes(String(status || "").toUpperCase())) {
       return fail("Only ACTIVE and PAUSED statuses are supported.", 400);
     }
 
-    const result = await updateCampaignStatus(campaignId, status);
+    const throttle = await checkManualThrottle(
+      `campaign:status:${auth.uid}:${cleanCampaignId}`,
+      CAMPAIGN_STATUS_THROTTLE_MS
+    );
+    if (throttle.throttled) {
+      return fail(`Please wait ${throttle.waitSec}s before updating this campaign again.`, 429);
+    }
+
+    const result = await updateCampaignStatus(cleanCampaignId, status, access.account.metaAccountId);
     await invalidateAdvertisingCaches({ uid: auth.uid, accountId: access.account.metaAccountId }).catch(() => null);
     await createAdvertisingSyncLog({
       type: "campaign_status",

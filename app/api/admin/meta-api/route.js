@@ -1,9 +1,25 @@
 import { NextResponse } from "next/server";
 import { getMetaSettings, updateMetaSettings } from "@/lib/metaSettingsModel";
 import { testConnection } from "@/lib/metaApiService";
+import { requireAdmin } from "@/lib/apiAuth";
+import { PERMISSIONS } from "@/lib/permissions";
 
-export async function GET() {
+function authFailureResponse(auth) {
+  return NextResponse.json(
+    { success: false, message: auth.message, ...(auth.code ? { code: auth.code } : {}) },
+    { status: auth.status || 401 }
+  );
+}
+
+export async function GET(request) {
   try {
+    const auth = await requireAdmin(
+      request,
+      [PERMISSIONS.VIEW_META_API, PERMISSIONS.MANAGE_META_API],
+      "view Meta API settings"
+    );
+    if (!auth.ok) return authFailureResponse(auth);
+
     const settings = await getMetaSettings();
     const safe = settings ? {
       businessManagerId: settings.businessManagerId || "",
@@ -21,6 +37,9 @@ export async function GET() {
 
 export async function PUT(request) {
   try {
+    const auth = await requireAdmin(request, PERMISSIONS.MANAGE_META_API, "update Meta API settings");
+    if (!auth.ok) return authFailureResponse(auth);
+
     const body = await request.json();
     const { businessManagerId, appId, accessToken, autoSyncEnabled, appSecret } = body;
 

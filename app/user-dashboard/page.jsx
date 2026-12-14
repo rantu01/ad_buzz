@@ -433,12 +433,12 @@ export default function UserDashboardPage() {
   const adAccountsQuery = useQuery({
     queryKey: ["user", "ad-accounts", uid],
     queryFn: async () => {
-      const res = await fetch(`/api/user/ad-accounts?uid=${encodeURIComponent(uid)}`);
+      const res = await authFetch(`/api/user/ad-accounts?uid=${encodeURIComponent(uid)}`, {}, user);
       const data = await res.json();
       if (!res.ok || !data.success) throw new Error(data.message || "Failed to load ad accounts");
       return data.adAccounts || [];
     },
-    enabled: Boolean(uid),
+    enabled: Boolean(uid) && Boolean(user),
     refetchInterval: 60000,
   });
   const adAccounts = adAccountsQuery.data || [];

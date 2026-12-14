@@ -65,6 +65,7 @@ export default function AdAccountPage() {
   const [topUpAmount, setTopUpAmount] = useState("");
   const [topUpLoading, setTopUpLoading] = useState(false);
   const [topUpError, setTopUpError] = useState("");
+  const [topUpKey, setTopUpKey] = useState("");
 
   const [openMenuId, setOpenMenuId] = useState(null);
   const [menuPos, setMenuPos] = useState({ top: 0, left: 0 });
@@ -83,12 +84,12 @@ export default function AdAccountPage() {
   const adAccountsQuery = useQuery({
     queryKey: ["user", "ad-accounts", uid],
     queryFn: async () => {
-      const res = await fetch(`/api/user/ad-accounts?uid=${encodeURIComponent(uid)}`);
+      const res = await authFetch(`/api/user/ad-accounts?uid=${encodeURIComponent(uid)}`, {}, user);
       const data = await res.json();
       if (!res.ok || !data.success) throw new Error(data.message || "Failed to load ad accounts");
       return data.adAccounts || [];
     },
-    enabled: Boolean(uid),
+    enabled: Boolean(uid) && Boolean(user),
     // Realtime updates arrive via SSE row-level patches (useAdAccountRealtime).
   });
   const adAccounts = adAccountsQuery.data || [];
@@ -234,9 +235,11 @@ export default function AdAccountPage() {
     setTopUpModal(account);
     setTopUpAmount("");
     setTopUpError("");
+    setTopUpKey(typeof crypto !== "undefined" && crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2)}`);
   };
 
   const handleTopUp = async () => {
+    if (topUpLoading) return;
     const amount = Number(topUpAmount);
     if (!amount || amount <= 0) {
       setTopUpError("Enter a valid positive amount");
@@ -252,7 +255,7 @@ export default function AdAccountPage() {
       const res = await authFetch("/api/user/ad-accounts/top-up", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ uid: user.uid, accountId: topUpModal._id, amount }),
+        body: JSON.stringify({ uid: user.uid, accountId: topUpModal._id, amount, idempotencyKey: topUpKey }),
       }, user);
       const data = await res.json();
       if (data.success) {
@@ -275,7 +278,7 @@ export default function AdAccountPage() {
     setHistoryLoading(true);
     setHistoryData([]);
     try {
-      const res = await fetch(`/api/user/ad-accounts/history?accountId=${account._id}`);
+      const res = await authFetch(`/api/user/ad-accounts/history?accountId=${account._id}`, {}, user);
       const data = await res.json();
       if (data.success) {
         setHistoryData(data.history || []);
@@ -350,11 +353,11 @@ export default function AdAccountPage() {
 
   const handleRefresh = async (account) => {
     try {
-      const res = await fetch("/api/user/ad-accounts/refresh", {
+      const res = await authFetch("/api/user/ad-accounts/refresh", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ uid: user.uid, accountId: account._id }),
-      });
+      }, user);
       const data = await res.json();
       if (!res.ok || !data.success) throw new Error(data.message || "Refresh failed");
       queryClient.invalidateQueries({ queryKey: ["user", "ad-accounts", uid] });
@@ -387,11 +390,11 @@ export default function AdAccountPage() {
 
     const name = String(value).trim();
     try {
-      const res = await fetch("/api/user/ad-accounts/rename", {
+      const res = await authFetch("/api/user/ad-accounts/rename", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ uid: user.uid, accountId: account._id, name }),
-      });
+      }, user);
       const data = await res.json();
       if (!res.ok || !data.success) throw new Error(data.message || "Rename failed");
       queryClient.setQueryData(["user", "ad-accounts", uid], (old) =>

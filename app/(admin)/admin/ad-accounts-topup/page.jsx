@@ -38,6 +38,7 @@ export default function AdminAdAccountsTopUpPage() {
   const [topUpAmount, setTopUpAmount] = useState("");
   const [topUpLoading, setTopUpLoading] = useState(false);
   const [topUpError, setTopUpError] = useState("");
+  const [topUpKey, setTopUpKey] = useState("");
 
   const [historyModal, setHistoryModal] = useState(null);
   const [historyData, setHistoryData] = useState([]);
@@ -48,13 +49,14 @@ export default function AdminAdAccountsTopUpPage() {
   useEffect(() => { setPage(1); }, [search]);
 
   const adAccountsQuery = useQuery({
-    queryKey: ["admin", "ad-accounts", "list"],
+    queryKey: ["admin", "ad-accounts", "list", user?.uid || ""],
     queryFn: async () => {
-      const res = await fetch("/api/admin/ad-accounts?includeUnassigned=true");
+      const res = await authFetch("/api/admin/ad-accounts?includeUnassigned=true", {}, user);
       const data = await res.json();
       if (!res.ok || !data.success) throw new Error(data.message || "Failed to load data");
       return data.adAccounts || [];
     },
+    enabled: Boolean(user?.uid),
     // Realtime updates arrive via SSE row-level patches (useAdAccountRealtime).
     // No full-list polling: a single shared backend reconcile feeds all clients.
   });
@@ -114,9 +116,11 @@ export default function AdminAdAccountsTopUpPage() {
     setTopUpModal(account);
     setTopUpAmount("");
     setTopUpError("");
+    setTopUpKey(typeof crypto !== "undefined" && crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2)}`);
   };
 
   const handleTopUp = async () => {
+    if (topUpLoading) return;
     const amount = Number(topUpAmount);
     if (!amount || amount <= 0) {
       setTopUpError("Enter a valid positive amount");
@@ -131,6 +135,7 @@ export default function AdminAdAccountsTopUpPage() {
         body: JSON.stringify({
           accountId: topUpModal._id,
           amount,
+          idempotencyKey: topUpKey,
         }),
       }, user);
       const data = await res.json();
@@ -152,7 +157,7 @@ export default function AdminAdAccountsTopUpPage() {
     setHistoryLoading(true);
     setHistoryData([]);
     try {
-      const res = await fetch(`/api/user/ad-accounts/history?accountId=${account._id}`);
+      const res = await authFetch(`/api/user/ad-accounts/history?accountId=${account._id}`, {}, user);
       const data = await res.json();
       if (data.success) {
         setHistoryData(data.history || []);

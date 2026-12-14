@@ -5,10 +5,13 @@ import Swal from "sweetalert2";
 import { RefreshCw, CheckCircle, XCircle, Clock, Database, AlertTriangle, Settings } from "lucide-react";
 import Pagination from "@/app/Component/Pagination";
 import { formatDateTime } from "@/lib/dateFormat";
+import { useAuth } from "@/app/Component/Auth/AuthProvider";
+import { authFetch } from "@/lib/authFetch";
 
 const ITEMS_PER_PAGE = 20;
 
 export default function MetaApiSettingsPage() {
+  const { user, loading: authLoading } = useAuth();
   const [settings, setSettings] = useState(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -27,44 +30,49 @@ export default function MetaApiSettingsPage() {
   const paginatedSyncLogs = syncLogs.slice((page - 1) * ITEMS_PER_PAGE, page * ITEMS_PER_PAGE);
 
   const loadSettings = useCallback(async () => {
+    if (!user?.uid) return;
     try {
-      const res = await fetch("/api/admin/meta-api");
+      const res = await authFetch("/api/admin/meta-api", {}, user);
       const data = await res.json();
       if (data.success) setSettings(data.settings);
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [user]);
 
   const loadMetaAccounts = useCallback(async () => {
+    if (!user?.uid) return;
     try {
-      const res = await fetch("/api/admin/meta-api/sync?type=meta-accounts");
+      const res = await authFetch("/api/admin/meta-api/sync?type=meta-accounts", {}, user);
       const data = await res.json();
       if (data.success) setMetaAccounts(data.accounts || []);
     } catch {}
-  }, []);
+  }, [user]);
 
   const loadSyncLogs = useCallback(async () => {
+    if (!user?.uid) return;
     try {
-      const res = await fetch("/api/admin/meta-api/sync?type=logs");
+      const res = await authFetch("/api/admin/meta-api/sync?type=logs", {}, user);
       const data = await res.json();
       if (data.success) setSyncLogs(data.logs || []);
     } catch {}
-  }, []);
+  }, [user]);
 
   useEffect(() => {
+    if (authLoading || !user?.uid) return;
     loadSettings();
     loadMetaAccounts();
     loadSyncLogs();
-  }, [loadSettings, loadMetaAccounts, loadSyncLogs]);
+  }, [authLoading, user?.uid, loadSettings, loadMetaAccounts, loadSyncLogs]);
 
   useEffect(() => {
+    if (!user?.uid) return;
     // Slow fallback refresh only; realtime changes arrive via SSE granular
     // events on the ad-account pages. A single shared backend reconcile
     // feeds all clients, so this page must not poll the full list aggressively.
     const id = setInterval(loadMetaAccounts, 300000);
     return () => clearInterval(id);
-  }, [loadMetaAccounts]);
+  }, [user?.uid, loadMetaAccounts]);
 
   const handleSave = async (e) => {
     e.preventDefault();
@@ -79,11 +87,11 @@ export default function MetaApiSettingsPage() {
     };
 
     try {
-      const res = await fetch("/api/admin/meta-api", {
+      const res = await authFetch("/api/admin/meta-api", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
-      });
+      }, user);
       const data = await res.json();
       if (data.success) {
         setConnectionTest(data.connectionTest || null);
@@ -103,11 +111,11 @@ export default function MetaApiSettingsPage() {
   const handleFetchAccounts = async (silent = false) => {
     setSyncing(true);
     try {
-      const res = await fetch("/api/admin/meta-api/sync", {
+      const res = await authFetch("/api/admin/meta-api/sync", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action: "fetch-accounts" }),
-      });
+      }, user);
       const data = await res.json();
       if (data.success) {
         if (!silent) {
@@ -132,11 +140,11 @@ export default function MetaApiSettingsPage() {
   const handleSyncSpend = async () => {
     setSyncing(true);
     try {
-      const res = await fetch("/api/admin/meta-api/sync", {
+      const res = await authFetch("/api/admin/meta-api/sync", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action: "sync-spend" }),
-      });
+      }, user);
       const data = await res.json();
       if (data.success) {
         await Swal.fire({ icon: data.errors > 0 ? "warning" : "success", title: `Sync done: ${data.synced} synced, ${data.errors} errors`, timer: 2000, showConfirmButton: false });
@@ -154,11 +162,11 @@ export default function MetaApiSettingsPage() {
   const handleTestConnection = async () => {
     setSyncing(true);
     try {
-      const res = await fetch("/api/admin/meta-api/sync", {
+      const res = await authFetch("/api/admin/meta-api/sync", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action: "test-connection" }),
-      });
+      }, user);
       const data = await res.json();
       setConnectionTest(data.connectionTest || { success: false, message: data.message });
     } catch (err) {
@@ -170,7 +178,7 @@ export default function MetaApiSettingsPage() {
 
   const formatTime = (d) => d ? formatDateTime(d) : "\u2014";
 
-  if (loading) return <p className="text-slate-500">Loading Meta API Settings...</p>;
+  if (authLoading || (loading && user?.uid)) return <p className="text-slate-500">Loading Meta API Settings...</p>;
 
   const tabs = [
     { id: "settings", label: "Settings", icon: Settings },

@@ -2,17 +2,50 @@ import { NextResponse } from "next/server";
 import { syncAllAdAccounts, checkManualThrottle } from "@/lib/metaApiService";
 import { getMetaAdAccounts, getSyncLogs, createSyncLog } from "@/lib/metaSettingsModel";
 import { runFullReconcile, requestPrioritySync, getAutoFetchStatus } from "@/lib/autoMetaFetch";
-import { getSyncState } from "@/lib/metaSyncState";
+import { getSyncState, getMetaApiTelemetry } from "@/lib/metaSyncState";
 import { getClientCount, getChannelSubscriberCount } from "@/lib/sseManager";
+import { requireAdmin } from "@/lib/apiAuth";
+import { PERMISSIONS } from "@/lib/permissions";
 
 // Manual refresh throttle window: collapses rapid clicks (one or many
 // clients) into a single Meta sync. Client keeps its own 5-min guard too.
 const MANUAL_THROTTLE_MS = 60000;
 
+const READ_META_SYNC_PERMISSIONS = [
+  PERMISSIONS.VIEW_META_API,
+  PERMISSIONS.MANAGE_META_API,
+  PERMISSIONS.VIEW_AD_ACCOUNTS,
+  PERMISSIONS.MANAGE_AD_ACCOUNTS,
+];
+
+const WRITE_META_SYNC_PERMISSIONS = [
+  PERMISSIONS.MANAGE_META_API,
+  PERMISSIONS.MANAGE_AD_ACCOUNTS,
+];
+
+function authFailureResponse(auth) {
+  return NextResponse.json(
+    { success: false, message: auth.message, ...(auth.code ? { code: auth.code } : {}) },
+    { status: auth.status || 401 }
+  );
+}
+
 export async function POST(request) {
   try {
+    const auth = await requireAdmin(
+      request,
+      [...WRITE_META_SYNC_PERMISSIONS, PERMISSIONS.VIEW_META_API],
+      "access Meta API sync"
+    );
+    if (!auth.ok) return authFailureResponse(auth);
+
     const body = await request.json();
     const { action } = body;
+
+    if (action !== "test-connection") {
+      const writeAuth = await requireAdmin(request, WRITE_META_SYNC_PERMISSIONS, "run Meta API sync");
+      if (!writeAuth.ok) return authFailureResponse(writeAuth);
+    }
 
     if (action === "fetch-accounts") {
       const throttle = await checkManualThrottle("manual:fetch-accounts", MANUAL_THROTTLE_MS);
@@ -68,6 +101,9 @@ export async function POST(request) {
 
 export async function GET(request) {
   try {
+    const auth = await requireAdmin(request, READ_META_SYNC_PERMISSIONS, "view Meta API sync status");
+    if (!auth.ok) return authFailureResponse(auth);
+
     const { searchParams } = new URL(request.url);
     const type = searchParams.get("type");
 
@@ -84,9 +120,10 @@ export async function GET(request) {
     if (type === "status") {
       // Operational health snapshot. Contains only sync metadata (counts,
       // timestamps, usage %, backoff state) — never tokens or account data.
-      const [autoFetch, syncState] = await Promise.all([
+      const [autoFetch, syncState, telemetry] = await Promise.all([
         Promise.resolve(getAutoFetchStatus()),
         getSyncState("bm_ad_accounts").catch(() => null),
+        getMetaApiTelemetry().catch(() => null),
       ]);
       return NextResponse.json({
         success: true,
@@ -98,6 +135,7 @@ export async function GET(request) {
           lastUsagePct: syncState?.lastUsagePct ?? null,
           backoffUntil: syncState?.backoffUntil || null,
           lastRateLimitAt: syncState?.lastRateLimitAt || null,
+          telemetry,
           sse: {
             connections: getClientCount(),
             adminMetaSubscribers: getChannelSubscriberCount("admin:meta"),
