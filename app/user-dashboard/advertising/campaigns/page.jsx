@@ -127,74 +127,104 @@ export default function CustomerCampaignsPage() {
   };
 
   return (
-    <div className="space-y-5">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <p className="text-[11px] font-medium text-slate-400">Advertising / Campaigns</p>
-          <h1 className="mt-0.5 text-lg font-semibold tracking-tight text-slate-900">Campaign Management</h1>
+    <div className="min-w-0 space-y-5 sm:space-y-6">
+      <div className="flex flex-wrap items-start justify-between gap-3 sm:gap-4">
+        <div className="min-w-0">
+          <p className="text-[11px] font-medium uppercase tracking-[0.14em] text-slate-400 sm:text-xs">Advertising / Campaigns</p>
+          <h1 className="mt-1 text-xl font-semibold tracking-tight text-slate-900 sm:text-2xl">Campaign Management</h1>
+          <p className="mt-1 max-w-2xl text-xs leading-5 text-slate-500 sm:text-sm">Review campaign delivery, spend, and performance across your assigned ad accounts.</p>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <button onClick={exportCsv} disabled={!data?.campaigns?.length} className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-[11px] font-medium text-slate-600 shadow-sm hover:bg-slate-50 disabled:opacity-50"><Download size={13} /> Export</button>
+        <div className="flex shrink-0 flex-wrap items-center gap-2">
+          <button
+            onClick={exportCsv}
+            disabled={!data?.campaigns?.length}
+            className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-[11px] font-medium text-slate-600 shadow-sm transition hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-200 disabled:opacity-50 sm:h-8 sm:text-xs"
+          >
+            <Download size={13} />
+            <span>Export</span>
+          </button>
           <RefreshButton loading={loading} onClick={() => setRefreshToken((v) => v + 1)} />
         </div>
       </div>
 
       {error && !data && <Card><ErrorState message={error} onRetry={reload} /></Card>}
 
-      <Card className="p-3.5">
+      <Card className="p-3 sm:p-4">
         {accountsQ.loading && !accountsQ.data && (
-          <div className="flex items-center gap-2 px-3 py-2 text-[11px] text-slate-500 animate-pulse">
-            <Spinner size={11} /> Loading your ad accounts…
+          <div className="flex items-center gap-2 px-1 py-2 text-[11px] text-slate-500 animate-pulse sm:text-xs">
+            <Spinner size={12} /> Loading your ad accounts…
           </div>
         )}
         {accountsQ.error && (
-          <div className="mb-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-[11px] text-red-700">
+          <div className="mb-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2.5 text-[11px] leading-5 text-red-700 sm:text-xs">
             Unable to load assigned ad accounts: {accountsQ.error}
           </div>
         )}
-        <div className="flex flex-wrap items-center gap-3">
-          <AccountSelector accounts={accounts} value={activeAccountId} onChange={handleAccountChange} />
+        <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
+          <div className="min-w-0">
+            <p className="mb-1.5 text-[11px] font-medium text-slate-500 sm:hidden">Ad account</p>
+            <AccountSelector accounts={accounts} value={activeAccountId} onChange={handleAccountChange} />
+          </div>
           {!accountsQ.loading && !accounts.length && (
-            <span className="text-[11px] text-amber-600">No ad accounts are assigned to you. Ask an administrator to assign one.</span>
+            <span className="text-[11px] leading-5 text-amber-600 sm:text-xs">No ad accounts are assigned to you. Ask an administrator to assign one.</span>
           )}
         </div>
         {data?.account && (
-          <div className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-1 border-t border-slate-100 pt-3 text-[10px] text-slate-500">
-            <span>Account: <strong className="font-medium text-slate-700">{data.account.name}</strong></span>
-            <span>ID: {String(data.account.metaAccountId || "").replace(/^act_/, "")}</span>
-            <span>Currency: {data.account.currency}</span>
-            <span>Payment status: <strong className="font-medium text-slate-700">{data.account.paymentStatus || "unavailable"}</strong></span>
+          <div className="mt-3 grid grid-cols-2 gap-x-4 gap-y-2 border-t border-slate-100 pt-3 text-[11px] text-slate-500 sm:flex sm:flex-wrap sm:items-center sm:gap-x-5 sm:gap-y-1.5 sm:text-xs">
+            <div className="min-w-0 col-span-2 sm:col-auto">
+              <span className="text-slate-400 sm:hidden">Account</span>
+              <p className="mt-0.5 min-w-0 break-words font-medium text-slate-700 sm:mt-0 sm:font-normal"><span className="hidden text-slate-500 sm:inline">Account: </span><strong className="font-medium text-slate-700">{data.account.name}</strong></p>
+            </div>
+            <div className="min-w-0">
+              <span className="text-slate-400 sm:hidden">Account ID</span>
+              <p className="mt-0.5 break-all font-medium text-slate-600 sm:mt-0 sm:break-normal sm:font-normal"><span className="hidden text-slate-500 sm:inline">ID: </span><span className="font-medium text-slate-600">{String(data.account.metaAccountId || "").replace(/^act_/, "")}</span></p>
+            </div>
+            <div className="min-w-0">
+              <span className="text-slate-400 sm:hidden">Currency</span>
+              <p className="mt-0.5 font-medium text-slate-600 sm:mt-0 sm:font-normal"><span className="hidden text-slate-500 sm:inline">Currency: </span><span className="font-medium text-slate-600">{data.account.currency}</span></p>
+            </div>
+            <div className="min-w-0">
+              <span className="text-slate-400 sm:hidden">Payment status</span>
+              <p className="mt-0.5 font-medium text-slate-700 sm:mt-0 sm:font-normal"><span className="hidden text-slate-500 sm:inline">Payment status: </span><strong className="font-medium text-slate-700">{data.account.paymentStatus || "unavailable"}</strong></p>
+            </div>
           </div>
         )}
       </Card>
 
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
-        <MetricCard label="Total campaigns" value={formatNumber(summary.totalCampaigns)} sub="Selected account" icon={BarChart3} loading={loading && !data} />
-        <MetricCard label="Total spend" value={formatMoney(summary.totalSpend, currency)} sub="Selected date range" icon={Wallet} loading={loading && !data} />
-        <MetricCard label="Impressions" value={formatNumber(summary.impressions)} sub="All campaigns" icon={MousePointerClick} loading={loading && !data} />
-        <MetricCard label="CTR (all)" value={formatPercent(summary.ctr)} sub="Clicks / impressions" icon={MousePointerClick} loading={loading && !data} />
-        <MetricCard label="ROAS (avg)" value={summary.roas == null ? "—" : `${Number(summary.roas).toFixed(2)}x`} sub="Purchase value / spend" icon={TrendingUp} loading={loading && !data} />
-        <MetricCard label="Credit left" value={summary.creditLeft == null ? "—" : formatMoney(summary.creditLeft, currency)} sub="Where data is available" icon={Wallet} loading={loading && !data} />
+      <div className="grid grid-cols-2 gap-2.5 sm:gap-4 md:grid-cols-3 xl:grid-cols-6">
+        <MetricCard label="Total campaigns" value={formatNumber(summary.totalCampaigns)} sub="Selected account" icon={BarChart3} loading={loading && !data} index={0} />
+        <MetricCard label="Total spend" value={formatMoney(summary.totalSpend, currency)} sub="Selected date range" icon={Wallet} loading={loading && !data} index={1} />
+        <MetricCard label="Impressions" value={formatNumber(summary.impressions)} sub="All campaigns" icon={MousePointerClick} loading={loading && !data} index={2} />
+        <MetricCard label="CTR (all)" value={formatPercent(summary.ctr)} sub="Clicks / impressions" icon={MousePointerClick} loading={loading && !data} index={3} />
+        <MetricCard label="ROAS (avg)" value={summary.roas == null ? "—" : `${Number(summary.roas).toFixed(2)}x`} sub="Purchase value / spend" icon={TrendingUp} loading={loading && !data} index={4} />
+        <MetricCard label="Credit left" value={summary.creditLeft == null ? "—" : formatMoney(summary.creditLeft, currency)} sub="Where data is available" icon={Wallet} loading={loading && !data} index={5} />
       </div>
 
       <Card>
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-3 py-3">
-          <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-col gap-3 border-b border-slate-100 px-3 py-3 sm:px-4 lg:flex-row lg:items-center lg:justify-between">
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
             <MetricTabs options={[{ value: "campaigns", label: "Campaigns" }, { value: "adsets", label: "Ad Sets" }, { value: "ads", label: "Ads" }]} value={type} onChange={(v) => { setType(v); if (v !== "ads") setSelectedAd(null); resetPaging(); }} />
-            <select aria-label="Active filter" value={status} onChange={(e) => { setStatus(e.target.value); resetPaging(); }} className="h-8 rounded-lg border border-slate-200 bg-white px-2 text-[11px] text-slate-600 outline-none focus:border-orange-400">
+            <select
+              aria-label="Active filter"
+              value={status}
+              onChange={(e) => { setStatus(e.target.value); resetPaging(); }}
+              className="h-9 rounded-lg border border-slate-200 bg-white px-2.5 text-[11px] text-slate-600 outline-none transition focus:border-orange-400 focus:ring-2 focus:ring-orange-100 sm:h-8"
+            >
               <option value="all">All statuses</option>
               <option value="ACTIVE">Active</option>
               <option value="PAUSED">Paused</option>
               <option value="ARCHIVED">Archived</option>
             </select>
-            <div className="hidden sm:block"><DateRangeControl value={range} from={from} to={to} compact onChange={({ range: r, from: f, to: t }) => { setRange(r); setFrom(f); setTo(t); resetPaging(); }} /></div>
+            <div className="hidden md:block">
+              <DateRangeControl value={range} from={from} to={to} compact onChange={({ range: r, from: f, to: t }) => { setRange(r); setFrom(f); setTo(t); resetPaging(); }} />
+            </div>
           </div>
-          <div className="flex items-center gap-2">
-            <div className="w-44 sm:w-56"><SearchInput value={search} onChange={(v) => { setSearch(v); resetPaging(); }} placeholder={`Search ${type === "ads" ? "ads" : type === "adsets" ? "ad sets" : "campaigns"} or ID`} /></div>
-            <Filter size={13} className="hidden text-slate-300 md:block" />
+          <div className="flex w-full items-center gap-2 lg:w-auto">
+            <div className="min-w-0 flex-1 sm:w-56 sm:flex-none"><SearchInput value={search} onChange={(v) => { setSearch(v); resetPaging(); }} placeholder={`Search ${type === "ads" ? "ads" : type === "adsets" ? "ad sets" : "campaigns"} or ID`} /></div>
+            <Filter size={14} className="hidden shrink-0 text-slate-300 sm:block" />
           </div>
         </div>
-        <div className="border-b border-slate-100 px-3 py-2 md:hidden">
+        <div className="border-b border-slate-100 px-3 py-2.5 sm:px-4 md:hidden">
           <DateRangeControl value={range} from={from} to={to} compact onChange={({ range: r, from: f, to: t }) => { setRange(r); setFrom(f); setTo(t); resetPaging(); }} />
         </div>
 

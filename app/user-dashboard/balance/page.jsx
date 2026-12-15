@@ -1,5 +1,6 @@
 "use client";
 
+import { ArrowDownLeft, CalendarDays, ChevronRight, PlusCircle, Wallet } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "@/app/Component/Auth/AuthProvider";
@@ -8,33 +9,89 @@ import { formatDateTime } from "@/lib/dateFormat";
 
 function SkeletonCard() {
   return (
-    <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm animate-pulse">
-      <div className="h-3 w-28 bg-slate-200 rounded" />
-      <div className="h-8 w-24 bg-slate-200 rounded mt-3" />
-      <div className="h-3 w-20 bg-slate-200 rounded mt-3" />
+    <div className="animate-pulse rounded-xl border border-slate-200 bg-white p-3 shadow-sm sm:rounded-2xl sm:p-4 lg:p-5">
+      <div className="flex items-start justify-between gap-2">
+        <div className="h-2.5 w-16 rounded bg-slate-200 sm:h-3 sm:w-24" />
+        <div className="h-7 w-7 shrink-0 rounded-lg bg-slate-200 sm:h-9 sm:w-9 lg:h-10 lg:w-10" />
+      </div>
+      <div className="mt-2.5 h-6 w-20 rounded bg-slate-200 sm:mt-4 sm:h-8 sm:w-28" />
+      <div className="mt-2.5 h-3 w-16 rounded bg-slate-200 sm:mt-4 sm:w-20" />
     </div>
   );
 }
 
 function SkeletonPanel() {
   return (
-    <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm animate-pulse">
-      <div className="flex items-center justify-between mb-4">
-        <div className="h-5 w-36 bg-slate-200 rounded" />
-        <div className="h-3 w-16 bg-slate-200 rounded" />
+    <div className="animate-pulse rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:rounded-2xl sm:p-6">
+      <div className="mb-3 flex items-center justify-between gap-3 sm:mb-4">
+        <div className="h-5 w-32 rounded bg-slate-200 sm:w-40" />
+        <div className="h-3 w-14 rounded bg-slate-200" />
       </div>
       <div className="space-y-2">
         {Array.from({ length: 3 }).map((_, i) => (
-          <div key={i} className="flex items-center justify-between p-3 rounded-xl bg-slate-50">
-            <div className="space-y-2">
-              <div className="h-4 w-20 bg-slate-200 rounded" />
-              <div className="h-3 w-28 bg-slate-200 rounded" />
+          <div key={i} className="flex items-center justify-between gap-3 rounded-xl border border-slate-100 bg-slate-50 p-2.5 sm:p-3">
+            <div className="min-w-0 space-y-2">
+              <div className="h-4 w-20 rounded bg-slate-200" />
+              <div className="h-3 w-28 rounded bg-slate-200" />
             </div>
-            <div className="h-5 w-20 bg-slate-200 rounded" />
+            <div className="h-5 w-20 shrink-0 rounded bg-slate-200" />
           </div>
         ))}
       </div>
     </div>
+  );
+}
+
+function SummaryCard({ icon: Icon, iconClass, label, value, valueClass = "text-slate-900", note, noteClass = "text-slate-500", featured = false }) {
+  return (
+    <article className={`relative min-w-0 overflow-hidden rounded-xl border bg-white p-3 shadow-sm sm:rounded-2xl sm:p-4 lg:p-5 ${featured ? "border-orange-300/60" : "border-slate-200"}`}>
+      {featured && <span aria-hidden="true" className="absolute inset-x-0 top-0 h-1 bg-[#EA580C]" />}
+      <div className="flex items-start justify-between gap-2">
+        <p className="min-w-0 text-[10px] font-semibold uppercase leading-tight tracking-wider text-slate-400 line-clamp-2 sm:text-xs" title={label}>{label}</p>
+        <span className={`inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg sm:h-9 sm:w-9 lg:h-10 lg:w-10 ${iconClass}`}>
+          <Icon className="h-4 w-4 sm:h-[18px] sm:w-[18px] lg:h-5 lg:w-5" aria-hidden="true" />
+        </span>
+      </div>
+      <p className={`mt-2 break-words text-base font-bold tabular-nums sm:mt-3.5 sm:text-xl lg:text-2xl ${valueClass}`}>{value}</p>
+      <p className={`mt-1.5 max-w-full truncate text-[10px] font-medium sm:mt-2 sm:text-xs ${noteClass}`}>{note}</p>
+    </article>
+  );
+}
+
+function ActivityRow({ amount, date, badge, positive, badgeClass = "bg-emerald-50 text-emerald-700" }) {
+  return (
+    <div className="flex min-w-0 items-center justify-between gap-2 rounded-xl border border-slate-100 bg-slate-50 p-2.5 sm:p-3">
+      <div className="min-w-0">
+        <p className={`truncate text-sm font-bold tabular-nums sm:text-[15px] ${positive ? "text-emerald-700" : "text-red-600"}`}>{amount}</p>
+        <p className="mt-0.5 truncate text-[11px] tabular-nums text-slate-400">{date || "—"}</p>
+      </div>
+      <span className={`max-w-[45%] shrink-0 truncate rounded-full px-2 py-0.5 text-center text-[10px] font-medium capitalize sm:text-xs ${badgeClass}`} title={badge}>
+        {badge}
+      </span>
+    </div>
+  );
+}
+
+function HistoryPanel({ title, onViewAll, loading, emptyText, children }) {
+  return (
+    <section className="flex min-w-0 flex-col rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:rounded-2xl sm:p-6">
+      <div className="mb-3 flex flex-col gap-1.5 sm:mb-4 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
+        <h2 className="min-w-0 text-base font-bold text-slate-900 sm:text-lg">{title}</h2>
+        <button type="button" onClick={onViewAll}
+          className="inline-flex w-max items-center gap-0.5 rounded text-xs font-semibold text-blue-600 transition hover:text-blue-800 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-200">
+          View All <ChevronRight size={13} aria-hidden="true" />
+        </button>
+      </div>
+      {loading ? (
+        <p className="text-sm text-slate-500">Loading manual deposits...</p>
+      ) : children.length === 0 ? (
+        <div className="flex flex-1 items-center justify-center rounded-xl border border-dashed border-slate-200 bg-slate-50/60 px-4 py-8 text-center text-xs text-slate-500 sm:text-sm">
+          {emptyText}
+        </div>
+      ) : (
+        <div className="max-h-[350px] space-y-2 overflow-y-auto">{children}</div>
+      )}
+    </section>
   );
 }
 
@@ -102,23 +159,20 @@ export default function BalancePage() {
     },
   });
 
-  if (authLoading) return <div className="max-w-7xl mx-auto px-4 py-10 text-slate-600 font-medium">Loading balance...</div>;
+  if (authLoading) return <div className="py-10 text-slate-600 font-medium">Loading balance...</div>;
 
   if (isLoading) {
     return (
-      <div className="max-w-7xl mx-auto px-4 py-8">
-        <div className="mb-8 animate-pulse">
-          <div className="h-3 w-16 bg-slate-200 rounded" />
-          <div className="h-8 w-48 bg-slate-200 rounded mt-2" />
-          <div className="h-4 w-64 bg-slate-200 rounded mt-2" />
+      <div className="min-w-0 space-y-5 sm:space-y-6">
+        <div className="animate-pulse">
+          <div className="h-3 w-16 rounded bg-slate-200" />
+          <div className="h-7 w-48 max-w-full rounded bg-slate-200 mt-2" />
+          <div className="h-4 w-64 max-w-full rounded bg-slate-200 mt-2" />
         </div>
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5 mb-10">
-          <SkeletonCard />
-          <SkeletonCard />
-          <SkeletonCard />
-          <SkeletonCard />
+        <div className="grid grid-cols-2 gap-2.5 sm:gap-4 lg:grid-cols-4 lg:gap-5">
+          {Array.from({ length: 4 }).map((_, i) => <SkeletonCard key={i} />)}
         </div>
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
+        <div className="grid grid-cols-1 gap-4 sm:gap-6 xl:grid-cols-2">
           <SkeletonPanel />
           <SkeletonPanel />
         </div>
@@ -142,93 +196,97 @@ export default function BalancePage() {
     .filter((l) => Number(l.amount) > 0)
     .reduce((s, l) => s + Number(l.amount || 0), 0);
 
+  const approvedDepositRows = deposits.filter(d => d.status === "approved").slice(0, 5);
+
   return (
-    <div className="max-w-7xl mx-auto px-4 py-8">
-      <div className="mb-8">
-        <p className="text-sm text-slate-500 font-medium uppercase tracking-wider">Balance</p>
-        <h1 className="text-3xl font-bold text-slate-900 mt-0.5">Balance Overview</h1>
-        <p className="text-sm text-slate-600 mt-1">Summary of your financial activity within Adsbuzz.</p>
-      </div>
-      {error && <div className="bg-red-50 text-red-600 px-4 py-2 rounded-lg border border-red-200 text-sm mb-4">{error}</div>}
-
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5 mb-10">
-        <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
-          <p className="text-xs text-slate-400 uppercase tracking-wider font-semibold">Available Balance</p>
-          <p className="text-3xl font-bold text-slate-900 mt-2">${formatMoney(dashboard.availableBalance)}</p>
-          <p className="text-xs text-emerald-600 mt-2 font-medium">Current Wallet</p>
-        </div>
-        <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
-          <p className="text-xs text-slate-400 uppercase tracking-wider font-semibold">Total Deposited</p>
-          <p className="text-3xl font-bold text-emerald-700 mt-2">${formatMoney(approvedDeposits)}</p>
-          <p className="text-xs text-emerald-600 mt-2 font-medium">All approved deposits</p>
-        </div>
-       
-        <div className="bg-white rounded-2xl border-2 border-orange-400/30 p-6 shadow-sm relative overflow-hidden">
-          <div className="absolute top-0 right-0 w-32 h-32 bg-orange-500/5 rounded-full -mr-10 -mt-10"></div>
-          <p className="text-xs text-slate-400 uppercase tracking-wider font-semibold relative z-10">Current Month Deposit ({currentMonthName})</p>
-          <p className="text-3xl font-bold mt-2 relative z-10 text-orange-700">
-            ${formatMoney(currentMonthDeposit)}
-          </p>
-          <p className="text-xs mt-2 font-medium relative z-10 text-orange-600">
-            Approved deposits in {currentMonthName}
-          </p>
-        </div>
-
-        <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
-          <p className="text-xs text-slate-400 uppercase tracking-wider font-semibold">Total Manual Balance Push</p>
-          <p className="text-3xl font-bold text-slate-900 mt-2">${formatMoney(totalManualBalancePush)}</p>
-          <p className="text-xs text-slate-500 mt-2 font-medium">Admin added balance</p>
-        </div>
+    <div className="min-w-0 space-y-5 sm:space-y-6">
+      <div className="min-w-0">
+        <p className="text-xs font-medium uppercase tracking-wider text-slate-500 sm:text-sm">Balance</p>
+        <h1 className="mt-0.5 text-xl font-bold tracking-tight text-slate-900 sm:text-2xl lg:text-3xl">Balance Overview</h1>
+        <p className="mt-1 text-xs text-slate-600 sm:text-sm">Summary of your financial activity within Adsbuzz.</p>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
-        <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
-          <div className="flex items-center justify-between mb-4">
-            <h3 className="text-lg font-bold text-slate-900">Deposits History</h3>
-            <span onClick={() => router.push("/user-dashboard/deposits")} className="text-xs text-blue-600 font-medium cursor-pointer hover:underline">View All</span>
-          </div>
-          {deposits.filter(d => d.status === "approved").length === 0 ? (
-            <p className="text-slate-500 text-sm py-2">No deposits history yet.</p>
-          ) : (
-            <div className="space-y-2 max-h-[350px] overflow-y-auto">
-              {deposits.filter(d => d.status === "approved").slice(0, 5).map((d) => (
-                <div key={d._id} className="flex items-center justify-between p-3 rounded-xl bg-slate-50 border border-slate-100">
-                  <div>
-                    <p className="font-bold text-emerald-700">+${formatMoney(d.amount)}</p>
-                    <p className="text-[11px] text-slate-400">{formatDateTime(d.createdAt)}</p>
-                  </div>
-                  <span className="px-2 py-0.5 rounded-full text-xs font-medium bg-emerald-50 text-emerald-700 capitalize">{d.paymentMethod || 'bank_transfer'}</span>
-                </div>
-              ))}
-            </div>
-          )}
+      {error && (
+        <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs text-red-700 sm:text-sm">
+          <span className="min-w-0 flex-1 break-words">{error}</span>
+          <button type="button" onClick={() => dashboardQuery.refetch()}
+            className="shrink-0 rounded-lg border border-red-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-red-700 transition hover:bg-red-100 active:bg-red-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-300">
+            Retry
+          </button>
         </div>
+      )}
 
-        <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
-          <div className="flex items-center justify-between mb-4">
-            <h3 className="text-lg font-bold text-slate-900">Manual Deposits History</h3>
-            <span onClick={() => router.push("/user-dashboard/balance-history")} className="text-xs text-blue-600 font-medium cursor-pointer hover:underline">View All</span>
-          </div>
-          {manualLogsQuery.isLoading ? (
-            <p className="text-slate-500 text-sm py-2">Loading manual deposits...</p>
-          ) : manualLogs.length === 0 ? (
-            <p className="text-slate-500 text-sm py-2">No manual deposits history yet.</p>
-          ) : (
-            <div className="space-y-2 max-h-[350px] overflow-y-auto">
-              {manualLogs.slice(0, 5).map((l) => (
-                <div key={l._id} className="flex items-center justify-between p-3 rounded-xl bg-slate-50 border border-slate-100">
-                  <div>
-                    <p className={`font-bold ${Number(l.amount) >= 0 ? "text-emerald-700" : "text-red-600"}`}>
-                      {Number(l.amount) >= 0 ? "+" : ""}${formatMoney(l.amount)}
-                    </p>
-                    <p className="text-[11px] text-slate-400">{formatDateTime(l.createdAt)}</p>
-                  </div>
-                  <span className="px-2 py-0.5 rounded-full text-xs font-medium bg-amber-50 text-amber-700 capitalize">Manual Balance Push</span>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
+      <div className="grid grid-cols-2 gap-2.5 sm:gap-4 lg:grid-cols-4 lg:gap-5">
+        <SummaryCard
+          icon={Wallet}
+          iconClass="bg-blue-50 text-blue-600"
+          label="Available Balance"
+          value={`$${formatMoney(dashboard.availableBalance)}`}
+          note="Current Wallet"
+          noteClass="text-emerald-600"
+        />
+        <SummaryCard
+          icon={ArrowDownLeft}
+          iconClass="bg-emerald-50 text-emerald-600"
+          label="Total Deposited"
+          value={`$${formatMoney(approvedDeposits)}`}
+          valueClass="text-emerald-700"
+          note="All approved deposits"
+          noteClass="text-emerald-600"
+        />
+        <SummaryCard
+          icon={CalendarDays}
+          iconClass="bg-orange-50 text-orange-600"
+          label={`Current Month Deposit (${currentMonthName})`}
+          value={`$${formatMoney(currentMonthDeposit)}`}
+          valueClass="text-orange-700"
+          note={`Approved deposits in ${currentMonthName}`}
+          noteClass="text-orange-600"
+          featured
+        />
+        <SummaryCard
+          icon={PlusCircle}
+          iconClass="bg-slate-100 text-slate-600"
+          label="Total Manual Balance Push"
+          value={`$${formatMoney(totalManualBalancePush)}`}
+          note="Admin added balance"
+        />
+      </div>
+
+      <div className="grid grid-cols-1 items-stretch gap-4 sm:gap-6 xl:grid-cols-2">
+        <HistoryPanel
+          title="Deposits History"
+          onViewAll={() => router.push("/user-dashboard/deposits")}
+          loading={false}
+          emptyText="No deposits history yet."
+        >
+          {approvedDepositRows.map((d) => (
+            <ActivityRow
+              key={d._id}
+              amount={`+$${formatMoney(d.amount)}`}
+              date={formatDateTime(d.createdAt)}
+              badge={d.paymentMethod || 'bank_transfer'}
+            />
+          ))}
+        </HistoryPanel>
+
+        <HistoryPanel
+          title="Manual Deposits History"
+          onViewAll={() => router.push("/user-dashboard/balance-history")}
+          loading={manualLogsQuery.isLoading}
+          emptyText="No manual deposits history yet."
+        >
+          {manualLogs.slice(0, 5).map((l) => (
+            <ActivityRow
+              key={l._id}
+              amount={`${Number(l.amount) >= 0 ? "+" : ""}$${formatMoney(l.amount)}`}
+              date={formatDateTime(l.createdAt)}
+              badge="Manual Balance Push"
+              positive={Number(l.amount) >= 0}
+              badgeClass="bg-amber-50 text-amber-700"
+            />
+          ))}
+        </HistoryPanel>
       </div>
     </div>
   );

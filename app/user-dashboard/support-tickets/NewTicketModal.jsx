@@ -191,7 +191,7 @@ export default function NewTicketModal({ open, onClose, user, adAccounts = [], o
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-3 sm:p-6">
       <div className="flex max-h-[92vh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl">
         {/* Header */}
-        <div className="flex items-center justify-between border-b border-slate-100 px-5 py-4">
+        <div className="flex items-center justify-between border-b border-slate-100 px-4 sm:px-5 py-4 sm:py-5">
           <div className="flex items-center gap-3">
             <div className="flex h-9 w-9 items-center justify-center rounded-full bg-slate-100 text-slate-700">
               <CircleHelp size={18} />
@@ -214,7 +214,7 @@ export default function NewTicketModal({ open, onClose, user, adAccounts = [], o
           </div>
         </div>
 
-        <div className="flex-1 overflow-y-auto px-5 py-5">
+        <div className="flex-1 overflow-y-auto px-4 sm:px-5 py-5 sm:py-6">
           {step === 1 && (
             <>
               <h2 className="mb-1 text-lg font-bold text-slate-900">Select a Ticket Subject</h2>
@@ -431,7 +431,7 @@ export default function NewTicketModal({ open, onClose, user, adAccounts = [], o
         </div>
 
         {/* Footer */}
-        <div className="flex items-center justify-between border-t border-slate-100 px-5 py-4">
+        <div className="flex items-center justify-between border-t border-slate-100 px-4 sm:px-5 py-4 sm:py-5">
           <button
             type="button"
             onClick={() => {

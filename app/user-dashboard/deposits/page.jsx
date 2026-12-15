@@ -170,7 +170,7 @@ export default function DepositsPage() {
       </div>
 
       <div className="mb-8">
-        <div className="flex items-center justify-start gap-0">
+        <div className="flex items-center justify-start gap-0 max-sm:overflow-x-auto">
           {steps.map((step, index) => (
             <div key={step.number} className="flex items-center">
               <div className="flex items-center gap-3">

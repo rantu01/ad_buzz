@@ -15,15 +15,16 @@ const METRIC_FORMAT = {
   ctr: (v) => formatPercent(v),
 };
 
-export function PerformanceChart({ points = [], metric = "spend", loading = false, height = 260 }) {
+export function PerformanceChart({ points = [], metric = "spend", loading = false, height }) {
   const fmt = METRIC_FORMAT[metric] || formatNumber;
-  if (loading) return <div className="px-4 py-6"><LoadingRows rows={6} cols={1} /></div>;
+  const heightClass = height ? "" : "h-[220px] sm:h-[280px] lg:h-[300px]";
+  if (loading) return <div className={`px-4 py-6 ${heightClass}`} style={height ? { height } : undefined}><LoadingRows rows={6} cols={1} /></div>;
   if (!points.length) {
     return <EmptyState icon={AreaChart} title="No performance data" message="Meta returned no data points for this account and date range." />;
   }
   return (
-    <div style={{ height }} className="w-full px-1 pb-2 pt-4">
-      <ResponsiveContainer width="100%" height="100%">
+    <div style={height ? { height } : undefined} className={`w-full px-2 pb-2 pt-3 sm:px-3 sm:pt-4 ${heightClass}`}>
+      <ResponsiveContainer width="100%" height="100%" minWidth={0}>
         <AreaChart data={points} margin={{ top: 4, right: 12, left: 0, bottom: 4 }}>
           <defs>
             <linearGradient id="advArea" x1="0" y1="0" x2="0" y2="1">
@@ -93,7 +94,7 @@ export function BreakdownBars({ rows = [], loading = false, currency = "USD", em
   if (!list.length) return <EmptyState compact icon={AreaChart} title="No data" message={emptyMessage} />;
   const max = Math.max(...list.map((r) => Number(r.spend) || 0), 1);
   return (
-    <div className="space-y-3 px-4 py-4">
+    <div className="space-y-3 px-3.5 py-3.5 sm:px-4 sm:py-4">
       {list.map((row, i) => (
         <div key={`${row.key}-${i}`}>
           <div className="mb-1 flex items-center justify-between gap-2 text-[10px]">

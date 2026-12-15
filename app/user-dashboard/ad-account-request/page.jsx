@@ -71,6 +71,68 @@ const toolbarButton = "inline-flex h-[40px] sm:h-[28px] items-center gap-1.5 sm:
 
 const submitButton = "inline-flex h-[40px] sm:h-[28px] items-center gap-1.5 sm:gap-1 rounded-md bg-[#E24B0B] px-2.5 sm:px-3 text-[11px] font-semibold text-white transition hover:bg-[#C93F08] active:scale-[0.98] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#9A3207] disabled:cursor-wait disabled:opacity-60";
 
+function SkeletonRequestCard() {
+  return (
+    <article className="animate-pulse p-3.5 space-y-2.5">
+      <div className="flex items-start justify-between gap-2">
+        <div className="min-w-0 flex-1">
+          <div className="h-3 w-24 bg-slate-200 rounded" />
+          <div className="mt-1 h-3 w-3/4 bg-slate-200 rounded" />
+        </div>
+        <div className="h-7 w-20 shrink-0 rounded-full bg-slate-200" />
+      </div>
+      <div className="grid grid-cols-3 gap-2 rounded-lg bg-slate-50/80 px-2.5 py-2 text-[11px]">
+        <div><div className="h-3 w-24 bg-slate-200 rounded" /></div>
+        <div><div className="h-3 w-24 bg-slate-200 rounded" /></div>
+        <div className="text-right"><div className="h-3 w-20 bg-slate-200 rounded" /></div>
+      </div>
+    </article>
+  );
+}
+
+function RequestCard({ request, onOpen }) {
+  const links = websiteLinksForRequest(request);
+  return (
+    <article
+      onClick={() => onOpen(request)}
+      className="p-3.5 space-y-2.5 cursor-pointer transition-colors hover:bg-slate-50/50"
+    >
+      <div className="flex items-start justify-between gap-2">
+        <div className="min-w-0 flex-1">
+          <p className="text-[11px] font-mono text-slate-400">{request.platform}</p>
+          <p className="mt-0.5 truncate text-[13px] font-medium text-slate-900" title={request.adAccountName}>
+            {request.adAccountName}
+          </p>
+        </div>
+        <StatusPill status={request.status} />
+      </div>
+      <div className="grid grid-cols-3 gap-2 rounded-lg bg-slate-50/80 px-2.5 py-2 text-[11px]">
+        <div>
+          <span className="block text-[10px] text-slate-400 uppercase tracking-wide">Monthly Budget</span>
+          <span className="font-semibold text-slate-900 tabular-nums">${Number(request.monthlyBudget || 0).toFixed(2)}</span>
+        </div>
+        <div>
+          <span className="block text-[10px] text-slate-400 uppercase tracking-wide">Product Type</span>
+          <span className="font-medium text-slate-700 truncate max-w-[90px]">{request.productType || "—"}</span>
+        </div>
+        <div className="text-right">
+          <span className="block text-[10px] text-slate-400 uppercase tracking-wide">Request Date</span>
+          <span className="font-medium text-slate-700 truncate max-w-[90px]">{formatDateTime(request.createdAt)}</span>
+        </div>
+      </div>
+      {links.length > 0 && (
+        <div className="flex items-center justify-between gap-3">
+          <div className="min-w-0 flex-1">
+            <p className="text-[10px] text-slate-400 uppercase tracking-wide">Website / Page Links</p>
+            <p className="text-[11px] text-slate-700 truncate max-w-[120px]">{links[0].replace(/^https?:\/\//, "")}{links.length > 1 ? ` +${links.length - 1}` : ""}</p>
+          </div>
+          <span className="shrink-0 text-[11px] font-medium text-slate-500">View details</span>
+        </div>
+      )}
+    </article>
+  );
+}
+
 export default function AdAccountRequestPage() {
   const { user, loading: authLoading } = useAuth();
   const { notifSeq, markReadByRef } = useUserAlerts();
@@ -392,17 +454,16 @@ export default function AdAccountRequestPage() {
   }
 
   return (
-    <div className="min-w-0 space-y-5 sm:space-y-6">
+    <div className="min-w-0 space-y-6 sm:space-y-8">
       <div aria-live="polite" className="sr-only">{notice}</div>
 
-      {/* Breadcrumb + composer actions */}
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <h1 className="text-xs sm:text-sm font-semibold text-slate-800">
-          <Link href="/user-dashboard" className="inline-flex items-center gap-1 rounded-md px-1 py-1 transition hover:text-slate-950 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#E24B0B]">
-            <ChevronLeft size={14} aria-hidden="true" /> Request Ad Account
-          </Link>
-        </h1>
-        <div className="flex flex-wrap items-center gap-1.5">
+      {/* Page header */}
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 sm:gap-4">
+        <div className="min-w-0">
+          <h1 className="text-xl sm:text-2xl font-bold text-slate-900">Request Ad Account</h1>
+          <p className="text-xs sm:text-sm text-slate-600 mt-1">Submit a request for a new ad account.</p>
+        </div>
+        <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
           <button type="button" onClick={handleAddAnother} className={`${toolbarButton} flex-1 sm:flex-initial justify-center`}>
             <Plus size={13} aria-hidden="true" /> <span className="hidden sm:inline">Add another request</span>
           </button>
@@ -419,6 +480,21 @@ export default function AdAccountRequestPage() {
           </button>
         </div>
       </div>
+
+      {/* Composer errors — wrapping flex banner */}
+      {(platformsError || productTypesError) && (
+        <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs text-red-700 sm:text-sm">
+          <span className="min-w-0 flex-1 break-words">
+            {platformsError ? `Platforms: ${platformsError}` : ""}
+            {platformsError && productTypesError ? " · " : ""}
+            {productTypesError ? `Product types: ${productTypesError}` : ""}
+          </span>
+          <button type="button" onClick={() => { loadPlatforms(); loadProductTypes(); }}
+            className="shrink-0 rounded-lg border border-red-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-red-700 transition hover:bg-red-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-300">
+            Retry
+          </button>
+        </div>
+      )}
 
       {/* Request composer */}
       <form id="ad-account-request-form" ref={formRef} onSubmit={handleSubmit} noValidate className="overflow-hidden rounded-xl border border-[#E4E4EC] bg-white">
@@ -613,8 +689,7 @@ export default function AdAccountRequestPage() {
                             type="button"
                             onClick={() => removeWebsiteLink(index)}
                             className="inline-flex h-[40px] sm:h-[34px] w-[40px] sm:w-[38px] shrink-0 items-center justify-center rounded-md border border-[#DCDCE5] text-slate-500 transition hover:bg-slate-50 hover:text-slate-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#E24B0B]"
-                            aria-label={`Remove website or page link ${index + 1}`}
-                          >
+                            aria-label={`Remove website or page link ${index + 1}`}>
                             <X size={15} aria-hidden="true" />
                           </button>
                         )}
@@ -623,8 +698,7 @@ export default function AdAccountRequestPage() {
                             type="button"
                             onClick={addWebsiteLink}
                             className="inline-flex h-[40px] sm:h-[34px] w-[40px] sm:w-[38px] shrink-0 items-center justify-center rounded-md border border-[#DCDCE5] bg-white text-slate-700 transition hover:bg-slate-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#E24B0B]"
-                            aria-label="Add another website or page link"
-                          >
+                            aria-label="Add another website or page link">
                             <Plus size={16} aria-hidden="true" />
                           </button>
                         )}
@@ -652,11 +726,12 @@ export default function AdAccountRequestPage() {
         </div>
 
         {listError ? (
-          <div className="px-4 sm:px-5 py-10 sm:py-12 text-center" role="alert">
-            <AlertCircle className="mx-auto text-rose-500" size={26} aria-hidden="true" />
-            <p className="mt-3 text-sm font-medium text-slate-800">We couldn&apos;t load your requests.</p>
-            <p className="mt-1 text-xs text-slate-500">{listError}</p>
-            <button type="button" onClick={() => loadRequests(page)} className="mt-4 rounded-xl border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-700 hover:border-amber-400">Try again</button>
+          <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs text-red-700 sm:text-sm">
+            <span className="min-w-0 flex-1 break-words">{listError}</span>
+            <button type="button" onClick={() => loadRequests(page)}
+              className="shrink-0 rounded-lg border border-red-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-red-700 transition hover:bg-red-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-300">
+              Try again
+            </button>
           </div>
         ) : listLoading && requests.length === 0 ? (
           <div className="flex items-center justify-center gap-2 px-4 sm:px-5 py-10 sm:py-14 text-sm text-slate-500" role="status"><Loader2 className="animate-spin" size={18} aria-hidden="true" /> Loading requests…</div>
@@ -670,8 +745,21 @@ export default function AdAccountRequestPage() {
         ) : (
           <>
             {listLoading && <div className="h-0.5 w-full animate-pulse bg-amber-300" aria-hidden="true" />}
-            <div className="overflow-x-auto">
-              <table className="min-w-[1100px] w-full text-xs sm:text-sm">
+
+            {/* Mobile Compact Card View (< md) */}
+            <div className="md:hidden divide-y divide-slate-100">
+              {listLoading ? (
+                Array.from({ length: 5 }).map((_, i) => <SkeletonRequestCard key={i} />)
+              ) : (
+                requests.map((request) => (
+                  <RequestCard key={String(request._id)} request={request} onOpen={openDetails} />
+                ))
+              )}
+            </div>
+
+            {/* Tablet & Desktop Table View (md+) */}
+            <div className="hidden md:block overflow-x-auto">
+              <table className="w-full min-w-[900px] border-collapse text-xs sm:text-sm text-left">
                 <thead className="border-b border-slate-200 bg-white">
                   <tr>
                     {["Platform", "Ad Account Name", "Monthly Budget", "Product Type", "Product", "Business Manager ID", "Website / Page Links", "Request Date", "Status", "Actions"].map((h) => (
@@ -709,6 +797,7 @@ export default function AdAccountRequestPage() {
                 </tbody>
               </table>
             </div>
+
             <div className="border-t border-slate-100 px-4 sm:px-5 py-2 sm:py-3">
               <Pagination page={page} totalPages={totalPages} onPageChange={setPage} />
             </div>
@@ -744,8 +833,7 @@ export default function AdAccountRequestPage() {
               </div>
 
               <dl className="grid grid-cols-1 gap-x-4 gap-y-3 sm:grid-cols-2">
-                {[
-                  ["Platform", selected.platform],
+                {[["Platform", selected.platform],
                   ["Ad Account Name", selected.adAccountName],
                   ["Monthly Budget", `$${Number(selected.monthlyBudget || 0).toFixed(2)}`],
                   ["Product Type", selected.productType],

@@ -1,18 +1,47 @@
 "use client";
 
 import { memo, useCallback, useEffect, useState } from "react";
+import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useAuth } from "@/app/Component/Auth/AuthProvider";
 import { formatDateTime } from "@/lib/dateFormat";
 
 function SkeletonRow() {
   return (
     <tr className="animate-pulse">
-      <td className="px-4 py-3"><div className="h-3 w-28 bg-slate-200 rounded" /></td>
-      <td className="px-4 py-3"><div className="h-5 w-16 bg-slate-200 rounded-full" /></td>
-      <td className="px-4 py-3 text-right"><div className="h-4 w-16 bg-slate-200 rounded ml-auto" /></td>
-      <td className="px-4 py-3 text-right"><div className="h-4 w-16 bg-slate-200 rounded ml-auto" /></td>
-      <td className="px-4 py-3 hidden md:table-cell"><div className="h-3 w-40 bg-slate-200 rounded" /></td>
+      <td className="px-4 py-3 sm:px-6 sm:py-3.5"><div className="h-3 w-28 bg-slate-200 rounded" /></td>
+      <td className="px-4 py-3 sm:px-6 sm:py-3.5"><div className="h-5 w-16 bg-slate-200 rounded-full" /></td>
+      <td className="px-4 py-3 sm:px-6 sm:py-3.5 text-right"><div className="h-4 w-16 bg-slate-200 rounded ml-auto" /></td>
+      <td className="px-4 py-3 sm:px-6 sm:py-3.5 text-right"><div className="h-4 w-16 bg-slate-200 rounded ml-auto" /></td>
+      <td className="px-4 py-3 sm:px-6 sm:py-3.5 hidden md:table-cell"><div className="h-3 w-40 bg-slate-200 rounded" /></td>
     </tr>
+  );
+}
+
+function SkeletonCard() {
+  return (
+    <article className="animate-pulse p-3.5 space-y-2.5">
+      <div className="flex items-start justify-between gap-2">
+        <div className="min-w-0 flex-1">
+          <div className="h-3 w-32 bg-slate-200 rounded" />
+          <div className="mt-1 h-3 w-16 bg-slate-200 rounded" />
+        </div>
+        <div className="flex shrink-0 items-end gap-2">
+          <div className="h-5 w-16 bg-slate-200 rounded-full" />
+          <div className="h-4 w-16 bg-slate-200 rounded ml-auto" />
+        </div>
+      </div>
+      <div className="grid grid-cols-3 gap-2 rounded-lg bg-slate-50/80 px-2.5 py-2 text-[11px]">
+        <div>
+          <div className="h-3 w-24 bg-slate-200 rounded" />
+        </div>
+        <div>
+          <div className="h-3 w-24 bg-slate-200 rounded" />
+        </div>
+        <div className="text-right">
+          <div className="h-3 w-20 bg-slate-200 rounded" />
+        </div>
+      </div>
+    </article>
   );
 }
 
@@ -25,18 +54,50 @@ const formatMoney = (val) => {
 const LogRow = memo(function LogRow({ log }) {
   return (
     <tr key={log._id} className="hover:bg-slate-50/50 transition">
-      <td className="px-4 py-3 text-xs text-slate-500 whitespace-nowrap">{formatDateTime(log.createdAt)}</td>
-      <td className="px-4 py-3">
+      <td className="px-4 py-3 sm:px-6 sm:py-3.5 text-xs text-slate-500 whitespace-nowrap sm:text-sm">{formatDateTime(log.createdAt)}</td>
+      <td className="px-4 py-3 sm:px-6 sm:py-3.5">
         <span className={`px-2.5 py-0.5 rounded-full text-xs font-medium capitalize ${log.type === 'deposit' ? 'bg-emerald-50 text-emerald-700' : log.type === 'withdrawal' ? 'bg-red-50 text-red-700' : log.type === 'payment' ? 'bg-blue-50 text-blue-700' : 'bg-slate-50 text-slate-600'}`}>{log.type}</span>
       </td>
-      <td className={`px-4 py-3 text-right font-bold whitespace-nowrap ${Number(log.amount) >= 0 ? 'text-emerald-600' : 'text-red-600'}`}>
+      <td className={`px-4 py-3 sm:px-6 sm:py-3.5 text-right font-bold whitespace-nowrap sm:text-sm ${Number(log.amount) >= 0 ? 'text-emerald-600' : 'text-red-600'}`}>
         {Number(log.amount) >= 0 ? '+' : ''}${formatMoney(log.amount)}
       </td>
-      <td className="px-4 py-3 text-right text-slate-900 font-medium whitespace-nowrap">${formatMoney(log.balanceAfter)}</td>
-      <td className="px-4 py-3 text-xs text-slate-500 hidden md:table-cell max-w-[250px] truncate">{log.description || '-'}</td>
+      <td className="px-4 py-3 sm:px-6 sm:py-3.5 text-right text-slate-900 font-medium whitespace-nowrap sm:text-sm">${formatMoney(log.balanceAfter)}</td>
+      <td className="px-4 py-3 sm:px-6 sm:py-3.5 text-xs text-slate-500 hidden md:table-cell max-w-[250px] truncate sm:text-sm">{log.description || '-'}</td>
     </tr>
   );
 });
+
+function LogCard({ log }) {
+  const isPositive = Number(log.amount) >= 0;
+  const badgeClass = log.type === 'deposit' ? 'bg-emerald-50 text-emerald-700' : log.type === 'withdrawal' ? 'bg-red-50 text-red-700' : log.type === 'payment' ? 'bg-blue-50 text-blue-700' : 'bg-slate-50 text-slate-600';
+  return (
+    <article className="p-3.5 space-y-2.5">
+      <div className="flex items-start justify-between gap-2">
+        <div className="min-w-0 flex-1">
+          <p className="text-xs text-slate-500 whitespace-nowrap sm:text-sm">{formatDateTime(log.createdAt)}</p>
+        </div>
+        <div className="flex shrink-0 items-end gap-2">
+          <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-medium capitalize ${badgeClass}`}>{log.type}</span>
+          <span className={`text-right font-bold tabular-nums text-[13px] sm:text-base ${isPositive ? 'text-emerald-600' : 'text-red-600'}`}>{isPositive ? '+' : ''}${formatMoney(log.amount)}</span>
+        </div>
+      </div>
+      <div className="grid grid-cols-3 gap-2 rounded-lg bg-slate-50/80 px-2.5 py-2 text-[11px]">
+        <div>
+          <span className="block text-[10px] text-slate-400 uppercase tracking-wide">Balance After</span>
+          <span className="font-semibold text-slate-900 tabular-nums">${formatMoney(log.balanceAfter)}</span>
+        </div>
+        <div>
+          <span className="block text-[10px] text-slate-400 uppercase tracking-wide">Type</span>
+          <span className="font-medium text-slate-700 capitalize">{log.type}</span>
+        </div>
+        <div className="text-right">
+          <span className="block text-[10px] text-slate-400 uppercase tracking-wide">Reference</span>
+          <span className="font-medium text-slate-700 truncate max-w-[90px]">{log.description || '—'}</span>
+        </div>
+      </div>
+    </article>
+  );
+}
 
 export default function BalanceHistoryPage() {
   const { user, loading: authLoading } = useAuth();
@@ -73,57 +134,88 @@ export default function BalanceHistoryPage() {
   if (authLoading) return <div className="max-w-7xl mx-auto px-4 py-10 text-slate-600 font-medium">Loading...</div>;
 
   return (
-    <div className="max-w-7xl mx-auto px-4 py-8">
-      <div className="mb-8 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-        <div>
-          <p className="text-sm text-slate-500 font-medium uppercase tracking-wider">Balance</p>
-          <h1 className="text-3xl font-bold text-slate-900 mt-0.5">Balance History</h1>
-          <p className="text-sm text-slate-600 mt-1">Complete transaction history ({totalLogs} entries).</p>
+    <div className="min-w-0 space-y-6 sm:space-y-8">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 sm:gap-4">
+        <div className="min-w-0">
+          <p className="text-xs font-semibold uppercase tracking-wider text-slate-500 sm:text-sm">Balance</p>
+          <h1 className="text-xl font-bold text-slate-900 sm:text-2xl mt-0.5">Balance History</h1>
+          <p className="text-xs text-slate-600 mt-1 sm:text-sm">Complete transaction history ({totalLogs} entries).</p>
         </div>
-        <select value={typeFilter} onChange={(e) => { setTypeFilter(e.target.value); setPage(1); }}
-          className="rounded-xl border border-slate-200 px-4 py-2.5 text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-orange-500/30 bg-white">
-          <option value="">All Types</option>
-          <option value="deposit">Deposit</option>
-          <option value="payment">Payment</option>
-          <option value="refund">Refund</option>
-          <option value="admin">Admin Adjustment</option>
-        </select>
+        <div className="min-w-[150px] w-full sm:w-auto">
+          <select value={typeFilter} onChange={(e) => { setTypeFilter(e.target.value); setPage(1); }}
+            className="w-full rounded-xl border border-slate-200 px-4 py-2.5 text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-orange-500/30 bg-white">
+            <option value="">All Types</option>
+            <option value="deposit">Deposit</option>
+            <option value="payment">Payment</option>
+            <option value="refund">Refund</option>
+            <option value="admin">Admin Adjustment</option>
+          </select>
+        </div>
       </div>
-      {error && <div className="bg-red-50 text-red-600 px-4 py-2 rounded-lg border border-red-200 text-sm mb-4">{error}</div>}
 
-      <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden mb-6">
-        <div className="overflow-x-auto">
-          <table className="w-full text-sm text-left">
+      {error && (
+        <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs text-red-700 sm:text-sm">
+          <span className="min-w-0 flex-1 break-words">{error}</span>
+          <button type="button" onClick={loadLogs}
+            className="shrink-0 rounded-lg border border-red-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-red-700 transition hover:bg-red-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-300">
+            Retry
+          </button>
+        </div>
+      )}
+
+      <section className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+        {/* Mobile Compact Card View (< md) */}
+        <div className="md:hidden divide-y divide-slate-100">
+          {isLoading ? (
+            Array.from({ length: 5 }).map((_, i) => <SkeletonCard key={i} />)
+          ) : logs.length === 0 ? (
+            <div className="px-4 py-10 sm:px-6 sm:py-12 text-center text-slate-500">No balance logs found.</div>
+          ) : (
+            logs.map((log) => <LogCard key={log._id} log={log} />)
+          )}
+        </div>
+
+        {/* Tablet & Desktop Table View (md+) */}
+        <div className="hidden md:block overflow-x-auto">
+          <table className="w-full min-w-[700px] border-collapse text-xs sm:text-sm text-left">
             <thead>
               <tr className="bg-slate-50 border-b border-slate-200">
-                <th className="px-4 py-3 font-semibold text-slate-600 uppercase text-[11px] tracking-wider">Date</th>
-                <th className="px-4 py-3 font-semibold text-slate-600 uppercase text-[11px] tracking-wider">Type</th>
-                <th className="px-4 py-3 font-semibold text-slate-600 uppercase text-[11px] tracking-wider text-right">Amount</th>
-                <th className="px-4 py-3 font-semibold text-slate-600 uppercase text-[11px] tracking-wider text-right">Balance After</th>
-                <th className="px-4 py-3 font-semibold text-slate-600 uppercase text-[11px] tracking-wider hidden md:table-cell">Description</th>
+                <th className="px-4 py-3 sm:px-6 sm:py-3.5 font-semibold text-slate-600 uppercase text-[11px] tracking-wider sm:text-[12px]">Date</th>
+                <th className="px-4 py-3 sm:px-6 sm:py-3.5 font-semibold text-slate-600 uppercase text-[11px] tracking-wider sm:text-[12px]">Type</th>
+                <th className="px-4 py-3 sm:px-6 sm:py-3.5 font-semibold text-slate-600 uppercase text-[11px] tracking-wider text-right sm:text-[12px]">Amount</th>
+                <th className="px-4 py-3 sm:px-6 sm:py-3.5 font-semibold text-slate-600 uppercase text-[11px] tracking-wider text-right sm:text-[12px]">Balance After</th>
+                <th className="px-4 py-3 sm:px-6 sm:py-3.5 font-semibold text-slate-600 uppercase text-[11px] tracking-wider hidden md:table-cell sm:text-[12px]">Description</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
               {isLoading ? (
                 Array.from({ length: 5 }).map((_, i) => <SkeletonRow key={i} />)
               ) : logs.length === 0 ? (
-                <tr><td colSpan={5} className="px-4 py-8 text-center text-slate-500">No balance logs found.</td></tr>
+                <tr><td colSpan={5} className="px-4 py-8 sm:px-6 sm:py-10 text-center text-slate-500">No balance logs found.</td></tr>
               ) : logs.map((log) => (
                 <LogRow key={log._id} log={log} />
               ))}
             </tbody>
           </table>
         </div>
-      </div>
+      </section>
 
       {!isLoading && totalPages > 1 && (
-        <div className="flex items-center justify-between gap-4">
-          <p className="text-sm text-slate-500">Page {page} of {totalPages}</p>
-          <div className="flex gap-2">
+        <div className="border-t border-slate-100 bg-slate-50/60 px-4 py-3 sm:px-6 sm:py-4 rounded-b-xl flex flex-wrap items-center justify-between gap-2 sm:gap-4">
+          <p className="text-xs text-slate-500 tabular-nums sm:text-sm">Page {page} of {totalPages}</p>
+          <div className="flex items-center gap-1.5">
             <button onClick={() => setPage(p => Math.max(1, p - 1))} disabled={page <= 1}
-              className="px-4 py-2 rounded-xl border border-slate-200 text-sm font-medium text-slate-700 bg-white hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed transition">Previous</button>
+              aria-label="Previous page of balance logs"
+              className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 transition hover:bg-slate-50 disabled:opacity-45 disabled:cursor-not-allowed">
+              <ChevronLeft size={14} />
+              <span className="hidden sm:inline">Previous</span>
+            </button>
             <button onClick={() => setPage(p => Math.min(totalPages, p + 1))} disabled={page >= totalPages}
-              className="px-4 py-2 rounded-xl border border-slate-200 text-sm font-medium text-slate-700 bg-white hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed transition">Next</button>
+              aria-label="Next page of balance logs"
+              className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 transition hover:bg-slate-50 disabled:opacity-45 disabled:cursor-not-allowed">
+              <span className="hidden sm:inline">Next</span>
+              <ChevronRight size={14} />
+            </button>
           </div>
         </div>
       )}

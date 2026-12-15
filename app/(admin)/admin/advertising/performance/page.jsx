@@ -15,7 +15,7 @@ import { useAdvertisingData } from "@/app/Component/Advertising/useAdvertising";
 
 const PerformanceChart = dynamic(
   () => import("@/app/Component/Advertising/charts").then((module) => module.PerformanceChart),
-  { loading: () => <div className="h-[260px] w-full animate-pulse rounded bg-slate-50" /> }
+  { loading: () => <div className="h-[220px] w-full animate-pulse rounded-b-xl bg-slate-50 sm:h-[280px] lg:h-[300px]" /> }
 );
 const BreakdownBars = dynamic(
   () => import("@/app/Component/Advertising/charts").then((module) => module.BreakdownBars),

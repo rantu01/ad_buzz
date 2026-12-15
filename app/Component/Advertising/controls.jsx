@@ -21,39 +21,39 @@ export const RANGE_OPTIONS = [
 export function DateRangeControl({ value, from, to, onChange, compact = false }) {
   const custom = value === "custom";
   return (
-    <div className="flex flex-wrap items-center gap-2">
-      <div className="relative inline-flex items-center">
+    <div className="flex min-w-0 flex-wrap items-center gap-2">
+      <div className="relative inline-flex min-w-0 items-center">
         <CalendarDays size={13} className="pointer-events-none absolute left-2.5 text-slate-400" />
         <select
           aria-label="Date range"
           value={value || "last_30d"}
           onChange={(e) => onChange({ range: e.target.value, from, to })}
-          className="h-8 appearance-none rounded-lg border border-slate-200 bg-white pl-7 pr-7 text-[11px] font-medium text-slate-600 outline-none hover:border-slate-300 focus:border-orange-400 focus:ring-2 focus:ring-orange-100"
+          className="h-9 max-w-full appearance-none rounded-lg border border-slate-200 bg-white pl-7 pr-7 text-[11px] font-medium text-slate-600 outline-none transition hover:border-slate-300 focus:border-orange-400 focus:ring-2 focus:ring-orange-100 sm:h-8"
         >
           {RANGE_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
         </select>
         <ChevronDown size={12} className="pointer-events-none absolute right-2 text-slate-400" />
       </div>
       {custom && (
-        <>
+        <div className="flex min-w-0 w-full flex-wrap items-center gap-2 sm:w-auto">
           <input
             type="date"
             aria-label="Start date"
             value={from || ""}
             onChange={(e) => onChange({ range: "custom", from: e.target.value, to })}
-            className="h-8 rounded-lg border border-slate-200 bg-white px-2 text-[11px] text-slate-600 outline-none focus:border-orange-400"
+            className="h-9 min-w-0 flex-1 rounded-lg border border-slate-200 bg-white px-2 text-[11px] text-slate-600 outline-none transition focus:border-orange-400 focus:ring-2 focus:ring-orange-100 sm:h-8 sm:flex-none"
           />
-          <span className="text-[11px] text-slate-400">to</span>
+          <span className="shrink-0 text-[11px] text-slate-400">to</span>
           <input
             type="date"
             aria-label="End date"
             value={to || ""}
             onChange={(e) => onChange({ range: "custom", from, to: e.target.value })}
-            className="h-8 rounded-lg border border-slate-200 bg-white px-2 text-[11px] text-slate-600 outline-none focus:border-orange-400"
+            className="h-9 min-w-0 flex-1 rounded-lg border border-slate-200 bg-white px-2 text-[11px] text-slate-600 outline-none transition focus:border-orange-400 focus:ring-2 focus:ring-orange-100 sm:h-8 sm:flex-none"
           />
-        </>
+        </div>
       )}
-      {!compact && <span className="hidden text-[10px] text-slate-400 sm:inline">Data from Meta Marketing API</span>}
+      {!compact && <span className="hidden text-[10px] text-slate-400 lg:inline">Data from Meta Marketing API</span>}
     </div>
   );
 }
@@ -64,10 +64,10 @@ export function RefreshButton({ onClick, loading, label = "Refresh" }) {
       type="button"
       onClick={onClick}
       disabled={loading}
-      className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-[11px] font-medium text-slate-600 shadow-sm transition hover:bg-slate-50 disabled:opacity-60"
+      className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-[11px] font-medium text-slate-600 shadow-sm transition hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-200 disabled:opacity-60 sm:h-8"
     >
       <RefreshCw size={13} className={loading ? "animate-spin" : ""} />
-      {label}
+      <span>{label}</span>
     </button>
   );
 }
@@ -189,8 +189,8 @@ export function AccountSelector({ accounts, value, onChange, label = "Ad account
     : label;
 
   return (
-    <div className="flex flex-wrap items-center gap-2">
-      <div className="relative inline-flex max-w-full items-center" ref={rootRef}>
+    <div className="flex min-w-0 flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
+      <div className="relative inline-flex w-full min-w-0 items-center sm:w-auto sm:max-w-full" ref={rootRef}>
         <button
           ref={triggerRef}
           type="button"
@@ -205,13 +205,13 @@ export function AccountSelector({ accounts, value, onChange, label = "Ad account
               if (!open) openMenu();
             }
           }}
-          className="flex h-9 max-w-[280px] items-center rounded-lg border border-slate-200 bg-white pl-3 pr-8 text-left text-[12px] font-medium text-slate-700 outline-none hover:border-slate-300 focus:border-orange-400 focus:ring-2 focus:ring-orange-100"
+          className="flex h-9 w-full min-w-0 items-center rounded-lg border border-slate-200 bg-white pl-3 pr-8 text-left text-[12px] font-medium text-slate-700 outline-none transition hover:border-slate-300 focus:border-orange-400 focus:ring-2 focus:ring-orange-100 sm:w-auto sm:max-w-[320px]"
         >
           <span className="min-w-0 truncate">{selected ? `${selected.name} · ${accountDisplayId(selected)}` : "Select an ad account"}</span>
           <ChevronDown size={13} className="pointer-events-none absolute right-2.5 shrink-0 text-slate-400" aria-hidden="true" />
         </button>
         {open && (
-          <div className="absolute left-0 top-full z-30 mt-1.5 w-[280px] max-w-[calc(100vw-2rem)] overflow-hidden rounded-lg border border-slate-200 bg-white shadow-lg">
+          <div className="absolute left-0 top-full z-30 mt-1.5 w-[min(320px,calc(100vw-2rem))] overflow-hidden rounded-lg border border-slate-200 bg-white shadow-lg">
             <div className="border-b border-slate-100 p-2">
               <div className="relative">
                 <Search size={13} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" aria-hidden="true" />
@@ -271,7 +271,7 @@ export function AccountSelector({ accounts, value, onChange, label = "Ad account
         )}
       </div>
       {selected && (
-        <div className="flex flex-wrap items-center gap-2 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5">
+        <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5">
           <StatusPill status={selected.status || selected.statusLabel || selected.accountStatus} health={selected.health} />
           <span className="text-[10px] text-slate-400">ID {accountDisplayId(selected)}</span>
           <span className="text-[10px] font-medium text-slate-500">{selected.currency || "USD"}</span>
@@ -294,7 +294,7 @@ export function SearchInput({ value, onChange, placeholder = "Search by name or 
         value={value || ""}
         onChange={(e) => onChange?.(e.target.value)}
         placeholder={placeholder}
-        className="h-8 w-full rounded-lg border border-slate-200 bg-white pl-7 pr-2 text-[11px] text-slate-600 outline-none placeholder:text-slate-400 focus:border-orange-400 focus:ring-2 focus:ring-orange-100"
+        className="h-9 w-full rounded-lg border border-slate-200 bg-white pl-7 pr-2 text-[11px] text-slate-600 outline-none transition placeholder:text-slate-400 focus:border-orange-400 focus:ring-2 focus:ring-orange-100 sm:h-8"
       />
     </div>
   );
@@ -308,7 +308,7 @@ export function MetricTabs({ options, value, onChange }) {
           key={o.value}
           type="button"
           onClick={() => onChange(o.value)}
-          className={`rounded-md px-2.5 py-1 text-[10px] font-medium transition ${value === o.value ? "bg-white text-slate-800 shadow-sm" : "text-slate-500 hover:text-slate-700"}`}
+          className={`inline-flex min-h-[30px] items-center whitespace-nowrap rounded-md px-2.5 py-1.5 text-[10px] font-medium transition sm:min-h-0 sm:py-1 ${value === o.value ? "bg-white text-slate-800 shadow-sm" : "text-slate-500 hover:text-slate-700"}`}
         >
           {o.label}
         </button>

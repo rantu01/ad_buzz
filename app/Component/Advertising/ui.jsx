@@ -50,14 +50,14 @@ export function formatDate(value, withTime = false) {
 
 export function Card({ children, className = "", title, action, icon: Icon }) {
   return (
-    <section className={`rounded-xl border border-slate-200 bg-white shadow-sm ${className}`}>
+    <section className={`min-w-0 rounded-xl border border-slate-200 bg-white shadow-sm sm:rounded-2xl ${className}`}>
       {(title || action) && (
-        <div className="flex items-center justify-between gap-3 border-b border-slate-100 px-4 py-3">
-          <div className="flex items-center gap-2">
-            {Icon && <Icon size={15} className="text-slate-400" />}
-            <h3 className="text-[13px] font-semibold text-slate-800">{title}</h3>
+        <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-slate-100 px-4 py-3 sm:px-5 sm:py-3.5">
+          <div className="flex min-w-0 flex-1 items-center gap-2">
+            {Icon && <Icon size={15} className="shrink-0 text-slate-400" />}
+            <h3 className="truncate text-[13px] font-semibold text-slate-800 sm:text-sm">{title}</h3>
           </div>
-          {action}
+          {action ? <div className="min-w-0 w-full sm:w-auto">{action}</div> : null}
         </div>
       )}
       {children}
@@ -77,18 +77,18 @@ export function MetricCard({ label, value, sub, icon: Icon, tone = "default", in
       initial={{ opacity: 0, y: 6 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.25, delay: Math.min(index * 0.03, 0.24) }}
-      className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm"
+      className="min-w-0 rounded-xl border border-slate-200 bg-white p-3 shadow-sm sm:rounded-2xl sm:p-4 lg:p-5"
     >
       <div className="flex items-start justify-between gap-2">
-        <p className="text-[11px] font-medium text-slate-500">{label}</p>
-        {Icon && <Icon size={15} className="text-slate-300" />}
+        <p className="min-w-0 text-[11px] font-medium leading-snug text-slate-500 sm:text-[12px]">{label}</p>
+        {Icon && <Icon size={15} className="mt-0.5 shrink-0 text-slate-300 sm:h-4 sm:w-4" />}
       </div>
       {loading ? (
-        <div className="mt-3 h-7 w-20 animate-pulse rounded bg-slate-100" />
+        <div className="mt-2.5 h-6 w-20 animate-pulse rounded bg-slate-100 sm:mt-3 sm:h-7" />
       ) : (
-        <p className={`mt-2 text-xl font-semibold tracking-tight ${toneClass}`}>{value ?? "—"}</p>
+        <p className={`mt-2 break-words text-base font-semibold leading-tight tracking-tight tabular-nums sm:text-xl lg:text-2xl ${toneClass}`}>{value ?? "—"}</p>
       )}
-      <p className="mt-1 truncate text-[10px] text-slate-400">{sub || "\u00a0"}</p>
+      <p className="mt-1.5 truncate text-[10px] leading-snug text-slate-400 sm:text-[11px]" title={typeof sub === "string" ? sub : undefined}>{sub || "\u00a0"}</p>
     </motion.div>
   );
 }
@@ -109,24 +109,24 @@ export function StatusPill({ status, health }) {
 
 export function EmptyState({ icon: Icon = Inbox, title = "Nothing here yet", message, compact = false }) {
   return (
-    <div className={`flex flex-col items-center justify-center text-center ${compact ? "py-8" : "py-14"}`}>
-      <span className="flex h-10 w-10 items-center justify-center rounded-full bg-slate-50 text-slate-400">
+    <div className={`flex flex-col items-center justify-center px-4 text-center ${compact ? "py-8 sm:py-10" : "py-12 sm:py-14"}`}>
+      <span className="flex h-10 w-10 items-center justify-center rounded-full bg-slate-50 text-slate-400 sm:h-11 sm:w-11">
         <Icon size={18} />
       </span>
-      <p className="mt-3 text-[13px] font-medium text-slate-700">{title}</p>
-      {message && <p className="mt-1 max-w-xs text-[11px] leading-5 text-slate-400">{message}</p>}
+      <p className="mt-3 text-[13px] font-medium text-slate-700 sm:text-sm">{title}</p>
+      {message && <p className="mt-1.5 max-w-xs text-[11px] leading-5 text-slate-400 sm:max-w-sm sm:text-xs">{message}</p>}
     </div>
   );
 }
 
 export function ErrorState({ message, onRetry }) {
   return (
-    <div className="flex flex-col items-center justify-center py-12 text-center">
-      <span className="flex h-10 w-10 items-center justify-center rounded-full bg-red-50 text-red-500"><AlertCircle size={18} /></span>
-      <p className="mt-3 text-[13px] font-semibold text-slate-800">Unable to load Meta data</p>
-      <p className="mt-1 max-w-md text-[11px] leading-5 text-slate-500">{message || "Meta API is unavailable or your token needs attention. No placeholder data is shown."}</p>
+    <div className="flex flex-col items-center justify-center px-4 py-10 text-center sm:py-12">
+      <span className="flex h-10 w-10 items-center justify-center rounded-full bg-red-50 text-red-500 sm:h-11 sm:w-11"><AlertCircle size={18} /></span>
+      <p className="mt-3 text-[13px] font-semibold text-slate-800 sm:text-sm">Unable to load Meta data</p>
+      <p className="mt-1.5 max-w-md text-[11px] leading-5 text-slate-500 sm:text-xs">{message || "Meta API is unavailable or your token needs attention. No placeholder data is shown."}</p>
       {onRetry && (
-        <button onClick={onRetry} className="mt-4 rounded-lg border border-slate-200 px-3 py-1.5 text-[11px] font-medium text-slate-600 hover:bg-slate-50">Try again</button>
+        <button onClick={onRetry} className="mt-4 inline-flex items-center rounded-lg border border-slate-200 bg-white px-3 py-2 text-[11px] font-medium text-slate-600 transition hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-200 sm:text-xs">Try again</button>
       )}
     </div>
   );
@@ -172,14 +172,14 @@ export function SkeletonMetric({ index = 0 }) {
       initial={{ opacity: 0, y: 6 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.25, delay: Math.min(index * 0.03, 0.24) }}
-      className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm"
+      className="min-w-0 rounded-xl border border-slate-200 bg-white p-3 shadow-sm sm:rounded-2xl sm:p-4 lg:p-5"
     >
       <div className="flex items-start justify-between gap-2">
-        <Skeleton h="4" w="16" className="text-slate-500" />
-        <Skeleton h="4" w="8" className="text-slate-300" />
+        <div className="h-3.5 w-16 animate-pulse rounded bg-slate-100 sm:h-4" />
+        <div className="h-3.5 w-3.5 animate-pulse rounded bg-slate-100 sm:h-4 sm:w-4" />
       </div>
-      <div className="mt-3 h-7 w-20 animate-pulse rounded bg-slate-100" />
-      <p className="mt-1 h-4 w-3/4 animate-pulse rounded bg-slate-100" />
+      <div className="mt-2.5 h-6 w-20 animate-pulse rounded bg-slate-100 sm:mt-3 sm:h-7" />
+      <div className="mt-1.5 h-3 w-3/4 animate-pulse rounded bg-slate-100 sm:h-3.5" />
     </motion.div>
   );
 }

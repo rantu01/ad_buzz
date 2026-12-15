@@ -1,11 +1,11 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { Plus } from "lucide-react";
 import { useAuth } from "@/app/Component/Auth/AuthProvider";
 import { TICKET_STAGES, ticketStageLabel, ticketStageColor } from "@/lib/ticketStages";
 import { useUserAlerts } from "../components/UserAlertProvider";
 import Swal from "sweetalert2";
-import { Plus } from "lucide-react";
 import NewTicketModal from "./NewTicketModal";
 import Pagination from "@/app/Component/Pagination";
 import { formatDate, formatDateTime } from "@/lib/dateFormat";
@@ -19,6 +19,83 @@ function statusGroup(status) {
   if (s === "closed") return "solved";
   if (s === "support_agent_reply" || s === "replied") return "waiting";
   return "progress";
+}
+
+function SkeletonRow() {
+  return (
+    <tr className="animate-pulse">
+      <td className="px-4 py-3 sm:px-5 sm:py-3.5"><div className="h-3 w-20 bg-slate-200 rounded" /></td>
+      <td className="px-4 py-3 sm:px-5 sm:py-3.5"><div className="h-4 w-48 bg-slate-200 rounded" /></td>
+      <td className="px-4 py-3 sm:px-5 sm:py-3.5"><div className="h-4 w-32 bg-slate-200 rounded" /></td>
+      <td className="px-4 py-3 sm:px-5 sm:py-3.5"><div className="h-3 w-16 bg-slate-200 rounded-full" /></td>
+      <td className="px-4 py-3 sm:px-5 sm:py-3.5"><div className="h-3 w-32 bg-slate-200 rounded" /></td>
+    </tr>
+  );
+}
+
+function SkeletonTicketCard() {
+  return (
+    <article className="animate-pulse p-3.5 space-y-2.5">
+      <div className="flex items-start justify-between gap-2">
+        <div className="min-w-0 flex-1">
+          <div className="h-3 w-20 bg-slate-200 rounded" />
+          <div className="mt-1 h-3 w-3/4 bg-slate-200 rounded" />
+        </div>
+        <div className="h-7 w-20 shrink-0 rounded-full bg-slate-200" />
+      </div>
+      <div className="h-3 w-1/3 bg-slate-200 rounded" />
+      <div className="flex items-center justify-between gap-3">
+        <div className="min-w-0 flex-1">
+          <div className="h-3 w-32 bg-slate-200 rounded" />
+        </div>
+        <div className="h-5 w-5 shrink-0 rounded-full bg-slate-200" />
+      </div>
+    </article>
+  );
+}
+
+function TicketCard({ ticket, onOpen }) {
+  const isUnread = Boolean(ticket.unread);
+  const about =
+    ticket.adAccounts && ticket.adAccounts.length
+      ? ticket.adAccounts.map((a) => a.name).filter(Boolean).join(", ")
+      : ticket.adAccountName || "General";
+  return (
+    <article
+      onClick={() => onOpen(ticket)}
+      className="p-3.5 space-y-2.5 cursor-pointer transition-colors hover:bg-slate-50/50"
+    >
+      <div className="flex items-start justify-between gap-2">
+        <div className="min-w-0 flex-1">
+          <p className="text-[11px] font-mono text-slate-400">{ticket.ticketId}</p>
+          <p className="mt-0.5 truncate text-[13px] font-medium text-slate-900" title={ticket.subject}>
+            {ticket.subject}
+          </p>
+        </div>
+        <span
+          className={`shrink-0 inline-block rounded-full px-2.5 py-0.5 text-xs font-medium ${ticketStageColor(ticket.status)} whitespace-nowrap`}
+        >
+          {ticketStageLabel(ticket.status)}
+        </span>
+      </div>
+      {about && (
+        <p className="text-[11px] text-slate-500 truncate">
+          About: {about}
+        </p>
+      )}
+      <div className="flex items-center justify-between gap-3">
+        <div className="min-w-0 flex-1">
+          <p className="text-[10px] text-slate-400 uppercase tracking-wide">Last update</p>
+          <p className="text-[11px] text-slate-600 truncate">{formatDate(ticket.updatedAt || ticket.createdAt)}</p>
+        </div>
+        {isUnread && (
+          <span className="shrink-0 flex h-5 w-5 items-center justify-center rounded-full bg-blue-600 text-[10px] font-bold text-white" aria-label="Unread">
+            •
+          </span>
+        )}
+      </div>
+    </article>
+  );
 }
 
 export default function SupportTicketsPage() {
@@ -217,60 +294,98 @@ export default function SupportTicketsPage() {
   if (authLoading) return <div className="max-w-7xl mx-auto px-4 py-10 text-slate-600 font-medium">Loading...</div>;
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 sm:space-y-8">
       {/* Page header */}
-      <div className="flex items-center justify-between">
-        <h1 className="text-xl font-bold text-slate-900">Support Tickets</h1>
-        <button
-          type="button"
-          onClick={() => setShowForm(true)}
-          className="inline-flex items-center gap-1.5 rounded-xl bg-[#F59E0B] px-4 py-2 text-sm font-semibold text-white hover:bg-[#D9910A] transition"
-        >
-          <Plus size={16} /> New Ticket
-        </button>
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 sm:gap-4">
+        <div className="min-w-0">
+          <h1 className="text-xl sm:text-2xl font-bold text-slate-900">Support Tickets</h1>
+        </div>
+        <div className="shrink-0">
+          <button
+            type="button"
+            onClick={() => setShowForm(true)}
+            className="inline-flex items-center gap-1.5 w-full sm:w-auto justify-center sm:justify-start shrink-0 rounded-xl bg-[#F59E0B] px-4 sm:px-5 py-2 sm:py-2.5 text-sm font-semibold text-white hover:bg-[#D9910A] transition"
+          >
+            <Plus size={16} /> New Ticket
+          </button>
+        </div>
       </div>
 
-      {/* Statistics */}
-      <div className="flex flex-wrap overflow-hidden rounded-2xl border border-slate-200 bg-white divide-x divide-slate-200">
+      {/* Error banner — wrapping flex row; message wraps, Retry stays reachable */}
+      {error && (
+        <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs text-red-700 sm:text-sm">
+          <span className="min-w-0 flex-1 break-words">{error}</span>
+          <button type="button" onClick={loadTickets}
+            className="shrink-0 rounded-lg border border-red-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-red-700 transition hover:bg-red-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-300">
+            Retry
+          </button>
+        </div>
+      )}
+
+      {/* Statistics — responsive KPI summary cards */}
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 sm:gap-4">
         {[
           { label: "Opened", count: opened, desc: "All time" },
           { label: "Waiting for you", count: waiting, desc: "Nothing needed" },
           { label: "In progress", count: inProgress, desc: "We're on it" },
           { label: "Solved", count: solved, desc: "Done" },
         ].map((s) => (
-          <div key={s.label} className="min-w-[50%] flex-1 px-5 py-4 text-center md:min-w-0">
-            <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">{s.label}</p>
-            <p className="mt-1 text-2xl font-bold text-slate-900">{s.count}</p>
-            <p className="text-xs text-slate-400">{s.desc}</p>
+          <div key={s.label} className="min-w-0 rounded-xl sm:rounded-2xl border border-slate-200 bg-white p-3 sm:p-4 shadow-sm">
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-[11px] sm:text-[13px] lg:text-sm font-semibold uppercase tracking-wider text-slate-500">{s.label}</p>
+              <span className="flex h-7 w-7 sm:h-9 sm:w-9 items-center justify-center rounded-lg bg-amber-50 text-amber-600 shrink-0">
+                <Plus size={18} className="w-5 h-5 sm:w-6 sm:h-6" />
+              </span>
+            </div>
+            <p className="mt-2 sm:mt-3 text-base sm:text-xl lg:text-2xl font-bold text-slate-900 tabular-nums break-words">{s.count}</p>
+            <p className="mt-1 text-xs sm:text-sm text-slate-400">{s.desc}</p>
           </div>
         ))}
       </div>
 
-      {/* Table */}
-      <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
-        <div className="overflow-x-auto">
-          <table className="min-w-full text-sm">
-            <thead className="border-b border-slate-200 bg-white">
-              <tr>
-                <th className="px-5 py-3 text-left text-xs font-bold uppercase tracking-wide text-slate-500">Ticket</th>
-                <th className="px-5 py-3 text-left text-xs font-bold uppercase tracking-wide text-slate-500">Subject</th>
-                <th className="px-5 py-3 text-left text-xs font-bold uppercase tracking-wide text-slate-500">About</th>
-                <th className="px-5 py-3 text-left text-xs font-bold uppercase tracking-wide text-slate-500">Status</th>
-                <th className="px-5 py-3 text-left text-xs font-bold uppercase tracking-wide text-slate-500">Last update</th>
+      {/* Ticket list */}
+      <section className="rounded-xl sm:rounded-2xl border border-slate-200 bg-white shadow-sm overflow-hidden">
+        {/* Mobile Compact Card View (< md) */}
+        <div className="md:hidden divide-y divide-slate-100">
+          {loading ? (
+            Array.from({ length: 5 }).map((_, i) => <SkeletonTicketCard key={i} />)
+          ) : paginatedTickets.length === 0 ? (
+            <div className="px-4 py-12 sm:px-6 sm:py-16 text-center">
+              <p className="text-sm font-semibold text-slate-900">No tickets yet</p>
+              <p className="mt-1 text-sm text-slate-500">Open a ticket whenever you need help and our team will reply here.</p>
+              <button
+                type="button"
+                onClick={() => setShowForm(true)}
+                className="mt-4 inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50"
+              >
+                <Plus size={14} /> Open ticket
+              </button>
+            </div>
+          ) : (
+            paginatedTickets.map((t) => (
+              <TicketCard key={t._id} ticket={t} onOpen={openTicket} />
+            ))
+          )}
+        </div>
+
+        {/* Tablet & Desktop Table View (md+) */}
+        <div className="hidden md:block overflow-x-auto">
+          <table className="w-full min-w-[700px] border-collapse text-left text-xs sm:text-sm">
+            <thead>
+              <tr className="border-b border-slate-200 bg-slate-50">
+                <th className="px-4 sm:px-5 py-2.5 sm:py-3 text-left text-[11px] sm:text-xs font-bold uppercase tracking-wide text-slate-500 whitespace-nowrap shrink-0 min-w-[90px]">Ticket</th>
+                <th className="px-4 sm:px-5 py-2.5 sm:py-3 text-left text-[11px] sm:text-xs font-bold uppercase tracking-wide text-slate-500">Subject</th>
+                <th className="px-4 sm:px-5 py-2.5 sm:py-3 text-left text-[11px] sm:text-xs font-bold uppercase tracking-wide text-slate-500 shrink-0 min-w-[120px]">About</th>
+                <th className="px-4 sm:px-5 py-2.5 sm:py-3 text-left text-[11px] sm:text-xs font-bold uppercase tracking-wide text-slate-500 whitespace-nowrap shrink-0 min-w-[80px]">Status</th>
+                <th className="px-4 sm:px-5 py-2.5 sm:py-3 text-left text-[11px] sm:text-xs font-bold uppercase tracking-wide text-slate-500 whitespace-nowrap shrink-0 min-w-[110px]">Last update</th>
               </tr>
             </thead>
-            <tbody>
+            <tbody className="divide-y divide-slate-100">
               {loading ? (
-                <tr>
-                  <td colSpan={5} className="px-5 py-10 text-center text-slate-500">Loading...</td>
-                </tr>
-              ) : error ? (
-                <tr>
-                  <td colSpan={5} className="px-5 py-10 text-center text-red-500">{error}</td>
-                </tr>
+                Array.from({ length: 5 }).map((_, i) => <SkeletonRow key={i} />)
               ) : paginatedTickets.length === 0 ? (
                 <tr>
-                  <td colSpan={5} className="px-5 py-16">
+                  <td colSpan={5} className="px-4 sm:px-5 py-10">
                     <div className="mx-auto flex max-w-sm flex-col items-center text-center">
                       <p className="text-sm font-semibold text-slate-900">No tickets yet</p>
                       <p className="mt-1 text-sm text-slate-500">Open a ticket whenever you need help and our team will reply here.</p>
@@ -289,52 +404,55 @@ export default function SupportTicketsPage() {
                   <tr
                     key={t._id}
                     onClick={() => openTicket(t)}
-                    className="cursor-pointer border-t border-slate-100 transition hover:bg-slate-50"
+                    className="cursor-pointer transition-colors hover:bg-slate-50"
                   >
-                    <td className="px-5 py-3 font-medium text-slate-900">{t.ticketId}</td>
-                    <td className="px-5 py-3 text-slate-700">{t.subject}</td>
-                    <td className="px-5 py-3 text-slate-600">{(t.adAccounts && t.adAccounts.length ? t.adAccounts.map((a) => a.name).filter(Boolean).join(", ") : t.adAccountName) || "General"}</td>
-                    <td className="px-5 py-3">
-                      <span className={`inline-block rounded-full px-2.5 py-0.5 text-xs font-medium ${ticketStageColor(t.status)}`}>
+                    <td className="px-4 sm:px-5 py-2.5 sm:py-3 font-medium text-slate-900 whitespace-nowrap min-w-[90px]">{t.ticketId}</td>
+                    <td className="px-4 sm:px-5 py-2.5 sm:py-3 text-slate-700">{t.subject}</td>
+                    <td className="px-4 sm:px-5 py-2.5 sm:py-3 text-slate-600 break-words min-w-0">{t.adAccounts && t.adAccounts.length ? t.adAccounts.map((a) => a.name).filter(Boolean).join(", ") : t.adAccountName || "General"}</td>
+                    <td className="px-4 sm:px-5 py-2.5 sm:py-3 shrink-0">
+                      <span className={`inline-block rounded-full px-2.5 py-0.5 text-xs font-medium ${ticketStageColor(t.status)} whitespace-nowrap`}>
                         {ticketStageLabel(t.status)}
                       </span>
                     </td>
-                    <td className="px-5 py-3 text-slate-500">{formatDate(t.updatedAt || t.createdAt)}</td>
+                    <td className="px-4 sm:px-5 py-2.5 sm:py-3 text-slate-500 whitespace-nowrap min-w-[110px]">{formatDate(t.updatedAt || t.createdAt)}</td>
                   </tr>
                 ))
               )}
             </tbody>
           </table>
         </div>
-        <div className="border-t border-slate-100 px-5 py-3">
+      </section>
+
+      {!loading && !error && totalPages > 1 && (
+        <div className="border-t border-slate-100 px-4 sm:px-5 py-3 sm:py-3.5">
           <Pagination page={safePage} totalPages={totalPages} onPageChange={setPage} />
         </div>
-      </div>
+      )}
 
       {/* Ticket detail */}
       {selected && (
-        <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-          <div className="mb-4 flex items-center justify-between">
+        <div className="rounded-xl sm:rounded-2xl border border-slate-200 bg-white shadow-sm p-4 sm:p-6">
+          <div className="mb-3 sm:mb-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 sm:gap-3">
             <h2 className="text-lg font-bold text-slate-900">{selected.subject}</h2>
             <span className={`inline-block rounded-full px-2.5 py-0.5 text-xs font-medium ${ticketStageColor(selected.status)}`}>
               {ticketStageLabel(selected.status)}
             </span>
           </div>
-          <p className="text-xs text-slate-500 mb-3">
+          <p className="text-xs sm:text-sm text-slate-500 mb-2.5 sm:mb-3">
             Ticket Id: {selected.ticketId} &middot; From: {selected.email} &middot; {formatDateTime(selected.createdAt)}
           </p>
           {((selected.adAccounts && selected.adAccounts.length) || selected.adAccountName) && (
-            <p className="text-xs text-amber-600 mb-3 font-medium">
+            <p className="text-xs sm:text-sm text-amber-600 mb-2.5 sm:mb-3 font-medium">
               Ad Account: {(selected.adAccounts && selected.adAccounts.length
                 ? selected.adAccounts.map((a) => a.name || a.metaAccountId).filter(Boolean).join(", ")
                 : selected.adAccountName)}
             </p>
           )}
-          <p className="text-sm text-slate-700 bg-slate-50 rounded-xl p-4">{selected.message}</p>
+          <p className="text-sm text-slate-700 bg-slate-50 rounded-xl p-4 sm:p-5">{selected.message}</p>
 
           {Array.isArray(selected.attachments) && selected.attachments.length > 0 && (
-            <div className="mt-3">
-              <h3 className="text-sm font-semibold text-slate-700 mb-2">Attachments ({selected.attachments.length})</h3>
+            <div className="mt-3 sm:mt-4">
+              <h3 className="text-sm font-semibold text-slate-700 mb-2.5 sm:mb-3">Attachments ({selected.attachments.length})</h3>
               <div className="flex flex-wrap gap-2">
                 {selected.attachments.map((a) => {
                   const url = `/api/support-tickets/attachments?ticketId=${encodeURIComponent(selected._id)}&attachmentId=${encodeURIComponent(a.id)}&uid=${encodeURIComponent(user.uid)}`;
@@ -354,7 +472,8 @@ export default function SupportTicketsPage() {
                         }}
                         className="overflow-hidden rounded-xl border border-slate-200 bg-white"
                       >
-                        <img src={url} alt={a.name} className="h-24 w-24 object-cover" />
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img src={url} alt={a.name} className="h-20 w-20 sm:h-24 sm:w-24 object-cover" />
                       </button>
                     );
                   }
@@ -364,7 +483,7 @@ export default function SupportTicketsPage() {
                       href={url}
                       target="_blank"
                       rel="noreferrer"
-                      className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-700 hover:bg-slate-50"
+                      className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 sm:px-4 py-2 sm:py-2.5 text-sm text-slate-700 hover:bg-slate-50"
                     >
                       <span className="truncate">{a.name}</span>
                     </a>
@@ -374,15 +493,15 @@ export default function SupportTicketsPage() {
             </div>
           )}
 
-          <div className="mt-4">
-            <h3 className="text-sm font-semibold text-slate-700 mb-2">Replies ({selected.replies?.length || 0})</h3>
+          <div className="mt-4 sm:mt-5">
+            <h3 className="text-sm font-semibold text-slate-700 mb-2.5 sm:mb-3">Replies ({selected.replies?.length || 0})</h3>
             {(!selected.replies || selected.replies.length === 0) ? (
               <p className="text-sm text-slate-400">No replies yet.</p>
             ) : (
-              <div className="space-y-2 max-h-60 overflow-y-auto">
+              <div className="space-y-2 sm:space-y-3 max-h-60 sm:max-h-96 overflow-y-auto">
                 {selected.replies.map((r, i) => (
-                  <div key={i} className="rounded-xl bg-slate-50 p-3">
-                    <div className="flex items-center justify-between mb-1">
+                  <div key={i} className="rounded-xl bg-slate-50 p-3 sm:p-4">
+                    <div className="flex items-center justify-between mb-1 sm:mb-1.5">
                       <span className="text-xs font-semibold text-slate-700">{r.by} <span className="text-slate-400 font-normal">({r.role})</span></span>
                       <span className="text-[11px] text-slate-400">{formatDateTime(r.createdAt)}</span>
                     </div>
@@ -394,11 +513,11 @@ export default function SupportTicketsPage() {
           </div>
 
           {selected.status !== "closed" && (
-            <form onSubmit={handleReply} className="mt-4 space-y-2">
+            <form onSubmit={handleReply} className="mt-4 sm:mt-5 space-y-2 sm:space-y-3">
               <textarea value={replyText} onChange={(e) => setReplyText(e.target.value)} rows={3} placeholder="Type your reply..." disabled={sendingReply}
-                className="w-full rounded-xl border border-slate-200 px-4 py-3 text-sm text-slate-900 placeholder-slate-400 outline-none focus:ring-2 focus:ring-secondary/30 focus:border-secondary" />
+                className="w-full rounded-xl border border-slate-200 px-4 sm:px-5 py-3 sm:py-3.5 text-sm text-slate-900 placeholder-slate-400 outline-none focus:ring-2 focus:ring-secondary/30 focus:border-secondary" />
               <button type="submit" disabled={sendingReply || !replyText.trim()}
-                className="rounded-xl bg-[#F59E0B] px-5 py-2 text-sm font-semibold text-white hover:bg-[#D9910A] transition disabled:opacity-50">
+                className="w-full sm:w-auto rounded-xl bg-[#F59E0B] px-5 sm:px-6 py-2 sm:py-2.5 text-sm font-semibold text-white hover:bg-[#D9910A] transition disabled:opacity-50">
                 {sendingReply ? "Sending..." : "Send Reply"}
               </button>
             </form>
