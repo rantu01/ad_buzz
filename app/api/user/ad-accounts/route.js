@@ -3,6 +3,7 @@ import { getAdAccountsByUid, createAdAccount } from "@/lib/adAccountModel";
 import clientPromise from "@/lib/mongodb";
 import { META_AD_ACCOUNT_PROJECTION } from "@/lib/projections";
 import { computeRemainingBalance, remainingBalanceSource } from "@/lib/accountMath";
+import { latestSyncTimestamp } from "@/lib/syncMath";
 import { requireCustomer, requireAdmin } from "@/lib/apiAuth";
 import { PERMISSIONS, isStaffRole, hasPermission } from "@/lib/permissions";
 
@@ -119,7 +120,7 @@ export async function GET(request) {
           prepaidBalance: meta.prepaidBalance ?? acc.prepaidBalance ?? null,
           prepaidBalanceStatus: meta.prepaidBalanceStatus || acc.prepaidBalanceStatus || "unavailable",
           isPrepayAccount: meta.isPrepayAccount ?? acc.isPrepayAccount ?? null,
-          lastSyncedAt: meta.importedAt || acc.lastSyncedAt || null,
+          lastSyncedAt: latestSyncTimestamp(meta.importedAt, acc.lastSyncedAt),
           spent: typeof meta.amountSpent === "number" ? meta.amountSpent : acc.spent,
           lastTopUp: lastTopUps.get(String(acc._id)) || null,
         };

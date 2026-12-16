@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { checkManualThrottle } from "@/lib/metaApiService";
 import { getMetaAdAccounts, getSyncLogs } from "@/lib/metaSettingsModel";
-import { requestPrioritySync, getAutoFetchStatus } from "@/lib/autoMetaFetch";
+import { requestPrioritySync, getAutoFetchStatus, scheduleQueuedJobDrain } from "@/lib/autoMetaFetch";
 import { enqueueMetaSyncJob, getMetaSyncJobStatus } from "@/lib/metaSyncJobs";
 import { getSyncState, getMetaApiTelemetry } from "@/lib/metaSyncState";
 import { getClientCount, getChannelSubscriberCount } from "@/lib/sseManager";
@@ -54,6 +54,9 @@ export async function POST(request) {
         return NextResponse.json({ success: false, message: `Please wait ${throttle.waitSec}s before refreshing again.`, throttled: true }, { status: 429 });
       }
       const job = await enqueueMetaSyncJob({ type: "full_reconcile", source: "manual", priority: 5 });
+      // Run the queued job inline when no cron worker is configured. The
+      // worker lock + job lease make this safe alongside a real cron worker.
+      scheduleQueuedJobDrain();
       const accounts = await getMetaAdAccounts();
       return NextResponse.json({
         success: true,
@@ -63,6 +66,7 @@ export async function POST(request) {
         updated: 0,
         deleted: 0,
         queued: true,
+        dispatched: true,
         jobId: job.jobId,
       });
     }
@@ -86,7 +90,8 @@ export async function POST(request) {
         return NextResponse.json({ success: false, message: `Please wait ${throttle.waitSec}s before syncing again.`, throttled: true }, { status: 429 });
       }
       const job = await enqueueMetaSyncJob({ type: "spend_sync", source: "admin", priority: 2 });
-      return NextResponse.json({ success: true, queued: true, jobId: job.jobId, synced: 0, errors: 0 });
+      scheduleQueuedJobDrain();
+      return NextResponse.json({ success: true, queued: true, dispatched: true, jobId: job.jobId, synced: 0, errors: 0 });
     }
 
     if (action === "test-connection") {

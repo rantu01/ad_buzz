@@ -16,8 +16,15 @@ export default function useAdAccountRealtime({ uid, queryClient, queryKey, chann
     channels,
     onEvent: (type, data) => {
       if (type === "meta-status") {
-        setSyncing(data?.state === "syncing");
-        setSyncError(data?.state === "error" ? data?.lastError || "Meta synchronization failed" : "");
+        const state = data?.state;
+        setSyncing(state === "syncing");
+        setSyncError(state === "error" ? data?.lastError || "Meta synchronization failed" : "");
+        // A full reconcile refreshes lastSyncedAt for every account, but only
+        // changed rows emit ad_account.updated. Refetch once the run completes
+        // so the table and its "Last Sync"/"Sync Info" values reflect reality.
+        if (state === "synced" && queryClient && queryKey) {
+          queryClient.invalidateQueries({ queryKey });
+        }
       }
       if (!queryClient || !queryKey) return;
 

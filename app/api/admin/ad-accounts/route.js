@@ -10,6 +10,7 @@ import { withTopUpLock } from "@/lib/topUpGuard";
 import { requireAdmin } from "@/lib/apiAuth";
 import { PERMISSIONS, AD_ACCOUNT_TOPUP_PERMISSIONS } from "@/lib/permissions";
 import { emitMetaAccountEvent } from "@/lib/metaEvents";
+import { latestSyncTimestamp } from "@/lib/syncMath";
 
 const DB_NAME = process.env.MONGODB_DB_NAME || "ad_buzz";
 
@@ -157,7 +158,7 @@ export async function GET(request) {
         metaStatusLabel: meta?.accountStatus === 1 ? "Active" : meta?.accountStatus === 2 ? "Disabled" : meta?.accountStatus === 3 ? "Inactive" : null,
         remainingBalance,
         remainingBalanceSource: remainingBalanceSource(remainingBalance),
-        lastSyncedAt: meta?.importedAt || acc.lastSyncedAt || null,
+        lastSyncedAt: latestSyncTimestamp(meta?.importedAt, acc.lastSyncedAt),
         // Prepaid "Funds" (Meta Payment & Billing → Funds via
         // funding_source_details). null = unavailable (permission / field
         // absent / non-prepay) — the UI renders N/A, never $0.

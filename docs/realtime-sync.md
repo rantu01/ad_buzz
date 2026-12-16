@@ -111,6 +111,9 @@ by incremental reconciliation + fingerprint diff.
   path records `syncStatus: "error"` + `syncError` + `lastAttemptedSyncAt`
   and never advances `lastSyncedAt`, so a failed refresh cannot masquerade
   as fresh data in the "Last Refreshed" column.
+- Ad-account API responses use the newer of `metaAdAccounts.importedAt` and
+  `adAccounts.lastSyncedAt`. A recent targeted account refresh therefore is
+  not hidden by an older full-reconcile snapshot timestamp.
 - `GET /api/admin/meta-api/sync?type=status` exposes the operational snapshot
   (last reconcile, usage %, `backoffUntil`, pending/running jobs, SSE counts).
   Check pending job `availableAt`/lease fields to confirm cron-worker progress.

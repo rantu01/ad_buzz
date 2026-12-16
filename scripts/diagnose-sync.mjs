@@ -1,8 +1,25 @@
 import { MongoClient } from "mongodb";
-import { createHmac, timingSafeEqual } from "crypto";
+import { readFileSync } from "fs";
 
-const MONGODB_URI = "";
-const DB_NAME = "ad_buzz";
+// Load .env without printing secrets.
+try {
+  const envText = readFileSync(new URL("../.env", import.meta.url), "utf8");
+  for (const line of envText.split(/\r?\n/)) {
+    const m = line.match(/^\s*([A-Za-z0-9_]+)\s*=\s*(.*)\s*$/);
+    if (m && !(m[1] in process.env)) {
+      let v = m[2].trim();
+      if ((v.startsWith('"') && v.endsWith('"')) || (v.startsWith("'") && v.endsWith("'"))) v = v.slice(1, -1);
+      process.env[m[1]] = v;
+    }
+  }
+} catch { /* .env missing is fine when env vars are exported */ }
+
+const MONGODB_URI = process.env.MONGODB_URI || "";
+const DB_NAME = process.env.MONGODB_DB_NAME || "ad_buzz";
+if (!MONGODB_URI) {
+  console.error("MONGODB_URI is not configured");
+  process.exit(1);
+}
 
 const client = new MongoClient(MONGODB_URI);
 

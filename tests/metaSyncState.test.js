@@ -9,6 +9,7 @@ import {
   backoffDelayMs,
   isRateLimitError,
   runWithReschedule,
+  latestSyncTimestamp,
   consumeRateWindowSlot,
   stripAccessTokenFromUrl,
   verifyCampaignAccountMatch,
@@ -79,6 +80,20 @@ describe("diffMetaAccount", () => {
     const old = { ...base, prepaidBalance: 70.25 };
     const changes = diffMetaAccount(old, { ...old, prepaidBalance: 60 });
     assert.equal(changes.prepaidBalance, 60);
+  });
+});
+
+describe("latestSyncTimestamp", () => {
+  it("uses the newer successful sync timestamp across account snapshots", () => {
+    const snapshotImport = new Date("2026-12-16T08:56:08.765Z");
+    const accountSync = new Date("2026-12-16T18:41:02.261Z");
+    assert.equal(latestSyncTimestamp(snapshotImport, accountSync), accountSync);
+  });
+
+  it("ignores missing and invalid timestamps", () => {
+    const valid = "2026-12-16T18:41:02.261Z";
+    assert.equal(latestSyncTimestamp(null, "not-a-date", valid), valid);
+    assert.equal(latestSyncTimestamp(null, undefined), null);
   });
 });
 
