@@ -6,6 +6,7 @@ import { ROLE_LABELS, AD_ACCOUNT_TOPUP_PERMISSIONS } from "@/lib/permissions";
 import { requireAdmin } from "@/lib/apiAuth";
 import { createNotification } from "@/lib/notificationModel";
 import { emitToUser } from "@/lib/sseManager";
+import { emitMetaAccountEvent } from "@/lib/metaEvents";
 import { roundCurrency2 } from "@/lib/accountMath";
 import { withTopUpLock, findIdempotentTopUp, resolveLiveSpendCapDollars } from "@/lib/topUpGuard";
 
@@ -182,6 +183,25 @@ export async function POST(request) {
           dedupeKey: `ad_account_topup:${accountId}:${logDoc.createdAt.toISOString()}`,
         });
         if (notification) emitToUser(account.uid, "notify", { notification });
+      }
+
+      if (account.metaAccountId) {
+        const syncedAt = new Date().toISOString();
+        await emitMetaAccountEvent(
+          "ad_account.updated",
+          {
+            event: "ad_account.updated",
+            adAccountId: account.metaAccountId,
+            changes: { spendCap: newBudgetDollars },
+            account: {
+              metaAccountId: account.metaAccountId,
+              spendCap: newBudgetDollars,
+              ...(typeof metaAccount?.amountSpent === "number" ? { amountSpent: metaAccount.amountSpent } : {}),
+            },
+            syncedAt,
+          },
+          account.metaAccountId
+        ).catch(() => {});
       }
 
       return NextResponse.json({

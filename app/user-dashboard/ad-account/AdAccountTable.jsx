@@ -229,14 +229,14 @@ export default function AdAccountTable({
     setPage(1);
   };
 
-  const healthOf = (acc) => healthById[accountIdDigits(acc)] || null;
+  const healthOf = (acc) => acc?.health || healthById[accountIdDigits(acc)] || null;
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     const rows = accounts.filter((acc) => {
       if (statusTab === "active" && acc?.status !== "active") return false;
       if (statusTab === "low" && !isRunningLow(acc)) return false;
-      const health = healthById[accountIdDigits(acc)] || null;
+      const health = acc?.health || healthById[accountIdDigits(acc)] || null;
       if (healthFilter === "healthy" && health !== "healthy") return false;
       if (healthFilter === "attention" && !(health === "at-risk" || health === "warning")) return false;
       if (q && ![accountName(acc), acc?.accountId, acc?.metaAccountId].some((v) => String(v || "").toLowerCase().includes(q))) return false;
@@ -249,7 +249,7 @@ export default function AdAccountTable({
         case "account": return accountName(acc).toLowerCase();
         case "code": return String(acc?.accountId || "").toLowerCase();
         case "status": return statusLabel(acc).toLowerCase();
-        case "health": return { healthy: 3, warning: 2, "at-risk": 1 }[healthById[accountIdDigits(acc)]] ?? 0;
+        case "health": return { healthy: 3, warning: 2, "at-risk": 1 }[acc?.health || healthById[accountIdDigits(acc)]] ?? 0;
         case "spendLimit": return Number(acc?.metaSpendCap ?? acc?.spendCap ?? 0);
         case "lifetimeSpent": return Number(acc?.metaAmountSpent ?? acc?.spent ?? 0);
         case "remaining": return acc?.remainingBalance == null ? -Infinity : Number(acc.remainingBalance);

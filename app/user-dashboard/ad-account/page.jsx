@@ -360,7 +360,6 @@ export default function AdAccountPage() {
       }, user);
       const data = await res.json();
       if (!res.ok || !data.success) throw new Error(data.message || "Refresh failed");
-      queryClient.invalidateQueries({ queryKey: ["user", "ad-accounts", uid] });
       Swal.fire({
         toast: true,
         position: "top-end",

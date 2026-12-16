@@ -9,6 +9,7 @@ import { computeRemainingBalance, remainingBalanceSource, roundCurrency2 } from 
 import { withTopUpLock } from "@/lib/topUpGuard";
 import { requireAdmin } from "@/lib/apiAuth";
 import { PERMISSIONS, AD_ACCOUNT_TOPUP_PERMISSIONS } from "@/lib/permissions";
+import { emitMetaAccountEvent } from "@/lib/metaEvents";
 
 const DB_NAME = process.env.MONGODB_DB_NAME || "ad_buzz";
 
@@ -246,6 +247,21 @@ export async function PATCH(request) {
           updates.lastSyncedAt = new Date();
           updates.syncSource = "admin_manual";
           const result = await updateAdAccount(_id, updates);
+          await emitMetaAccountEvent(
+            "ad_account.updated",
+            {
+              event: "ad_account.updated",
+              adAccountId: account.metaAccountId,
+              changes: { spendCap: targetSpendCap },
+              account: {
+                metaAccountId: account.metaAccountId,
+                spendCap: targetSpendCap,
+                ...(typeof account.spent === "number" ? { amountSpent: account.spent } : {}),
+              },
+              syncedAt: new Date().toISOString(),
+            },
+            account.metaAccountId
+          ).catch(() => {});
           return NextResponse.json({ success: true, adAccount: result });
         });
       }

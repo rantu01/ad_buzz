@@ -6,6 +6,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "@/app/Component/Auth/AuthProvider";
 import { useSettings } from "@/app/Component/Settings/SettingsProvider";
 import useSSE from "@/app/Component/Hooks/useSSE";
+import useAdAccountRealtime from "@/app/Component/Hooks/useAdAccountRealtime";
 import { useUserAlerts } from "./components/UserAlertProvider";
 import { authFetch, authJson } from "@/lib/authFetch";
 import { formatDate } from "@/lib/dateFormat";
@@ -439,7 +440,9 @@ export default function UserDashboardPage() {
       return data.adAccounts || [];
     },
     enabled: Boolean(uid) && Boolean(user),
-    refetchInterval: 60000,
+    // Targeted account changes stream via useAdAccountRealtime below; slow
+    // 5m interval acts only as a safety fallback if SSE was disconnected.
+    refetchInterval: 300000,
   });
   const adAccounts = adAccountsQuery.data || [];
 
@@ -488,14 +491,17 @@ export default function UserDashboardPage() {
   const isLoading = loading || (dashboardQuery.isLoading && depositsQuery.isLoading && adAccountsQuery.isLoading);
   const error = dashboardQuery.isError ? dashboardQuery.error.message : "";
 
+  useAdAccountRealtime({
+    uid,
+    queryClient,
+    queryKey: ["user", "ad-accounts", uid],
+  });
+
   useSSE({
     uid,
     onEvent: (type) => {
       if (type === "balance") {
         queryClient.invalidateQueries({ queryKey: ["user", "dashboard", uid] });
-      }
-      if (type === "ad-account" || type === "sync" || type === "ad_account.updated" || type === "ad_account.created" || type === "ad_account.deleted") {
-        queryClient.invalidateQueries({ queryKey: ["user", "ad-accounts", uid] });
       }
       if (type === "balance" || type === "deposit") {
         queryClient.invalidateQueries({ queryKey: ["user", "deposits", uid] });

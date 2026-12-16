@@ -81,9 +81,14 @@ async function handleWebhookPayload(payload) {
     return;
   }
 
-  const accountIds = new Set();
+  const fieldsByAccount = new Map();
   const newlyDedupeKeys = [];
   let fullReconcile = false;
+
+  const addAccountField = (id, field) => {
+    if (!fieldsByAccount.has(id)) fieldsByAccount.set(id, new Set());
+    if (field) fieldsByAccount.get(id).add(field);
+  };
 
   try {
     for (const entry of entries) {
@@ -101,19 +106,32 @@ async function handleWebhookPayload(payload) {
         const candidates = [entryId, value.ad_account_id, value.account_id, value.id]
           .map((v) => (v != null ? String(v) : ""))
           .filter(Boolean);
+        let matched = false;
         for (const c of candidates) {
           const normalized = c.startsWith("act_") ? c : `act_${c.replace(/^act_/, "")}`;
-          if (/^act_\d+$/.test(normalized)) accountIds.add(normalized);
+          if (/^act_\d+$/.test(normalized)) {
+            addAccountField(normalized, field);
+            matched = true;
+          }
         }
-        console.log(`[meta-webhook] field=${field} account=${entryId || candidates[0] || "?"} queued.`);
+        if (matched) {
+          console.log(`[meta-webhook] field=${field} account=${entryId || candidates[0] || "?"} queued.`);
+        }
       }
-      if (entryId && /^act_\d+$/.test(entryId.startsWith("act_") ? entryId : `act_${entryId}`)) {
-        accountIds.add(entryId.startsWith("act_") ? entryId : `act_${entryId}`);
+      if (entryId) {
+        const normalizedEntry = entryId.startsWith("act_") ? entryId : `act_${entryId.replace(/^act_/, "")}`;
+        if (/^act_\d+$/.test(normalizedEntry)) {
+          addAccountField(normalizedEntry, changes[0]?.field || "ad_account_update");
+        }
       }
     }
 
-    if (accountIds.size > 0) {
-      await requestPrioritySync([...accountIds], "webhook");
+    if (fieldsByAccount.size > 0) {
+      await Promise.all(
+        [...fieldsByAccount.entries()].map(([accountId, fieldSet]) =>
+          requestPrioritySync([accountId], "webhook", { fields: [...fieldSet], dispatch: true })
+        )
+      );
     } else if (entries.length > 0) {
       fullReconcile = true;
       await enqueueMetaSyncJob({ type: "full_reconcile", source: "webhook-fallback", priority: 8 });

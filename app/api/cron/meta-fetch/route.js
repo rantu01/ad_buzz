@@ -1,7 +1,7 @@
 import { timingSafeEqual } from "node:crypto";
 import { NextResponse } from "next/server";
 import { getMetaSettings } from "@/lib/metaSettingsModel";
-import { runFullReconcile, runOneQueuedMetaSyncJob } from "@/lib/autoMetaFetch";
+import { dispatchAccountSyncQueue, runFullReconcile, runOneQueuedMetaSyncJob } from "@/lib/autoMetaFetch";
 import { initializeIndexes } from "@/lib/indexes";
 
 function checkCronAuth(request) {
@@ -27,9 +27,11 @@ export async function POST(request) {
       return NextResponse.json({ success: false, message: auth.message }, { status: auth.status });
     }
 
+    const accountDrain = await dispatchAccountSyncQueue({ concurrency: 3, maxJobs: 20 });
+
     const queuedJob = await runOneQueuedMetaSyncJob();
     if (queuedJob.workerBusy) {
-      return NextResponse.json({ success: true, workerBusy: true });
+      return NextResponse.json({ success: true, workerBusy: true, accountDrain });
     }
     if (queuedJob.processed) {
       const result = queuedJob.result || {};
@@ -43,6 +45,7 @@ export async function POST(request) {
         updated: result.updated?.length || 0,
         deleted: result.deleted?.length || 0,
         retryAfterMs: queuedJob.retryAfterMs || 0,
+        accountDrain,
       });
     }
 
@@ -51,16 +54,21 @@ export async function POST(request) {
       return NextResponse.json({
         success: false,
         message: "Meta API not configured. Please configure in Meta API Settings first.",
+        accountDrain,
       });
     }
 
     const result = await runFullReconcile("cron");
     if (result.skipped) {
-      return NextResponse.json({ success: false, ...result }, { status: result.reason === "locked" ? 429 : 200 });
+      return NextResponse.json(
+        { success: accountDrain.completedCount > 0, accountDrain, ...result },
+        { status: result.reason === "locked" ? 429 : 200 }
+      );
     }
 
     return NextResponse.json({
       success: true,
+      accountDrain,
       count: result.accountCount || 0,
       created: result.created?.length || 0,
       updated: result.updated?.length || 0,

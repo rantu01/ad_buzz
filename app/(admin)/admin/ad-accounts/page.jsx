@@ -140,9 +140,9 @@ export default function AdminAdAccountsPage() {
   const backgroundRefreshing = adAccountsQuery.isFetching && !adAccountsQuery.isLoading;
 
   const { syncing: metaSyncing, syncError: metaSyncError } = useAdAccountRealtime({
-    uid: profile?.uid || undefined,
+    uid: user?.uid || profile?.uid || undefined,
     queryClient,
-    queryKey: ["admin", "ad-accounts", "list"],
+    queryKey: ["admin", "ad-accounts", "list", user?.uid || ""],
   });
 
   const lastOverallSync = useMemo(() => {

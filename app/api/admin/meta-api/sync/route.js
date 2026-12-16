@@ -76,7 +76,7 @@ export async function POST(request) {
       if (throttle.throttled) {
         return NextResponse.json({ success: false, message: `Please wait ${throttle.waitSec}s before refreshing again.`, throttled: true }, { status: 429 });
       }
-      const queued = await requestPrioritySync([metaAccountId], "admin");
+      const queued = await requestPrioritySync([metaAccountId], "admin", { forceNow: true, dispatch: true });
       return NextResponse.json({ success: true, ...queued });
     }
 

@@ -74,9 +74,9 @@ export default function AdminAdAccountsTopUpPage() {
   const lastRefreshedAt = adAccountsQuery.dataUpdatedAt ? new Date(adAccountsQuery.dataUpdatedAt) : null;
 
   const { syncing: metaSyncing, syncError: metaSyncError } = useAdAccountRealtime({
-    uid: profile?.uid || undefined,
+    uid: user?.uid || profile?.uid || undefined,
     queryClient,
-    queryKey: ["admin", "ad-accounts", "list"],
+    queryKey: ["admin", "ad-accounts", "list", user?.uid || ""],
   });
 
   const filteredAccounts = useMemo(() => {

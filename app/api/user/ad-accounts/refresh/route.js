@@ -55,7 +55,7 @@ export async function POST(request) {
       }, { status: 429 });
     }
 
-    const queued = await requestPrioritySync([account.metaAccountId], "customer");
+    const queued = await requestPrioritySync([account.metaAccountId], "customer", { forceNow: true, dispatch: true });
     return NextResponse.json({ success: true, message: "Refresh from Meta queued.", ...queued });
   } catch (error) {
     return NextResponse.json({ success: false, message: error.message || "Refresh failed" }, { status: 500 });
