@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
-import { syncAllAdAccounts, checkManualThrottle } from "@/lib/metaApiService";
-import { getMetaAdAccounts, getSyncLogs, createSyncLog } from "@/lib/metaSettingsModel";
-import { runFullReconcile, requestPrioritySync, getAutoFetchStatus } from "@/lib/autoMetaFetch";
+import { checkManualThrottle } from "@/lib/metaApiService";
+import { getMetaAdAccounts, getSyncLogs } from "@/lib/metaSettingsModel";
+import { requestPrioritySync, getAutoFetchStatus } from "@/lib/autoMetaFetch";
+import { enqueueMetaSyncJob, getMetaSyncJobStatus } from "@/lib/metaSyncJobs";
 import { getSyncState, getMetaApiTelemetry } from "@/lib/metaSyncState";
 import { getClientCount, getChannelSubscriberCount } from "@/lib/sseManager";
 import { requireAdmin } from "@/lib/apiAuth";
@@ -52,14 +53,18 @@ export async function POST(request) {
       if (throttle.throttled) {
         return NextResponse.json({ success: false, message: `Please wait ${throttle.waitSec}s before refreshing again.`, throttled: true }, { status: 429 });
       }
-      // Single shared incremental reconcile (not one Meta call per client).
-      const result = await runFullReconcile("manual");
-      if (result?.skipped) {
-        return NextResponse.json({ success: false, message: result.message || `Sync skipped (${result.reason}).`, ...result }, { status: result.reason === "locked" ? 429 : 200 });
-      }
+      const job = await enqueueMetaSyncJob({ type: "full_reconcile", source: "manual", priority: 5 });
       const accounts = await getMetaAdAccounts();
-      await createSyncLog({ type: "info", message: `Manual fetch: reconciled ${accounts.length} ad accounts from Meta BM` });
-      return NextResponse.json({ success: true, accounts, count: accounts.length, created: result.created?.length || 0, updated: result.updated?.length || 0, deleted: result.deleted?.length || 0 });
+      return NextResponse.json({
+        success: true,
+        accounts,
+        count: accounts.length,
+        created: 0,
+        updated: 0,
+        deleted: 0,
+        queued: true,
+        jobId: job.jobId,
+      });
     }
 
     if (action === "refresh-account") {
@@ -71,7 +76,7 @@ export async function POST(request) {
       if (throttle.throttled) {
         return NextResponse.json({ success: false, message: `Please wait ${throttle.waitSec}s before refreshing again.`, throttled: true }, { status: 429 });
       }
-      const queued = requestPrioritySync([metaAccountId]);
+      const queued = await requestPrioritySync([metaAccountId], "admin");
       return NextResponse.json({ success: true, ...queued });
     }
 
@@ -80,11 +85,8 @@ export async function POST(request) {
       if (throttle.throttled) {
         return NextResponse.json({ success: false, message: `Please wait ${throttle.waitSec}s before syncing again.`, throttled: true }, { status: 429 });
       }
-      const result = await syncAllAdAccounts();
-      if (result.locked) {
-        return NextResponse.json({ success: false, message: "Sync already running. Please wait.", locked: true }, { status: 429 });
-      }
-      return NextResponse.json({ success: true, ...result });
+      const job = await enqueueMetaSyncJob({ type: "spend_sync", source: "admin", priority: 2 });
+      return NextResponse.json({ success: true, queued: true, jobId: job.jobId, synced: 0, errors: 0 });
     }
 
     if (action === "test-connection") {
@@ -120,10 +122,11 @@ export async function GET(request) {
     if (type === "status") {
       // Operational health snapshot. Contains only sync metadata (counts,
       // timestamps, usage %, backoff state) — never tokens or account data.
-      const [autoFetch, syncState, telemetry] = await Promise.all([
+      const [autoFetch, syncState, telemetry, jobs] = await Promise.all([
         Promise.resolve(getAutoFetchStatus()),
         getSyncState("bm_ad_accounts").catch(() => null),
         getMetaApiTelemetry().catch(() => null),
+        getMetaSyncJobStatus().catch(() => []),
       ]);
       return NextResponse.json({
         success: true,
@@ -136,6 +139,7 @@ export async function GET(request) {
           backoffUntil: syncState?.backoffUntil || null,
           lastRateLimitAt: syncState?.lastRateLimitAt || null,
           telemetry,
+          jobs,
           sse: {
             connections: getClientCount(),
             adminMetaSubscribers: getChannelSubscriberCount("admin:meta"),

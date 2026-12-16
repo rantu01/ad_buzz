@@ -5,7 +5,6 @@ import { ObjectId } from "mongodb";
 import { updateSpendCap } from "@/lib/metaApiService";
 import { META_AD_ACCOUNT_PROJECTION } from "@/lib/projections";
 import { initializeIndexes } from "@/lib/indexes";
-import { startAutoMetaFetch } from "@/lib/autoMetaFetch";
 import { computeRemainingBalance, remainingBalanceSource, roundCurrency2 } from "@/lib/accountMath";
 import { withTopUpLock } from "@/lib/topUpGuard";
 import { requireAdmin } from "@/lib/apiAuth";
@@ -30,10 +29,6 @@ function authFailureResponse(auth) {
     { status: auth.status || 401 }
   );
 }
-
-// Keep the shared reconciler alive on the persistent Node process even when
-// the external cron endpoint has not been hit yet.
-startAutoMetaFetch();
 
 export async function GET(request) {
   try {

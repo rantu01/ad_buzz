@@ -1,12 +1,9 @@
-import { after } from "next/server";
 import { requireCustomer, authFailure, handleError, readParams, dateInput, okCached } from "@/lib/advertising/http";
 import {
-  getCustomerOverview,
   getCustomerOverviewSummary,
-  refreshCustomerOverviewInBackground,
-  warmAdminOverviewLedger,
   hasDailyOverviewLedger,
 } from "@/lib/advertising/service";
+import { enqueueMetaSyncJob } from "@/lib/metaSyncJobs";
 
 export const dynamic = "force-dynamic";
 
@@ -16,31 +13,27 @@ export async function GET(request) {
     if (!auth.ok) return authFailure(auth);
     const params = readParams(request);
     const input = dateInput(params);
-    let data;
-    if (params.section === "summary") {
-      const snapshot = await getCustomerOverviewSummary(auth.uid, input);
-      data = snapshot.data;
-      if (snapshot.stale) {
-        after(async () => {
-          try {
-            await refreshCustomerOverviewInBackground(auth.uid, input);
-          } catch (error) {
-            console.error("[advertising] Failed to refresh customer overview cache:", error);
-          }
+    const snapshot = await getCustomerOverviewSummary(auth.uid, { ...input, refresh: false });
+    const data = snapshot.data;
+    if (input.refresh || snapshot.stale || Boolean(data?.partial)) {
+      try {
+        await enqueueMetaSyncJob({
+          type: "customer_overview",
+          source: "customer-overview",
+          uid: auth.uid,
+          rangeInput: { range: input.range, from: input.from, to: input.to },
+          priority: 3,
         });
+      } catch (error) {
+        console.error(JSON.stringify({ event: "meta_sync.enqueue_failed", apiSource: "customer-overview", failureReason: error.message }));
       }
-    } else {
-      data = await getCustomerOverview(auth.uid, input);
     }
-
-    if (!(await hasDailyOverviewLedger())) {
-      after(async () => {
-        try {
-          await warmAdminOverviewLedger();
-        } catch (error) {
-          console.error("[advertising] Failed to warm overview ledger:", error);
-        }
-      });
+    try {
+      if (!(await hasDailyOverviewLedger())) {
+        await enqueueMetaSyncJob({ type: "overview_ledger", source: "customer-overview", priority: 2 });
+      }
+    } catch (error) {
+      console.error(JSON.stringify({ event: "meta_sync.enqueue_failed", apiSource: "overview-ledger", failureReason: error.message }));
     }
 
     return okCached(data, request);

@@ -37,7 +37,7 @@ export async function POST(request) {
       return NextResponse.json({ success: false, message: "Auto sync is disabled in settings" });
     }
 
-    const result = await syncAllAdAccounts();
+    const result = await syncAllAdAccounts(undefined, "cron");
     const duration = Date.now() - startTime;
     if (result.locked) {
       return NextResponse.json({ success: false, message: result.message || "Sync already running", locked: true });

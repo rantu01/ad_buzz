@@ -1,7 +1,7 @@
 import { timingSafeEqual } from "node:crypto";
 import { NextResponse } from "next/server";
 import { getMetaSettings } from "@/lib/metaSettingsModel";
-import { startAutoMetaFetch, runFullReconcile } from "@/lib/autoMetaFetch";
+import { runFullReconcile, runOneQueuedMetaSyncJob } from "@/lib/autoMetaFetch";
 import { initializeIndexes } from "@/lib/indexes";
 
 function checkCronAuth(request) {
@@ -18,7 +18,6 @@ function checkCronAuth(request) {
   return { ok: true };
 }
 
-startAutoMetaFetch();
 initializeIndexes();
 
 export async function POST(request) {
@@ -26,6 +25,25 @@ export async function POST(request) {
     const auth = checkCronAuth(request);
     if (!auth.ok) {
       return NextResponse.json({ success: false, message: auth.message }, { status: auth.status });
+    }
+
+    const queuedJob = await runOneQueuedMetaSyncJob();
+    if (queuedJob.workerBusy) {
+      return NextResponse.json({ success: true, workerBusy: true });
+    }
+    if (queuedJob.processed) {
+      const result = queuedJob.result || {};
+      return NextResponse.json({
+        success: queuedJob.status !== "failed",
+        jobId: queuedJob.jobId,
+        jobStatus: queuedJob.status,
+        type: queuedJob.type,
+        count: result.accountCount || result.recordsReceived || 0,
+        created: result.created?.length || 0,
+        updated: result.updated?.length || 0,
+        deleted: result.deleted?.length || 0,
+        retryAfterMs: queuedJob.retryAfterMs || 0,
+      });
     }
 
     const settings = await getMetaSettings();

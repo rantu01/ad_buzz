@@ -2,7 +2,6 @@ import { NextResponse } from "next/server";
 import { getAdAccountsByUid, createAdAccount } from "@/lib/adAccountModel";
 import clientPromise from "@/lib/mongodb";
 import { META_AD_ACCOUNT_PROJECTION } from "@/lib/projections";
-import { startAutoMetaFetch } from "@/lib/autoMetaFetch";
 import { computeRemainingBalance, remainingBalanceSource } from "@/lib/accountMath";
 import { requireCustomer, requireAdmin } from "@/lib/apiAuth";
 import { PERMISSIONS, isStaffRole, hasPermission } from "@/lib/permissions";
@@ -15,8 +14,6 @@ function authFailureResponse(auth) {
     { status: auth.status || 401 }
   );
 }
-
-startAutoMetaFetch();
 
 function mapMetaStatus(accountStatus) {
   switch (accountStatus) {

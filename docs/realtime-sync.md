@@ -11,11 +11,13 @@ at import time, and the UI polled the full list every 30s.
 
 ```
 Meta Business Manager / Graph API v22.0
-        │  (2 calls per reconcile: owned + client ad_accounts)
+        │  (owned + client ad_accounts edges, fetched concurrently;
+        │   additional calls only when pagination is needed)
         │  (1 call per targeted refresh: /act_<id>)
         ▼
-Webhook receiver (/api/meta/webhook) ──► priority queue (coalesced, 15s gap)
-Full reconciler (adaptive 2.5–20 min) ──► incremental diff (fingerprint)
+Webhook receiver (/api/meta/webhook) ──► MongoDB-backed priority queue
+Authenticated cron worker (/api/cron/meta-fetch) ──► durable sync jobs
+Full reconciler (4 min DB cooldown) ──► incremental diff (fingerprint)
         │  rate limiter (x-app-usage, backoffUntil, locks, throttle)
         ▼
 MongoDB (metaAdAccounts + adAccounts — latest synced Meta state)
@@ -28,12 +30,11 @@ Next.js UI (row-level setQueryData patches, no full refetch)
 
 One stream per tab is load-bearing, not cosmetic: browsers cap persistent
 connections per origin (6 on HTTP/1.1). The previous per-channel pooling held
-3 permanent SSE streams per admin tab; two tabs — or one tab plus a
-long-held Meta request (Sync Spend / Fetch-from-BM can run minutes) — starved
-fetch(), including the RSC fetches behind `<Link>` navigation, freezing the
-page with a dead sidebar. `app/Component/Hooks/useSSE.js` multiplexes all
-providers onto a single `EventSource` with a channel union; every consumer
-filters by event type as before.
+3 permanent SSE streams per admin tab; multiple tabs starved fetch(), including
+the RSC fetches behind `<Link>` navigation, freezing the page with a dead
+sidebar. `app/Component/Hooks/useSSE.js` multiplexes all providers onto a
+single `EventSource` with a channel union; every consumer filters by event type
+as before.
 
 ## Meta API endpoints used
 
@@ -58,9 +59,23 @@ by incremental reconciliation + fingerprint diff.
   spendCap, amountSpent, disableReason; bulk-write only changed docs.
 - New accounts upserted non-destructively (`ensureAdAccountsForMeta`);
   removed accounts deleted from `metaAdAccounts` and emitted as deleted.
-- Webhook hit → `requestPrioritySync([ids])` (single-account fetch).
-- Base reconcile 5 min; 2.5 min after active passes; up to 20 min when
-  stable; exponential backoff on errors; full skip while `backoffUntil`.
+- Webhook/manual targeted refreshes enqueue one idempotent account job per
+  Meta account. Duplicate enqueues coalesce; a request arriving while that
+  account job is running requests one follow-up run.
+- Full-BM and spend sync actions also persist jobs before returning. Dashboard
+  requests read the last successful MongoDB snapshot and do not wait for Meta.
+- Admin/customer advertising-overview refreshes and initial daily-ledger
+  warming use the same durable worker; forced overview refreshes return the
+  current cached snapshot instead of synchronously fanning out Graph requests.
+- The authenticated cron endpoint processes at most one queued job per hit,
+  guarded by a MongoDB worker lock so overlapping cron invocations cannot
+  run different jobs concurrently. A busy invocation returns immediately.
+  When no job is ready, it checks the full reconcile; a database-wide
+  4-minute cooldown prevents repeated BM scans when cron runs every minute.
+- Jobs use MongoDB leases, bounded exponential retry (at most five job
+  attempts), and recovery of expired running leases. Meta rate-limit
+  responses are deferred; permanent credential/permission errors are not
+  retried indefinitely.
 - `syncAllAdAccounts` (insights/spend path) unchanged except rate-usage
   recording; per-account 5-min cooldown kept.
 
@@ -70,6 +85,10 @@ by incremental reconciliation + fingerprint diff.
 - `adAccounts`: UI source of truth; `name`/`metaAccountName`/`currency`/
   `status`/`spendCap`/`spent` follow Meta on every detected change.
 - `metaSyncState` (`_id: "bm_ad_accounts"`): last reconcile, usage %, backoff.
+- `metaSyncJobs`: durable `pending`/`running`/`completed`/`failed` jobs,
+  deduped by job type/account or overview scope, with retry time and worker
+  lease. Completed and terminally failed jobs expire after 30 days through a
+  MongoDB TTL index; pending/running jobs are not TTL-eligible.
 - `webhookEvents` (`_id` = dedupe key, TTL 24h): idempotent processing.
 - `syncLocks`: existing mutexes + `manual:*` throttle timestamps.
 
@@ -93,11 +112,11 @@ by incremental reconciliation + fingerprint diff.
   and never advances `lastSyncedAt`, so a failed refresh cannot masquerade
   as fresh data in the "Last Refreshed" column.
 - `GET /api/admin/meta-api/sync?type=status` exposes the operational snapshot
-  (auto-fetch state incl. `lastRunAt`/`lastError`, last reconcile, usage %,
-  `backoffUntil`, SSE counts) — use it to confirm the worker is alive.
-- Environment: `META_FETCH_TIMEOUT_MS` (default 30000) bounds every Meta
-  fetch; a hung socket now surfaces as a normal transient error and the
-  scheduler keeps running.
+  (last reconcile, usage %, `backoffUntil`, pending/running jobs, SSE counts).
+  Check pending job `availableAt`/lease fields to confirm cron-worker progress.
+- `META_FETCH_TIMEOUT_MS` (default 30000) bounds each Meta request. Structured
+  sync logs report API response, pagination, parsing, database read/write,
+  duplicate-detection and total elapsed times.
 
 ## Rate-limit protection
 
@@ -108,9 +127,9 @@ backoff (≥75%); no blind retry on 429/613; per-account insights cooldown.
 
 ## Retry / failure handling
 
-Failures keep last good MongoDB data, log to `syncLogs`, and retry with
-exponential backoff (30s → 10 min cap + jitter). Rate-limit errors set
-`backoffUntil` instead of retrying.
+Failures keep last good MongoDB data, log structured timings/counters to
+`syncLogs` and process logs, then retry transient errors via the durable
+queue. Rate-limit errors set `backoffUntil` and defer the job.
 
 ## Cache invalidation
 
@@ -124,6 +143,9 @@ fall back to React Query invalidation. Query `staleTime` 30s / `gcTime`
 |---|---|
 | `MONGODB_URI` / `MONGODB_DB_NAME` | existing, unchanged |
 | `CRON_SECRET` | existing cron guard, unchanged |
+| `META_FETCH_TIMEOUT_MS` | per-request Meta timeout in milliseconds; default 30000 |
+| `META_FETCH_RETRIES` | retries for transient network/timeout, 5xx and brief 429 responses; default 2, maximum 3 |
+| `META_SYNC_MAX_PAGES` | pagination safety limit per BM edge; default 100, maximum 1000 |
 | `META_WEBHOOK_VERIFY_TOKEN` | **new** — must match the verify token entered in Meta App Dashboard |
 | `META_APP_SECRET` | **new** (optional if stored in settings) — Meta App Secret for `X-Hub-Signature-256` verification |
 
@@ -135,6 +157,22 @@ only `hasAppSecret` is ever returned to clients).
 - Run the production app with `npm run build` followed by `npm run start`.
 - Keep the Node.js app process running; do not serve the `.next` output as
   static files.
+- Add a Hostinger Cron Job that POSTs to the worker every minute. Replace
+  placeholders with the production hostname and the exact `CRON_SECRET`
+  configured in the Node app:
+
+  ```sh
+  curl --fail --silent --show-error --max-time 180 \
+    -X POST \
+    -H 'Authorization: Bearer <CRON_SECRET>' \
+    'https://<your-domain>/api/cron/meta-fetch'
+  ```
+
+  Set its schedule to `* * * * *`. This is required: no page/API request
+  starts a process-local scheduler or executes queued Meta work. Ensure the
+  Hostinger request/runtime limit exceeds the expected sync duration. If a
+  worker is terminated, MongoDB recovers the job after its five-minute lease
+  expires and a later cron invocation retries it.
 - The `/api/events` route must be proxied as an unbuffered, long-lived
   response. The route sends `Content-Type: text/event-stream`,
   `Cache-Control: no-store, no-transform`, `Connection: keep-alive`, and
@@ -164,10 +202,12 @@ only `hasAppSecret` is ever returned to clients).
 
 ## Manual refresh
 
-- Admin ad-accounts “Sync Spend”: client 5-min guard + server 60s throttle.
-- Meta settings “Fetch from Meta BM”: shared incremental reconcile, 60s throttle.
+- Admin ad-accounts “Sync Spend”: client 5-min guard + server 60s throttle;
+  returns once the spend job is persisted.
+- Meta settings “Fetch from Meta BM”: queues an incremental reconcile and
+  immediately returns the cached account snapshot; 60s throttle.
 - New `refresh-account` action (`{action:"refresh-account", metaAccountId}`):
-  30s throttle, targeted single-account fetch.
+  30s throttle, durable targeted single-account fetch.
 
 ## Testing
 

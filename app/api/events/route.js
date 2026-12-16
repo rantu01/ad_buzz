@@ -1,12 +1,9 @@
 import { registerClient, subscribeChannel, sendHeartbeat, emitToUser, consumeSseTicket } from "@/lib/sseManager";
-import { startAutoMetaFetch } from "@/lib/autoMetaFetch";
 import clientPromise from "@/lib/mongodb";
 import { isStaffRole } from "@/lib/permissions";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
-
-startAutoMetaFetch();
 
 const DB_NAME = process.env.MONGODB_DB_NAME || "ad_buzz";
 

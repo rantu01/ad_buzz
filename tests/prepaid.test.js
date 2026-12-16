@@ -24,6 +24,7 @@ describe("parsePrepaidBalance", () => {
     const r = parsePrepaidBalance({ display_string: "VISA *4226", type: 1 });
     assert.equal(r.status, "unavailable");
     assert.equal(r.value, null);
+    assert.equal(r.raw, null);
   });
 
   it("finds available funds inside arrays and nested funding_source", () => {
@@ -34,6 +35,24 @@ describe("parsePrepaidBalance", () => {
     assert.equal(arr.value, 5);
     const nested = parsePrepaidBalance({ funding_source: { stored_balance: 1000 } });
     assert.equal(nested.value, 10);
+  });
+
+  it("parses nested JSON strings and tolerates malformed values", () => {
+    assert.equal(parsePrepaidBalance('{"type":20,"display_string":"Available balance ($4.12 USD)"}').value, 4.12);
+    assert.equal(parsePrepaidBalance('{"stored_balance":2500}').value, 25);
+    assert.equal(parsePrepaidBalance("{not-json").status, "unavailable");
+    assert.equal(parsePrepaidBalance("{not-json").raw, "{not-json");
+    assert.equal(parsePrepaidBalance({ type: 20, display_string: "Available balance" }).status, "unavailable");
+  });
+
+  it("does not turn a malformed array entry into a failure for valid records", () => {
+    const parsed = parsePrepaidBalance([
+      "{not-json",
+      { display_string: "VISA *4226", type: 1 },
+      { display_string: "Available balance ($8.50 USD)", type: 20 },
+    ]);
+    assert.equal(parsed.status, "available");
+    assert.equal(parsed.value, 8.5);
   });
 
   it("treats decimal strings as major units, integer strings as minor units", () => {

@@ -2,11 +2,8 @@ import { NextResponse } from "next/server";
 import clientPromise from "@/lib/mongodb";
 import { ObjectId } from "mongodb";
 import { initializeIndexes } from "@/lib/indexes";
-import { startAutoMetaFetch } from "@/lib/autoMetaFetch";
 
 const DB_NAME = process.env.MONGODB_DB_NAME || "ad_buzz";
-
-startAutoMetaFetch();
 
 // $convert (not $toDouble) so a single malformed amount can't fail the
 // whole dashboard aggregation.

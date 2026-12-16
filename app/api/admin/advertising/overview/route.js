@@ -1,13 +1,10 @@
-import { after } from "next/server";
 import { requireStaff, authFailure, handleError, readParams, dateInput, ok } from "@/lib/advertising/http";
 import { PERMISSIONS } from "@/lib/permissions";
 import {
-  getAdminOverview,
   getAdminOverviewSummary,
-  refreshAdminOverviewInBackground,
-  warmAdminOverviewLedger,
   hasDailyOverviewLedger,
 } from "@/lib/advertising/service";
+import { enqueueMetaSyncJob } from "@/lib/metaSyncJobs";
 
 export const dynamic = "force-dynamic";
 
@@ -17,33 +14,27 @@ export async function GET(request) {
     if (!auth.ok) return authFailure(auth);
     const params = readParams(request);
     const input = dateInput(params);
-    let data;
-    if (params.section === "summary") {
-      const snapshot = await getAdminOverviewSummary(input);
-      data = snapshot.data;
-      if (snapshot.stale) {
-        after(async () => {
-          try {
-            await refreshAdminOverviewInBackground(input);
-          } catch (error) {
-            console.error("[advertising] Failed to refresh admin overview cache:", error);
-          }
+    const snapshot = await getAdminOverviewSummary({ ...input, refresh: false });
+    const data = snapshot.data;
+    const needsRefresh = input.refresh || snapshot.stale || Boolean(data?.partial);
+    if (needsRefresh) {
+      try {
+        await enqueueMetaSyncJob({
+          type: "admin_overview",
+          source: "admin-overview",
+          rangeInput: { range: input.range, from: input.from, to: input.to },
+          priority: 4,
         });
+      } catch (error) {
+        console.error(JSON.stringify({ event: "meta_sync.enqueue_failed", apiSource: "admin-overview", failureReason: error.message }));
       }
-    } else {
-      data = await getAdminOverview(input);
     }
-
-    // Ensure the daily ledger is warmed in the background only when missing
-    // (avoid double-fanning out when an explicit refresh=1 just ran).
-    if (!input.refresh && !(await hasDailyOverviewLedger())) {
-      after(async () => {
-        try {
-          await warmAdminOverviewLedger({ incrementalOnly: false });
-        } catch (error) {
-          console.error("[advertising] Failed to warm overview ledger:", error);
-        }
-      });
+    try {
+      if (!(await hasDailyOverviewLedger())) {
+        await enqueueMetaSyncJob({ type: "overview_ledger", source: "admin-overview", priority: 2 });
+      }
+    } catch (error) {
+      console.error(JSON.stringify({ event: "meta_sync.enqueue_failed", apiSource: "overview-ledger", failureReason: error.message }));
     }
 
     return ok(data);

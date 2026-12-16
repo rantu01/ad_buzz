@@ -122,6 +122,7 @@ describe("rate-limit helpers", () => {
     assert.equal(isRateLimitError({ code: 32 }), true);
     assert.equal(isRateLimitError({ code: 613 }), true);
     assert.equal(isRateLimitError({ code: 80004 }), true);
+    assert.equal(isRateLimitError({ code: "META_BACKOFF" }), true);
     assert.equal(isRateLimitError(new Error("Application request limit reached")), true);
     assert.equal(isRateLimitError(new Error("Too many calls, rate limit hit")), true);
     assert.equal(isRateLimitError(new Error("Permissions error")), false);

@@ -119,7 +119,13 @@ export default function MetaApiSettingsPage() {
       const data = await res.json();
       if (data.success) {
         if (!silent) {
-          await Swal.fire({ icon: "success", title: `Fetched ${data.count} accounts`, timer: 1500, showConfirmButton: false });
+          await Swal.fire({
+            icon: "success",
+            title: data.queued ? "Meta account sync queued" : `Fetched ${data.count} accounts`,
+            text: data.queued ? `Showing the ${data.count} most recently synchronized accounts while the refresh runs.` : undefined,
+            timer: data.queued ? 2200 : 1500,
+            showConfirmButton: false,
+          });
         }
         loadMetaAccounts();
         loadSyncLogs();
@@ -147,7 +153,12 @@ export default function MetaApiSettingsPage() {
       }, user);
       const data = await res.json();
       if (data.success) {
-        await Swal.fire({ icon: data.errors > 0 ? "warning" : "success", title: `Sync done: ${data.synced} synced, ${data.errors} errors`, timer: 2000, showConfirmButton: false });
+        await Swal.fire({
+          icon: data.errors > 0 ? "warning" : "success",
+          title: data.queued ? "Spend sync queued" : `Sync done: ${data.synced} synced, ${data.errors} errors`,
+          timer: 2000,
+          showConfirmButton: false,
+        });
         loadSyncLogs();
       } else {
         await Swal.fire({ icon: "error", title: "Sync failed", text: data.message });

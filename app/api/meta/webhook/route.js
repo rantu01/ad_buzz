@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { getMetaSettings } from "@/lib/metaSettingsModel";
-import { isDuplicateWebhookEvent } from "@/lib/metaSyncState";
-import { requestPrioritySync, runFullReconcile } from "@/lib/autoMetaFetch";
+import { isDuplicateWebhookEvent, removeWebhookEvents } from "@/lib/metaSyncState";
+import { requestPrioritySync } from "@/lib/autoMetaFetch";
+import { enqueueMetaSyncJob } from "@/lib/metaSyncJobs";
 import { verifyWebhookSignature, isValidVerifyChallenge } from "@/lib/webhookAuth";
 
 export const dynamic = "force-dynamic";
@@ -58,8 +59,14 @@ export async function POST(request) {
     return NextResponse.json({ success: false, message: "Invalid JSON" }, { status: 400 });
   }
 
-  // Respond immediately; process in background (never block the webhook).
-  queueMicrotask(() => void handleWebhookPayload(payload).catch((e) => console.error("[meta-webhook] Handler error:", e.message)));
+  try {
+    // Persist the deduplicated work before acknowledging Meta; the worker
+    // runs only from the authenticated cron endpoint.
+    await handleWebhookPayload(payload);
+  } catch (error) {
+    console.error("[meta-webhook] Queueing failed:", error.message);
+    return NextResponse.json({ success: false, message: "Webhook event could not be queued" }, { status: 503 });
+  }
 
   return NextResponse.json({ success: true });
 }
@@ -75,45 +82,48 @@ async function handleWebhookPayload(payload) {
   }
 
   const accountIds = new Set();
+  const newlyDedupeKeys = [];
   let fullReconcile = false;
 
-  for (const entry of entries) {
-    const entryId = entry?.id ? String(entry.id) : null;
-    const changes = Array.isArray(entry?.changes) ? entry.changes : [];
-    for (const change of changes) {
-      const field = change?.field || "unknown";
-      const time = entry?.time || Math.floor(Date.now() / 1000);
-      const dedupeKey = `${entryId || "?" }:${field}:${time}:${JSON.stringify(change?.value || {}).slice(0, 80)}`;
-      if (await isDuplicateWebhookEvent(dedupeKey)) continue;
+  try {
+    for (const entry of entries) {
+      const entryId = entry?.id ? String(entry.id) : null;
+      const changes = Array.isArray(entry?.changes) ? entry.changes : [];
+      for (const change of changes) {
+        const field = change?.field || "unknown";
+        const time = entry?.time || Math.floor(Date.now() / 1000);
+        const dedupeKey = `${entryId || "?" }:${field}:${time}:${JSON.stringify(change?.value || {}).slice(0, 80)}`;
+        if (!await isDuplicateWebhookEvent(dedupeKey)) newlyDedupeKeys.push(dedupeKey);
 
-      // Supported ad_account webhook fields (Meta docs, current):
-      // effective_status, subscriptions, creative_fatigue, ad_recommendations,
-      // in_process_ad_objects, with_issues_ad_objects, product_set_issue.
-      // None of these carry rename/spend_cap payloads — they are delivery
-      // triggers, so we refresh the affected account via a targeted fetch.
-      const value = change?.value || {};
-      const candidates = [entryId, value.ad_account_id, value.account_id, value.id]
-        .map((v) => (v != null ? String(v) : ""))
-        .filter(Boolean);
-      for (const c of candidates) {
-        const normalized = c.startsWith("act_") ? c : `act_${c.replace(/^act_/, "")}`;
-        if (/^act_\d+$/.test(normalized)) accountIds.add(normalized);
+        // Supported ad_account webhook fields are delivery triggers; refresh
+        // the affected account from Meta rather than trusting webhook fields.
+        const value = change?.value || {};
+        const candidates = [entryId, value.ad_account_id, value.account_id, value.id]
+          .map((v) => (v != null ? String(v) : ""))
+          .filter(Boolean);
+        for (const c of candidates) {
+          const normalized = c.startsWith("act_") ? c : `act_${c.replace(/^act_/, "")}`;
+          if (/^act_\d+$/.test(normalized)) accountIds.add(normalized);
+        }
+        console.log(`[meta-webhook] field=${field} account=${entryId || candidates[0] || "?"} queued.`);
       }
-      console.log(`[meta-webhook] field=${field} account=${entryId || candidates[0] || "?"} queued.`);
+      if (entryId && /^act_\d+$/.test(entryId.startsWith("act_") ? entryId : `act_${entryId}`)) {
+        accountIds.add(entryId.startsWith("act_") ? entryId : `act_${entryId}`);
+      }
     }
-    if (entryId && /^act_\d+$/.test(entryId.startsWith("act_") ? entryId : `act_${entryId}`)) {
-      accountIds.add(entryId.startsWith("act_") ? entryId : `act_${entryId}`);
+
+    if (accountIds.size > 0) {
+      await requestPrioritySync([...accountIds], "webhook");
+    } else if (entries.length > 0) {
+      fullReconcile = true;
+      await enqueueMetaSyncJob({ type: "full_reconcile", source: "webhook-fallback", priority: 8 });
     }
-  }
 
-  if (accountIds.size > 0) {
-    requestPrioritySync([...accountIds]);
-  } else if (entries.length > 0) {
-    // Payload without a parseable account id: fall back to one bounded
-    // reconciliation pass (lock-protected, backoff-aware).
-    fullReconcile = true;
-    void runFullReconcile("webhook-fallback");
+    if (fullReconcile) console.log("[meta-webhook] No account id parsed; reconciliation queued.");
+  } catch (error) {
+    await removeWebhookEvents(newlyDedupeKeys).catch((cleanupError) => {
+      console.error("[meta-webhook] Dedupe rollback failed:", cleanupError.message);
+    });
+    throw error;
   }
-
-  if (fullReconcile) console.log("[meta-webhook] No account id parsed; triggered bounded reconcile.");
 }
