@@ -1,9 +1,13 @@
-                    "use client";
+"use client";
+
+/* eslint-disable react-hooks/set-state-in-effect */
+// Data-loading effects follow the same pattern as the existing dashboard
+// pages: loading flags are set synchronously, then resolved asynchronously.
 
 import { useEffect, useState, useCallback, useMemo } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import Swal from "sweetalert2";
-import { Megaphone, RefreshCw, UserPlus, UserX, ExternalLink, CheckCircle, XCircle, AlertTriangle, Search, X, ChevronDown, Clock, DollarSign } from "lucide-react";
+import { Megaphone, RefreshCw, UserPlus, UserX, ExternalLink, CheckCircle, XCircle, AlertTriangle, Search, X, ChevronDown, ChevronLeft, ChevronRight, Clock, DollarSign } from "lucide-react";
 import { useAuth } from "@/app/Component/Auth/AuthProvider";
 import { useAdmin } from "../components/AdminProvider";
 import { hasPermission, ROLES } from "@/lib/permissions";
@@ -13,12 +17,11 @@ import useAdAccountRealtime from "@/app/Component/Hooks/useAdAccountRealtime";
 import { formatDate, formatDateTime } from "@/lib/dateFormat";
 
 const ITEMS_PER_PAGE = 20;
-
-// Stable empty refs so memoized selectors don't recompute on every render.
 const EMPTY_ARRAY = [];
+const EM_DASH = "\u2014";
 
 function timeAgo(date) {
-  if (!date) return "\u2014";
+  if (!date) return EM_DASH;
   const diffMs = Date.now() - new Date(date).getTime();
   const mins = Math.floor(diffMs / 60000);
   if (mins < 1) return "Just now";
@@ -27,6 +30,42 @@ function timeAgo(date) {
   if (hrs < 24) return `${hrs}h ${mins % 60}m ago`;
   const days = Math.floor(hrs / 24);
   return `${days}d ago`;
+}
+
+function StatusBadge({ status }) {
+  const isActive = status === 1;
+  const isDisabled = status === 2 || status >= 100;
+  let label = "Unknown";
+  switch (status) {
+    case 1: label = "Active"; break;
+    case 2: label = "Disabled"; break;
+    case 3: label = "Inactive"; break;
+    case 7: label = "Pending Risk Review"; break;
+    case 8: label = "Pending Settlement"; break;
+    case 9: label = "In Grace Period"; break;
+    case 100: label = "Pending Closure"; break;
+    case 101: label = "Closed"; break;
+  }
+  return (
+    <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium ${isActive ? "bg-emerald-50 text-emerald-700" : isDisabled ? "bg-red-50 text-red-700" : "bg-amber-50 text-amber-700"}`}>
+      {label}
+    </span>
+  );
+}
+
+function AccountSkeletonRow() {
+  return (
+    <tr className="animate-pulse">
+      <td className="px-4 py-3 sm:px-5 sm:py-3.5"><div className="h-3 w-40 bg-slate-200 rounded" /><div className="h-3 w-28 bg-slate-100 rounded mt-1.5" /></td>
+      <td className="px-4 py-3 sm:px-5 sm:py-3.5"><div className="h-5 w-16 rounded-full bg-slate-200" /></td>
+      <td className="px-4 py-3 sm:px-5 sm:py-3.5"><div className="space-y-1.5"><div className="h-3 w-56 bg-slate-200 rounded" /><div className="h-3 w-56 bg-slate-200 rounded" /><div className="h-3 w-52 bg-slate-100 rounded" /><div className="h-3 w-48 bg-slate-100 rounded" /></div></td>
+      <td className="px-4 py-3 sm:px-5 sm:py-3.5"><div className="h-4 w-20 bg-slate-200 rounded" /></td>
+      <td className="px-4 py-3 sm:px-5 sm:py-3.5"><div className="h-4 w-20 bg-slate-200 rounded" /></td>
+      <td className="px-4 py-3 sm:px-5 sm:py-3.5"><div className="h-4 w-20 bg-slate-200 rounded" /></td>
+      <td className="px-4 py-3 sm:px-5 sm:py-3.5"><div className="h-4 w-24 bg-slate-100 rounded" /></td>
+      <td className="px-4 py-3 sm:px-5 sm:py-3.5"><div className="h-7 w-20 rounded-lg bg-slate-100" /></td>
+    </tr>
+  );
 }
 
 export default function AdminAdAccountsPage() {
@@ -66,9 +105,6 @@ export default function AdminAdAccountsPage() {
       return data.adAccounts || [];
     },
     enabled: Boolean(user?.uid),
-    // Backend already joins fresh Meta state into each row and pushes live
-    // updates over SSE (row-level patches, no refetch). A short staleTime
-    // stops duplicate fetches on remount/focus; realtime still arrives.
     staleTime: 30 * 1000,
     gcTime: 5 * 60 * 1000,
     refetchOnWindowFocus: false,
@@ -76,8 +112,6 @@ export default function AdminAdAccountsPage() {
   });
   const adAccounts = adAccountsQuery.data ?? EMPTY_ARRAY;
 
-  // Only needed inside the Import-from-Meta modal: lazy so page load is a
-  // single list request (the list response already carries joined Meta state).
   const metaAccountsQuery = useQuery({
     queryKey: ["admin", "meta-accounts", user?.uid || ""],
     queryFn: async () => {
@@ -99,8 +133,6 @@ export default function AdminAdAccountsPage() {
       if (data.success) return data.users || [];
       return [];
     },
-    // The directory is only needed inside the assign modal: don't download
-    // it on page load. React Query caches it for repeat opens.
     enabled: !!assignModal,
   });
   const users = usersQuery.data ?? EMPTY_ARRAY;
@@ -286,7 +318,6 @@ export default function AdminAdAccountsPage() {
     invalidateAll();
   };
 
-  // Meta directory loads lazily when the modal opens (see metaAccountsQuery).
   const handleImportFromMeta = () => {
     setImportModal(true);
   };
@@ -347,9 +378,6 @@ export default function AdminAdAccountsPage() {
     setImporting(false);
   };
 
-  // Refresh pulls a fresh BM reconcile (balances, spend caps, prepaid Funds)
-  // then re-reads the joined list. The old "sync-spend" path only refreshed
-  // insights (not shown on this page), so balances never looked fresh.
   const handleRefresh = async () => {
     if (syncing) return;
     const now = Date.now();
@@ -382,8 +410,6 @@ export default function AdminAdAccountsPage() {
     }
   };
 
-  // Memoized: these scan the full (client-paginated) dataset, so recompute
-  // only when their inputs change — not on every modal/spinner keystroke.
   const filteredUsers = useMemo(() => users.filter((u) => {
     if (!userSearch) return true;
     const q = userSearch.toLowerCase();
@@ -401,9 +427,6 @@ export default function AdminAdAccountsPage() {
     return n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   };
 
-  // Nullable money: null/undefined/NaN means "unavailable" (Meta state
-  // missing, permission error, …) — render N/A, never a misleading $0.00.
-  // A genuine $0 from Meta is still $0.00.
   const formatMoneyNullable = (val) => {
     if (val === null || val === undefined) return null;
     const n = Number(val);
@@ -416,33 +439,6 @@ export default function AdminAdAccountsPage() {
     return formatDate(iso) || null;
   };
 
-  const getMetaStatusLabel = (accountStatus) => {
-    switch (accountStatus) {
-      case 1: return "Active";
-      case 2: return "Disabled";
-      case 3: return "Inactive";
-      case 7: return "Pending Risk Review";
-      case 8: return "Pending Settlement";
-      case 9: return "In Grace Period";
-      case 100: return "Pending Closure";
-      case 101: return "Closed";
-      default: return "Unknown";
-    }
-  };
-
-  const getMetaStatusBadge = (accountStatus) => {
-    const label = getMetaStatusLabel(accountStatus);
-    const isActive = accountStatus === 1;
-    const isDisabled = accountStatus === 2 || accountStatus >= 100;
-    return (
-      <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium ${isActive ? "bg-emerald-50 text-emerald-700" : isDisabled ? "bg-red-50 text-red-700" : "bg-amber-50 text-amber-700"}`}>
-        {label}
-      </span>
-    );
-  };
-
-  // Meta state already arrives joined on each row from the backend —
-  // no second Meta fetch, no per-row merge here.
   const filtered = useMemo(() => adAccounts.filter((a) => {
     if (search) {
       const q = search.toLowerCase();
@@ -495,73 +491,154 @@ export default function AdminAdAccountsPage() {
   }, [adAccounts]);
 
   return (
-    <div>
-      <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
-        <div>
-          <h1 className="text-2xl font-semibold">Ad Account Management</h1>
-          {metaSyncing && <span className="text-xs text-blue-600">Syncing Meta data...</span>}
-          {!metaSyncing && metaSyncError && <span className="text-xs text-amber-700">Showing the last successful Meta sync.</span>}
-          <p className="text-sm text-slate-500 mt-0.5">
+    <div className="min-w-0 space-y-6 sm:space-y-8">
+      {/* Page header */}
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 sm:gap-4">
+        <div className="min-w-0">
+          <h1 className="text-xl sm:text-2xl font-bold text-slate-900">Ad Account Management</h1>
+          <p className="text-xs sm:text-sm text-slate-600 mt-1">
             {adAccounts.length} total accounts &middot; ${formatMoney(totalBudget)} total budget &middot; ${formatMoney(totalSpent)} total spent
           </p>
+          <div className="flex items-center gap-1 mt-2 sm:mt-0">
+            {metaSyncing && <span className="text-xs text-blue-600">Syncing Meta data...</span>}
+            {!metaSyncing && metaSyncError && <span className="text-xs text-amber-700">Showing the last successful Meta sync.</span>}
+          </div>
           {lastOverallSync && (
-            <p className="text-xs text-slate-400 flex items-center gap-1 mt-1">
+            <p className="text-xs text-slate-400 flex items-center gap-1 mt-1 sm:mt-0">
               <Clock size={12} /> Last sync: {timeAgo(lastOverallSync)}
               {backgroundRefreshing && <span className="text-blue-500 font-medium">· Updating…</span>}
             </p>
           )}
           {!lastOverallSync && backgroundRefreshing && (
-            <p className="text-xs text-blue-500 font-medium mt-1">Updating…</p>
+            <p className="text-xs text-blue-500 font-medium mt-1 sm:mt-0">Updating…</p>
           )}
         </div>
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 shrink-0">
           {canManage && (
-            <button onClick={handleImportFromMeta} className="border border-slate-200 text-slate-700 rounded-lg px-3 py-2 text-sm font-medium hover:bg-slate-50 transition flex items-center gap-1.5">
+            <button onClick={handleImportFromMeta} className="border border-slate-200 text-slate-700 rounded-lg px-3 py-2 text-sm font-medium hover:bg-slate-50 transition flex items-center gap-1.5 whitespace-nowrap">
               <ExternalLink size={15} /> Import from Meta
             </button>
           )}
           {canManage && (
-            <button onClick={handleRefresh} disabled={syncing} className="border border-slate-200 text-slate-700 rounded-lg px-3 py-2 text-sm font-medium hover:bg-slate-50 transition disabled:opacity-50 flex items-center gap-1.5">
+            <button onClick={handleRefresh} disabled={syncing} className="border border-slate-200 text-slate-700 rounded-lg px-3 py-2 text-sm font-medium hover:bg-slate-50 transition disabled:opacity-50 flex items-center gap-1.5 whitespace-nowrap">
               <RefreshCw size={15} className={syncing ? "animate-spin" : ""} />
               {syncing ? "Refreshing..." : "Refresh"}
             </button>
           )}
           {canAssign && (
-            <button onClick={openAssignModal} className="bg-[#E05305] text-white rounded-lg px-3 py-2 text-sm font-medium hover:bg-[#c84a04] transition flex items-center gap-1.5">
+            <button onClick={openAssignModal} className="bg-[#E05305] text-white rounded-lg px-3 py-2 text-sm font-medium hover:bg-[#c84a04] transition flex items-center gap-1.5 whitespace-nowrap">
               <UserPlus size={15} /> Assign Account
             </button>
           )}
         </div>
       </div>
 
-      <div className="bg-white rounded-xl border border-slate-200 shadow-sm mb-6">
-        <div className="p-4 border-b border-slate-100 flex flex-wrap items-center gap-3">
-          <input type="text" placeholder="Search by name, account ID, email, or UID..." value={search} onChange={(e) => setSearch(e.target.value)} className="border border-slate-200 rounded-lg px-3 py-2 text-sm bg-white flex-1 max-w-md" />
-          <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} className="border border-slate-200 rounded-lg px-3 py-2 text-sm bg-white">
-            <option value="">All Statuses</option>
-            <option value="active">Active</option>
-            <option value="paused">Paused</option>
-            <option value="disabled">Disabled</option>
-          </select>
-          <select value={balanceFilter} onChange={(e) => setBalanceFilter(e.target.value)} className="border border-slate-200 rounded-lg px-3 py-2 text-sm bg-white">
-            <option value="">All Remaining Balances</option>
-            <option value="under10">Under $10</option>
-            <option value="20-30">$20 – $30</option>
-            <option value="50-60">$50 – $60</option>
-            <option value="above100">Above $100</option>
-          </select>
-          <select value={metaBalanceFilter} onChange={(e) => setMetaBalanceFilter(e.target.value)} className="border border-slate-200 rounded-lg px-3 py-2 text-sm bg-white">
-            <option value="">All Meta Balances</option>
-            <option value="50-100">$50 – $100</option>
-            <option value="100-200">$100 – $200</option>
-            <option value="200-300">$200 – $300</option>
-            <option value="above300">Above $300</option>
-          </select>
-          <select value={assignFilter} onChange={(e) => setAssignFilter(e.target.value)} className="border border-slate-200 rounded-lg px-3 py-2 text-sm bg-white">
-            <option value="">All Assignments</option>
-            <option value="assigned">Assigned</option>
-            <option value="unassigned">Unassigned</option>
-          </select>
+      {/* KPI summary cards */}
+      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-2.5 sm:gap-4">
+        <article className="min-w-0 rounded-xl sm:rounded-2xl border border-slate-200 bg-white p-3 sm:p-4 lg:p-5 shadow-sm">
+          <div className="flex items-start justify-between gap-2">
+            <div className="min-w-0">
+              <p className="text-[11px] sm:text-[13px] lg:text-sm font-semibold uppercase tracking-wider text-slate-500">Total Budget</p>
+              <p className="mt-1 break-words text-base sm:text-xl lg:text-2xl font-bold text-slate-900 tabular-nums">${formatMoney(totalBudget)}</p>
+            </div>
+            <span className="flex h-7 w-7 sm:h-9 sm:w-9 lg:h-10 lg:w-10 shrink-0 items-center justify-center rounded-lg bg-blue-50 text-blue-600">
+              <DollarSign size={18} className="w-5 h-5 sm:w-6 sm:h-6 lg:w-7 lg:h-7" />
+            </span>
+          </div>
+        </article>
+        <article className="min-w-0 rounded-xl sm:rounded-2xl border border-slate-200 bg-white p-3 sm:p-4 lg:p-5 shadow-sm">
+          <div className="flex items-start justify-between gap-2">
+            <div className="min-w-0">
+              <p className="text-[11px] sm:text-[13px] lg:text-sm font-semibold uppercase tracking-wider text-slate-500">Total Spent</p>
+              <p className="mt-1 break-words text-base sm:text-xl lg:text-2xl font-bold text-slate-900 tabular-nums">${formatMoney(totalSpent)}</p>
+            </div>
+            <span className="flex h-7 w-7 sm:h-9 sm:w-9 lg:h-10 lg:w-10 shrink-0 items-center justify-center rounded-lg bg-emerald-50 text-emerald-600">
+              <DollarSign size={18} className="w-5 h-5 sm:w-6 sm:h-6 lg:w-7 lg:h-7" />
+            </span>
+          </div>
+        </article>
+        <article className="min-w-0 rounded-xl sm:rounded-2xl border border-slate-200 bg-white p-3 sm:p-4 lg:p-5 shadow-sm">
+          <div className="flex items-start justify-between gap-2">
+            <div className="min-w-0">
+              <p className="text-[11px] sm:text-[13px] lg:text-sm font-semibold uppercase tracking-wider text-slate-500">Total Accounts</p>
+              <p className="mt-1 break-words text-base sm:text-xl lg:text-2xl font-bold text-slate-900 tabular-nums">{adAccounts.length}</p>
+            </div>
+            <span className="flex h-7 w-7 sm:h-9 sm:w-9 lg:h-10 lg:w-10 shrink-0 items-center justify-center rounded-lg bg-slate-50 text-slate-600">
+              <Megaphone size={18} className="w-5 h-5 sm:w-6 sm:h-6 lg:w-7 lg:h-7" />
+            </span>
+          </div>
+        </article>
+        <article className="min-w-0 rounded-xl sm:rounded-2xl border border-slate-200 bg-white p-3 sm:p-4 lg:p-5 shadow-sm">
+          <div className="flex items-start justify-between gap-2">
+            <div className="min-w-0">
+              <p className="text-[11px] sm:text-[13px] lg:text-sm font-semibold uppercase tracking-wider text-slate-500">Last Sync</p>
+              <p className="mt-1 break-words text-base sm:text-xl lg:text-2xl font-bold text-slate-900 tabular-nums">{lastOverallSync ? timeAgo(lastOverallSync) : EM_DASH}</p>
+            </div>
+            <span className="flex h-7 w-7 sm:h-9 sm:w-9 lg:h-10 lg:w-10 shrink-0 items-center justify-center rounded-lg bg-slate-50 text-slate-600">
+              <Clock size={18} className="w-5 h-5 sm:w-6 sm:h-6 lg:w-7 lg:h-7" />
+            </span>
+          </div>
+        </article>
+      </div>
+
+      {/* Filter bar — wrapping on mobile, horizontal row at sm+ */}
+      <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+        <div className="border-b border-slate-100 px-3 sm:px-4 py-2.5 sm:py-3">
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 sm:gap-3">
+            <div className="relative flex-1 min-w-0">
+              <Search size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
+              <input
+                type="text"
+                placeholder="Search by name, account ID, email, or UID..."
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                className="w-full border border-slate-200 rounded-lg pl-8 pr-3 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
+              />
+            </div>
+            <div className="flex flex-col sm:flex-row gap-2 sm:gap-3 w-full sm:w-auto">
+              <select
+                value={statusFilter}
+                onChange={(e) => setStatusFilter(e.target.value)}
+                className="border border-slate-200 rounded-lg px-3 py-2 text-sm bg-white flex-1 sm:w-auto focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
+              >
+                <option value="">All Statuses</option>
+                <option value="active">Active</option>
+                <option value="paused">Paused</option>
+                <option value="disabled">Disabled</option>
+              </select>
+              <select
+                value={balanceFilter}
+                onChange={(e) => setBalanceFilter(e.target.value)}
+                className="border border-slate-200 rounded-lg px-3 py-2 text-sm bg-white flex-1 sm:w-auto focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
+              >
+                <option value="">All Remaining Balances</option>
+                <option value="under10">Under $10</option>
+                <option value="20-30">$20 – $30</option>
+                <option value="50-60">$50 – $60</option>
+                <option value="above100">Above $100</option>
+              </select>
+              <select
+                value={metaBalanceFilter}
+                onChange={(e) => setMetaBalanceFilter(e.target.value)}
+                className="border border-slate-200 rounded-lg px-3 py-2 text-sm bg-white flex-1 sm:w-auto focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
+              >
+                <option value="">All Meta Balances</option>
+                <option value="50-100">$50 – $100</option>
+                <option value="100-200">$100 – $200</option>
+                <option value="200-300">$200 – $300</option>
+                <option value="above300">Above $300</option>
+              </select>
+              <select
+                value={assignFilter}
+                onChange={(e) => setAssignFilter(e.target.value)}
+                className="border border-slate-200 rounded-lg px-3 py-2 text-sm bg-white flex-1 sm:w-auto focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
+              >
+                <option value="">All Assignments</option>
+                <option value="assigned">Assigned</option>
+                <option value="unassigned">Unassigned</option>
+              </select>
+            </div>
+          </div>
         </div>
       </div>
 
@@ -571,28 +648,19 @@ export default function AdminAdAccountsPage() {
             <table className="w-full text-left border-collapse">
               <thead>
                 <tr className="bg-slate-50 text-slate-400 text-xs font-bold uppercase tracking-wider border-b border-slate-200">
-                    <th className="py-3 px-4">Name / Account ID</th>
-                    <th className="py-3 px-4">Account Status</th>
-                    <th className="py-3 px-4">Overview</th>
-                    <th className="py-3 px-4">Prepaid Balance</th>
-                    <th className="py-3 px-4">Meta Balance</th>
-                    {isAdmin && <th className="py-3 px-4">User</th>}
-                    <th className="py-3 px-4">Sync Info</th>
-                    <th className="py-3 px-4">Actions</th>
+                  <th className="py-3 px-4 sm:px-5">Name / Account ID</th>
+                  <th className="py-3 px-4 sm:px-5">Account Status</th>
+                  <th className="py-3 px-4 sm:px-5">Overview</th>
+                  <th className="py-3 px-4 sm:px-5">Prepaid Balance</th>
+                  <th className="py-3 px-4 sm:px-5">Meta Balance</th>
+                  {isAdmin && <th className="py-3 px-4 sm:px-5">User</th>}
+                  <th className="py-3 px-4 sm:px-5">Sync Info</th>
+                  <th className="py-3 px-4 sm:px-5">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {Array.from({ length: 8 }).map((_, i) => (
-                  <tr key={i} className="animate-pulse">
-                    <td className="py-3 px-4"><div className="h-4 w-44 rounded bg-slate-200" /><div className="h-3 w-28 rounded bg-slate-100 mt-1.5" /></td>
-                    <td className="py-3 px-4"><div className="h-5 w-16 rounded-full bg-slate-200" /></td>
-                    <td className="py-3 px-4"><div className="space-y-1.5"><div className="h-3 w-56 rounded bg-slate-200" /><div className="h-3 w-56 rounded bg-slate-200" /><div className="h-3 w-52 rounded bg-slate-100" /><div className="h-3 w-48 rounded bg-slate-100" /></div></td>
-                    <td className="py-3 px-4"><div className="h-4 w-20 rounded bg-slate-200" /></td>
-                    <td className="py-3 px-4"><div className="h-4 w-20 rounded bg-slate-200" /></td>
-                    {isAdmin && <td className="py-3 px-4"><div className="h-4 w-20 rounded bg-slate-200" /></td>}
-                    <td className="py-3 px-4"><div className="h-4 w-24 rounded bg-slate-100" /></td>
-                    <td className="py-3 px-4"><div className="h-7 w-20 rounded-lg bg-slate-100" /></td>
-                  </tr>
+                  <AccountSkeletonRow key={i} />
                 ))}
               </tbody>
             </table>
@@ -600,107 +668,264 @@ export default function AdminAdAccountsPage() {
         </div>
       ) : paginatedAccounts.length ? (
         <>
-        <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
-          <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse">
+          {/* Mobile Compact Card View (< md) */}
+          <div className="md:hidden divide-y divide-slate-100">
+            {paginatedAccounts.map((acc) => {
+              const remainingBalance = acc.remainingBalance;
+              const prepaidStr = formatMoneyNullable(acc.prepaidBalance);
+              const lastTopupStr = formatTopupDate(acc.lastTopupDate);
+              return (
+                <article
+                  key={acc._id}
+                  className="p-3.5 space-y-2.5 cursor-pointer transition-colors hover:bg-slate-50/50"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0 flex-1">
+                      <input
+                        defaultValue={acc.name || ""}
+                        className="border border-transparent hover:border-slate-200 focus:border-blue-400 rounded px-1.5 py-0.5 text-sm font-medium w-full bg-transparent focus:bg-white transition"
+                        onBlur={(e) => { if (e.target.value !== acc.name) updateAccount(acc._id, { name: e.target.value }); }}
+                        disabled={!canManage}
+                      />
+                      <p className="text-xs font-mono text-blue-600 mt-0.5 truncate">
+                        ID: {(acc.metaAccountId || acc.accountId || "").replace(/^act_/, "")}
+                      </p>
+                    </div>
+                    {acc.metaStatus != null ? <StatusBadge status={acc.metaStatus} /> : <span className="text-xs text-slate-400 italic">No Meta data</span>}
+                  </div>
+                  <div className="grid grid-cols-3 gap-2 rounded-lg bg-slate-50/80 px-2.5 py-2 text-[11px]">
+                    <div>
+                      <span className="block text-[10px] text-slate-400 uppercase tracking-wide">Remaining</span>
+                      <span className="font-semibold text-slate-900 tabular-nums">
+                        {remainingBalance == null ? "N/A" : `$${formatMoney(remainingBalance)}`}
+                      </span>
+                    </div>
+                    <div>
+                      <span className="block text-[10px] text-slate-400 uppercase tracking-wide">Prepaid</span>
+                      <span className="font-semibold text-emerald-600 tabular-nums">
+                        {prepaidStr != null ? `$${prepaidStr}` : "N/A"}
+                      </span>
+                    </div>
+                    <div className="text-right">
+                      <span className="block text-[10px] text-slate-400 uppercase tracking-wide">Meta Balance</span>
+                      <span className={`font-medium tabular-nums ${Number(acc.metaBalance) > 0 ? "text-emerald-600" : "text-slate-600"}`}>
+                        ${formatMoney(Number(acc.metaBalance || 0))}
+                      </span>
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2 mt-2 rounded-lg bg-slate-50/80 px-2.5 py-2 text-[11px]">
+                    <div>
+                      <span className="block text-[10px] text-slate-400 uppercase tracking-wide">Top-Up This Month</span>
+                      <span className="font-medium text-emerald-600 tabular-nums truncate max-w-[90px]">
+                        ${formatMoney(Number(acc.topupThisMonth ?? acc.currentMonthTopUp ?? 0))}
+                      </span>
+                    </div>
+                    <div>
+                      <span className="block text-[10px] text-slate-400 uppercase tracking-wide">Top-Up Last Month</span>
+                      <span className="font-medium text-slate-700 tabular-nums truncate max-w-[90px]">
+                        ${formatMoney(Number(acc.topupLastMonth ?? 0))}
+                      </span>
+                    </div>
+                  </div>
+                  <div className="flex items-start justify-between gap-3 mt-2">
+                    <div className="min-w-0 flex-1">
+                      {lastTopupStr != null ? (
+                        <>
+                          <p className="block text-[10px] text-slate-400 uppercase tracking-wide">Last Topup Date</p>
+                          <p className="text-[11px] text-slate-600 truncate max-w-[120px]" title={acc.lastTopupDate ? formatDateTime(acc.lastTopupDate) : ""}>
+                            {lastTopupStr}
+                          </p>
+                        </>
+                      ) : (
+                        <>
+                          <p className="block text-[10px] text-slate-400 uppercase tracking-wide">Last Topup Date</p>
+                          <p className="text-[11px] text-slate-400 italic truncate">N/A</p>
+                        </>
+                      )}
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      {acc.syncStatus === "synced" ? <CheckCircle size={12} className="text-emerald-500" /> : acc.syncStatus === "error" ? <XCircle size={12} className="text-red-500" /> : <AlertTriangle size={12} className="text-amber-400" />}
+                      <span className="text-[10px] text-slate-500">{acc.lastSyncedAt ? timeAgo(acc.lastSyncedAt) : EM_DASH}</span>
+                    </div>
+                  </div>
+                  {isAdmin && (
+                    <div className="flex items-start justify-between gap-3 mt-2">
+                      <div className="min-w-0 flex-1">
+                        <p className="block text-[10px] text-slate-400 uppercase tracking-wide">User</p>
+                        {acc.uid ? (
+                          <>
+                            <p className="text-[11px] text-slate-900 truncate max-w-[140px]">{acc.email || "—"}</p>
+                            <p className="text-[10px] text-slate-400 font-mono truncate">{acc.uid?.slice(0, 14)}...</p>
+                          </>
+                        ) : (
+                          <p className="text-[11px] text-slate-400 italic truncate">Unassigned</p>
+                        )}
+                      </div>
+                    </div>
+                  )}
+                  <div className="flex items-center justify-between gap-2 mt-1.5">
+                    {canManage && (
+                      <button
+                        onClick={() => handleTopUp(acc)}
+                        className="flex-1 min-h-[36px] items-center justify-center rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 text-[10px] font-semibold text-emerald-600 transition hover:bg-emerald-100"
+                        title="Top-Up"
+                      >
+                        <DollarSign size={12} className="mr-1" /> Top-Up
+                      </button>
+                    )}
+                    {acc.uid && canAssign ? (
+                      <button
+                        onClick={() => handleUnassign(acc._id, acc.name)}
+                        className="shrink-0 min-h-[36px] items-center justify-center rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-[10px] font-semibold text-amber-600 transition hover:bg-amber-100"
+                        title="Unassign"
+                      >
+                        <UserX size={12} />
+                      </button>
+                    ) : null}
+                    {isAdmin ? (
+                      <button
+                        onClick={() => deleteAccount(acc._id)}
+                        className="shrink-0 min-h-[36px] items-center justify-center rounded-lg border border-red-200 bg-red-50 px-2.5 py-1.5 text-[10px] font-semibold text-red-600 transition hover:bg-red-100"
+                        title="Delete"
+                      >
+                        <X size={12} />
+                      </button>
+                    ) : null}
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+
+          {/* Tablet & Desktop Table View (md+) */}
+          <div className="hidden md:block overflow-x-auto">
+            <table className="w-full min-w-[900px] border-collapse text-xs sm:text-sm text-left">
               <thead>
                 <tr className="bg-slate-50 text-slate-400 text-xs font-bold uppercase tracking-wider border-b border-slate-200">
-                    <th className="py-3 px-4">Name / Account ID</th>
-                    <th className="py-3 px-4">Account Status</th>
-                    <th className="py-3 px-4">Overview</th>
-                    <th className="py-3 px-4">Prepaid Balance</th>
-                    <th className="py-3 px-4">Meta Balance</th>
-                    {isAdmin && <th className="py-3 px-4">User</th>}
-                    <th className="py-3 px-4">Sync Info</th>
-                    <th className="py-3 px-4">Actions</th>
+                  <th className="py-3 px-4 sm:px-5">Name / Account ID</th>
+                  <th className="py-3 px-4 sm:px-5">Account Status</th>
+                  <th className="py-3 px-4 sm:px-5">Overview</th>
+                  <th className="py-3 px-4 sm:px-5">Prepaid Balance</th>
+                  <th className="py-3 px-4 sm:px-5">Meta Balance</th>
+                  {isAdmin && <th className="py-3 px-4 sm:px-5">User</th>}
+                  <th className="py-3 px-4 sm:px-5">Sync Info</th>
+                  <th className="py-3 px-4 sm:px-5">Actions</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100 text-sm">
+              <tbody className="divide-y divide-slate-100">
                 {paginatedAccounts.map((acc) => {
                   const remainingBalance = acc.remainingBalance;
                   const prepaidStr = formatMoneyNullable(acc.prepaidBalance);
                   const lastTopupStr = formatTopupDate(acc.lastTopupDate);
                   return (
                     <tr key={acc._id} className="hover:bg-slate-50/40">
-                      <td className="py-3 px-4 min-w-[330px] whitespace-nowrap">
-                        <input defaultValue={acc.name || ""} className="border border-transparent hover:border-slate-200 focus:border-blue-400 rounded px-1.5 py-0.5 text-sm font-medium w-full bg-transparent focus:bg-white transition"
+                      <td className="py-3 px-4 sm:px-5 min-w-[330px] whitespace-nowrap">
+                        <input
+                          defaultValue={acc.name || ""}
+                          className="border border-transparent hover:border-slate-200 focus:border-blue-400 rounded px-1.5 py-0.5 text-sm font-medium w-full bg-transparent focus:bg-white transition"
                           onBlur={(e) => { if (e.target.value !== acc.name) updateAccount(acc._id, { name: e.target.value }); }}
-                          disabled={!canManage} />
-                        <p className="text-xs font-mono text-blue-600 mt-0.5">ID: {(acc.metaAccountId || acc.accountId || "").replace(/^act_/, "")}</p>
+                          disabled={!canManage}
+                        />
+                        <p className="text-xs font-mono text-blue-600 mt-0.5 truncate">
+                          ID: {(acc.metaAccountId || acc.accountId || "").replace(/^act_/, "")}
+                        </p>
                       </td>
-                      <td className="py-3 px-4">
-                        {acc.metaStatus != null ? getMetaStatusBadge(acc.metaStatus) : (
+                      <td className="py-3 px-4 sm:px-5">
+                        {acc.metaStatus != null ? (
+                          <StatusBadge status={acc.metaStatus} />
+                        ) : (
                           <span className="text-xs text-slate-400 italic">No Meta data</span>
                         )}
                       </td>
-                      <td className="py-3 px-4 min-w-[200px]">
+                      <td className="py-3 px-4 sm:px-5 min-w-[200px]">
                         <div className="text-xs space-y-1">
                           <div>
                             <span className="text-slate-500">Remaining Balance: </span>
-                            <span className="font-semibold text-slate-800">{remainingBalance == null ? "N/A" : `$${formatMoney(remainingBalance)}`}</span>
+                            <span className="font-semibold text-slate-800">
+                              {remainingBalance == null ? "N/A" : `$${formatMoney(remainingBalance)}`}
+                            </span>
                           </div>
                           <div>
                             <span className="text-slate-500">Top-Up This Month: </span>
-                            <span className="font-semibold text-emerald-600">${formatMoney(Number(acc.topupThisMonth ?? acc.currentMonthTopUp ?? 0))}</span>
+                            <span className="font-semibold text-emerald-600">
+                              ${formatMoney(Number(acc.topupThisMonth ?? acc.currentMonthTopUp ?? 0))}
+                            </span>
                           </div>
                           <div>
                             <span className="text-slate-500">Top-Up Last Month: </span>
-                            <span className="font-semibold text-slate-700">${formatMoney(Number(acc.topupLastMonth ?? 0))}</span>
+                            <span className="font-semibold text-slate-700">
+                              ${formatMoney(Number(acc.topupLastMonth ?? 0))}
+                            </span>
                           </div>
                           <div>
                             <span className="text-slate-500">Last Topup Date: </span>
                             {lastTopupStr != null ? (
-                              <span className="font-medium text-slate-600" title={acc.lastTopupDate ? formatDateTime(acc.lastTopupDate) : ""}>{lastTopupStr}</span>
+                              <span className="font-medium text-slate-600" title={acc.lastTopupDate ? formatDateTime(acc.lastTopupDate) : ""}>
+                                {lastTopupStr}
+                              </span>
                             ) : (
                               <span className="text-slate-400 italic">N/A</span>
                             )}
                           </div>
                         </div>
                       </td>
-                      <td className="py-3 px-4 whitespace-nowrap">
+                      <td className="py-3 px-4 sm:px-5 whitespace-nowrap">
                         {prepaidStr != null ? (
                           <span className="font-semibold text-emerald-600">${prepaidStr}</span>
                         ) : (
                           <span className="text-xs text-slate-400 italic" title="Prepaid Funds unavailable — needs a MANAGE-permission token or the account is not a prepay account">N/A</span>
                         )}
                       </td>
-                      <td className="py-3 px-4">
-                        <span className={`font-semibold ${Number(acc.metaBalance) > 0 ? "text-emerald-600" : "text-slate-600"}`}>${formatMoney(Number(acc.metaBalance || 0))}</span>
+                      <td className="py-3 px-4 sm:px-5">
+                        <span className={`font-semibold ${Number(acc.metaBalance) > 0 ? "text-emerald-600" : "text-slate-600"}`}>
+                          ${formatMoney(Number(acc.metaBalance || 0))}
+                        </span>
                       </td>
                       {isAdmin && (
-                        <td className="py-3 px-4">
+                        <td className="py-3 px-4 sm:px-5">
                           {acc.uid ? (
                             <div className="text-xs">
-                              <p className="text-slate-900 truncate ">{acc.email || "—"}</p>
-                              <p className="text-slate-400 font-mono">{acc.uid?.slice(0, 14)}...</p>
+                              <p className="text-slate-900 truncate">{acc.email || "—"}</p>
+                              <p className="text-slate-400 font-mono truncate">{acc.uid?.slice(0, 14)}...</p>
                             </div>
                           ) : (
                             <span className="text-xs text-slate-400 italic">Unassigned</span>
                           )}
                         </td>
                       )}
-                      <td className="py-3 px-4 ">
+                      <td className="py-3 px-4 sm:px-5">
                         <div className="flex items-center gap-1.5">
                           {acc.syncStatus === "synced" ? <CheckCircle size={14} className="text-emerald-500" /> : acc.syncStatus === "error" ? <XCircle size={14} className="text-red-500" /> : <AlertTriangle size={14} className="text-amber-400" />}
                           <span className="text-xs text-slate-500" title={acc.lastSyncedAt ? formatDateTime(acc.lastSyncedAt) : ""}>
-                            {acc.lastSyncedAt ? timeAgo(acc.lastSyncedAt) : "\u2014"}
+                            {acc.lastSyncedAt ? timeAgo(acc.lastSyncedAt) : EM_DASH}
                           </span>
                         </div>
                       </td>
-                      <td className="py-3 px-4">
+                      <td className="py-3 px-4 sm:px-5">
                         <div className="flex flex-col items-stretch gap-1">
                           {canManage && (
-                            <button onClick={() => handleTopUp(acc)} className="text-emerald-600 hover:text-emerald-800 border border-emerald-200 hover:bg-emerald-50 p-1 rounded-md transition text-xs font-medium flex items-center justify-center gap-1">
+                            <button
+                              onClick={() => handleTopUp(acc)}
+                              className="text-emerald-600 hover:text-emerald-800 border border-emerald-200 hover:bg-emerald-50 p-1 rounded-md transition text-xs font-medium flex items-center justify-center gap-1"
+                            >
                               <DollarSign size={12} /> Top-Up
                             </button>
                           )}
                           {acc.uid && canAssign ? (
-                            <button onClick={() => handleUnassign(acc._id, acc.name)} className="text-amber-600 hover:text-amber-800 border border-amber-200 hover:bg-amber-50 p-1 rounded-md transition text-xs font-medium flex items-center justify-center gap-1">
+                            <button
+                              onClick={() => handleUnassign(acc._id, acc.name)}
+                              className="text-amber-600 hover:text-amber-800 border border-amber-200 hover:bg-amber-50 p-1 rounded-md transition text-xs font-medium flex items-center justify-center gap-1"
+                            >
                               <UserX size={12} /> Unassign
                             </button>
                           ) : null}
                           {isAdmin && (
-                            <button onClick={() => deleteAccount(acc._id)} className="text-red-500 border border-red-200 hover:text-red-700 hover:bg-red-50 p-1 rounded-md transition text-xs font-medium">Delete</button>
+                            <button
+                              onClick={() => deleteAccount(acc._id)}
+                              className="text-red-500 border border-red-200 hover:text-red-700 hover:bg-red-50 p-1 rounded-md transition text-xs font-medium"
+                            >
+                              Delete
+                            </button>
                           )}
                         </div>
                       </td>
@@ -710,20 +935,45 @@ export default function AdminAdAccountsPage() {
               </tbody>
             </table>
           </div>
-        </div>
-        <Pagination page={page} totalPages={totalPages} onPageChange={setPage} />
+
+          <div className="border-t border-slate-100 bg-slate-50/60 px-4 sm:px-5 py-3 sm:py-3.5 rounded-b-xl">
+            <div className="flex flex-wrap items-center justify-between gap-2 sm:gap-4">
+              <p className="text-xs text-slate-500 tabular-nums sm:text-sm">
+                Page {page} of {totalPages}
+              </p>
+              <div className="flex items-center gap-1">
+                <button
+                  onClick={() => setPage((p) => Math.max(1, p - 1))}
+                  disabled={page <= 1}
+                  aria-label="Previous page"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 transition hover:bg-slate-50 disabled:opacity-45 disabled:cursor-not-allowed sm:px-3 sm:py-2 sm:text-sm"
+                >
+                  <ChevronLeft size={14} />
+                  <span className="hidden sm:inline">Prev</span>
+                </button>
+                <button
+                  onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                  disabled={page >= totalPages}
+                  aria-label="Next page"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 transition hover:bg-slate-50 disabled:opacity-45 disabled:cursor-not-allowed sm:px-3 sm:py-2 sm:text-sm"
+                >
+                  <span className="hidden sm:inline">Next</span>
+                  <ChevronRight size={14} />
+                </button>
+              </div>
+            </div>
+          </div>
         </>
       ) : adAccountsQuery.isError ? (
-        <div className="bg-white rounded-xl border border-red-200 shadow-sm p-10 text-center">
-          <XCircle size={40} className="mx-auto text-red-400 mb-3" />
-          <p className="text-slate-700 font-medium">Failed to load ad accounts</p>
-          <p className="text-sm text-slate-500 mt-1">{adAccountsQuery.error?.message || "Unknown error"}</p>
-          <button onClick={() => adAccountsQuery.refetch()} className="mt-4 border border-slate-200 text-slate-700 rounded-lg px-4 py-2 text-sm font-medium hover:bg-slate-50 transition">
+        <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs text-red-700 sm:text-sm">
+          <span className="min-w-0 flex-1 break-words">Failed to load ad accounts</span>
+          <p className="text-xs sm:text-sm text-red-700">{adAccountsQuery.error?.message || "Unknown error"}</p>
+          <button onClick={() => adAccountsQuery.refetch()} className="shrink-0 rounded-lg border border-red-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-red-700 transition hover:bg-red-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-300">
             Retry
           </button>
         </div>
       ) : (
-        <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-10 text-center">
+        <div className="rounded-xl border border-slate-200 bg-white shadow-sm p-8 sm:p-10 text-center">
           <Megaphone size={48} className="mx-auto text-slate-300 mb-3" />
           <p className="text-slate-500 font-medium">No ad accounts found</p>
         </div>
@@ -762,14 +1012,16 @@ export default function AdminAdAccountsPage() {
               )}
             </div>
             <div className="px-6 py-4 border-t border-slate-200 flex justify-end">
-              <button onClick={() => setImportModal(false)} disabled={importing} className="border border-slate-200 text-slate-700 rounded-lg px-4 py-2 text-sm font-medium hover:bg-slate-50 transition disabled:opacity-50">Cancel</button>
+              <button onClick={() => setImportModal(false)} disabled={importing} className="border border-slate-200 text-slate-700 rounded-lg px-4 py-2 text-sm font-medium hover:bg-slate-50 transition disabled:opacity-50">
+                Cancel
+              </button>
             </div>
           </div>
         </div>
       )}
 
       {assignModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm ">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm">
           <div className="bg-white rounded-2xl shadow-2xl max-w-4xl w-full mx-4 max-h-[85vh] flex flex-col">
             <div className="flex items-center justify-between px-6 py-4 border-b border-slate-200 shrink-0">
               <div>

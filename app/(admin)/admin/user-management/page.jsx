@@ -73,8 +73,6 @@ export default function UserManagementPage() {
       if (!silent) await Swal.fire({ icon: "error", title: "Update failed", text: result.message || "Please try again." });
       return false;
     }
-    // Patch the row in place (no full-list refetch); the server accepted it.
-    // Never keep a password in client state.
     const { password: _pw, ...safeFields } = updateFields || {};
     setUsers((prev) => prev.map((u) => (u.uid === uid ? { ...u, ...safeFields } : u)));
     return true;
@@ -114,8 +112,7 @@ export default function UserManagementPage() {
       if (!res.ok || !data.success) throw new Error(data.message || "Failed to create user.");
       Swal.fire({ icon: "success", title: "User Created", text: `Account created for ${data.user.email}`, timer: 2000, showConfirmButton: false });
       setShowCreateModal(false);
-setCreateForm({ email: "", password: "", displayName: "", confirmPassword: "", groupName: "" });
-      // Newest-first list: prepend when on page 1 with no search filter.
+      setCreateForm({ email: "", password: "", displayName: "", confirmPassword: "", groupName: "" });
       if (data.user) {
         setUsers((prev) => (page === 1 && !search.trim() ? [data.user, ...prev].slice(0, ITEMS_PER_PAGE) : prev));
         setTotalUsers((t) => t + 1);
@@ -214,8 +211,6 @@ setCreateForm({ email: "", password: "", displayName: "", confirmPassword: "", g
 
       await Swal.fire({ icon: "success", title: "User Deleted", timer: 1200, showConfirmButton: false });
       setEditingUser(null);
-      // Removing the last row of a later page: step back instead of
-      // leaving an empty page.
       if (users.length <= 1 && page > 1) {
         const p = page - 1;
         setPage(p);
@@ -238,7 +233,6 @@ setCreateForm({ email: "", password: "", displayName: "", confirmPassword: "", g
     return n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   };
 
-  // Search runs on the server (debounced); pagination is server-side too.
   useEffect(() => {
     const t = setTimeout(() => { setPage(1); loadUsers(1, search); }, search ? 400 : 0);
     return () => clearTimeout(t);
@@ -250,91 +244,216 @@ setCreateForm({ email: "", password: "", displayName: "", confirmPassword: "", g
     loadUsers(p, search);
   };
 
-  const filteredUsers = users;
-  const paginatedUsers = users;
-
   return (
-    <div>
-      <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
-        <div>
-          <h1 className="text-2xl font-semibold">User Management</h1>
-          <p className="text-sm text-slate-500 mt-0.5">{totalUsers.toLocaleString()} total users</p>
+    <div className="mx-auto w-full max-w-7xl space-y-5 sm:space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-3 sm:gap-4">
+        <div className="min-w-0">
+          <h1 className="text-xl sm:text-2xl font-semibold text-slate-900">User Management</h1>
+          <p className="text-xs sm:text-sm text-slate-500 mt-1">{totalUsers.toLocaleString()} total users</p>
         </div>
         {canCreateUsers && (
           <button onClick={() => setShowCreateModal(true)}
-            className="flex items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition-opacity hover:opacity-90"
+            className="flex shrink-0 items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition-opacity hover:opacity-90"
             style={{ backgroundColor: "#F48E2B" }}>
             <Plus className="h-4 w-4" /> Create User
           </button>
         )}
       </div>
 
-      <div className="bg-white rounded-xl border border-slate-200 shadow-sm mb-6">
-        <div className="p-4 border-b border-slate-100 flex items-center gap-3">
-          <input
-            type="text"
-            placeholder="Search by email, name, or UID..."
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            className="border border-slate-200 rounded-lg px-3 py-2 text-sm bg-white flex-1 max-w-md"
-          />
+      <div className="bg-white rounded-xl border border-slate-200 shadow-sm">
+        <div className="p-4 sm:p-5 border-b border-slate-100">
+          <div className="relative max-w-md w-full sm:max-w-xs">
+            <UserIcon className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" aria-hidden="true" />
+            <input
+              type="text"
+              placeholder="Search by email, name, or UID..."
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              className="w-full border border-slate-200 rounded-lg pl-9 pr-3 py-2 text-sm bg-white outline-none focus:ring-2 focus:ring-orange-200 focus:border-orange-300"
+            />
+          </div>
         </div>
-      </div>
 
-      <div className="space-y-3">
-        {loading ? (
-          <p className="text-slate-500">Loading...</p>
-        ) : filteredUsers.length ? (
-          <>
-          {paginatedUsers.map((user) => (
-            <div key={user.uid} className="bg-white rounded-xl border border-slate-200 shadow-sm p-4">
-              <div className="flex flex-wrap items-start justify-between gap-3">
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-2">
-                    <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-slate-100 text-slate-600">
-                      <UserIcon className="h-4 w-4" />
+        <div className="p-4 sm:p-5">
+          {loading ? (
+            <div className="space-y-3 md:hidden divide-y divide-slate-100">
+              {[...Array(5)].map((_, i) => (
+                <div key={i} className="p-3.5 space-y-2.5 animate-pulse">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="flex min-w-0 items-center gap-2">
+                      <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-slate-100 text-slate-600">
+                        <UserIcon className="h-4 w-4" />
+                      </div>
+                      <div className="space-y-1">
+                        <div className="h-4 w-48 bg-slate-200 rounded" />
+                        <div className="h-3 w-32 bg-slate-200 rounded" />
+                        <div className="h-3 w-40 bg-slate-200 rounded" />
+                      </div>
                     </div>
-                    <p className="font-semibold text-slate-900">{user.displayName || user.email || user.uid}</p>
-                    <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${user.role === "admin" ? "bg-purple-50 text-purple-700" : user.role && user.role !== "customer" ? "bg-blue-50 text-blue-700" : "bg-slate-50 text-slate-600"}`}>
-                      {ROLE_LABELS[user.role] || user.role || "Customer"}
-                    </span>
+                    <div className="flex shrink-0 items-center gap-2">
+                      <div className="h-8 w-24 bg-slate-200 rounded-lg" />
+                      <div className="h-8 w-24 bg-slate-200 rounded-lg" />
+                      <div className="h-8 w-20 bg-slate-200 rounded-lg" />
+                    </div>
                   </div>
-                  <p className="text-xs text-slate-500 mt-0.5">{user.email}</p>
-                  <p className="text-xs text-slate-400 font-mono mt-0.5">ID: {user.customId || user.numericId || "—"} | Group: {user.groupName || "—"}</p>
+                  <div className="grid grid-cols-3 gap-2 rounded-lg bg-slate-50/80 px-2.5 py-2">
+                    <div><div className="h-2 w-16 bg-slate-200 rounded mb-1" /><div className="h-3 w-12 bg-slate-200 rounded" /></div>
+                    <div><div className="h-2 w-20 bg-slate-200 rounded mb-1" /><div className="h-3 w-14 bg-slate-200 rounded" /></div>
+                    <div className="text-right"><div className="h-2 w-12 bg-slate-200 rounded mb-1" /><div className="h-3 w-16 bg-slate-200 rounded" /></div>
+                  </div>
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="flex-1 min-w-0"><div className="h-1.5 w-full bg-slate-200 rounded-full" /></div>
+                    <div className="h-3 w-24 bg-slate-200 rounded shrink-0" />
+                  </div>
                 </div>
-
-                <div className="flex flex-wrap items-center gap-2">
-                  <input
-                    type="number" step="0.01"
-                    defaultValue={Number(user.availableBalance || 0)}
-                    className="border border-slate-200 rounded-lg px-2 py-1.5 text-sm w-28 bg-white"
-                    onBlur={(e) => { const v = e.target.value; if (Number(v) !== Number(user.availableBalance || 0)) updateUser(user.uid, { availableBalance: v }); }}
-                    disabled={!canManageBalance}
-                  />
-
-                  <select
-                    defaultValue={user.accountStatus || "active"}
-                    onChange={(e) => updateUser(user.uid, { accountStatus: e.target.value })}
-                    className="border border-slate-200 rounded-lg px-2 py-1.5 text-sm bg-white"
-                    disabled={!canManageBalance}
-                  >
-                    <option value="active">active</option>
-                    <option value="frozen">frozen</option>
-                  </select>
-
-                  <button onClick={() => openEditModal(user)}
-                    className="rounded-lg border border-slate-200 px-3 py-1.5 text-sm text-slate-600 hover:bg-slate-50 flex items-center gap-1">
-                    <Edit3 className="h-3.5 w-3.5" /> Edit
-                  </button>
-                </div>
-              </div>
+              ))}
             </div>
-          ))}
-          <Pagination page={page} totalPages={Math.max(1, totalPages)} onPageChange={goToPage} />
-          </>
-        ) : (
-          <p className="text-slate-500">No users found.</p>
-        )}
+          ) : users.length ? (
+            <>
+              {/* Mobile Compact Card View (< md) */}
+              <div className="md:hidden divide-y divide-slate-100">
+                {users.map((user) => (
+                  <div key={user.uid} className="p-3.5 space-y-2.5">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="flex min-w-0 items-center gap-2">
+                        <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-slate-100 text-slate-600">
+                          <UserIcon className="h-4 w-4" />
+                        </div>
+                        <div className="min-w-0">
+                          <p className="truncate font-semibold text-slate-900">{user.displayName || user.email || user.uid}</p>
+                          <p className="text-xs text-slate-500 mt-0.5 truncate">{user.email}</p>
+                          <p className="text-xs text-slate-400 font-mono mt-0.5">ID: {user.customId || user.numericId || "—"} | Group: {user.groupName || "—"}</p>
+                        </div>
+                      </div>
+                      <span className={`shrink-0 text-xs px-2 py-0.5 rounded-full font-medium ${user.role === "admin" ? "bg-purple-50 text-purple-700" : user.role && user.role !== "customer" ? "bg-blue-50 text-blue-700" : "bg-slate-50 text-slate-600"}`}>
+                        {ROLE_LABELS[user.role] || user.role || "Customer"}
+                      </span>
+                    </div>
+
+                    <div className="grid grid-cols-3 gap-2 rounded-lg bg-slate-50/80 px-2.5 py-2 text-[11px]">
+                      <div>
+                        <span className="block text-[10px] text-slate-400 uppercase tracking-wide">Balance</span>
+                        <span className="font-semibold text-slate-900 tabular-nums">${formatMoney(user.availableBalance || 0)}</span>
+                      </div>
+                      <div>
+                        <span className="block text-[10px] text-slate-400 uppercase tracking-wide">Status</span>
+                        <span className={`inline-flex items-center gap-1 font-medium ${user.accountStatus === "active" ? "text-emerald-700" : "text-slate-500"}`}>
+                          <span className={`h-1.5 w-1.5 rounded-full ${user.accountStatus === "active" ? "bg-emerald-500" : "bg-slate-400"}`} />
+                          {user.accountStatus || "active"}
+                        </span>
+                      </div>
+                      <div className="text-right">
+                        <span className="block text-[10px] text-slate-400 uppercase tracking-wide">Role</span>
+                        <span className="font-medium text-slate-700">{ROLE_LABELS[user.role] || user.role || "Customer"}</span>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center justify-between gap-3">
+                      <div className="flex items-center gap-2">
+                        {canManageBalance && (
+                          <input
+                            type="number" step="0.01"
+                            defaultValue={Number(user.availableBalance || 0)}
+                            className="border border-slate-200 rounded-lg px-2 py-1.5 text-sm w-24 bg-white"
+                            onBlur={(e) => { const v = e.target.value; if (Number(v) !== Number(user.availableBalance || 0)) updateUser(user.uid, { availableBalance: v }); }}
+                          />
+                        )}
+                        <select
+                          defaultValue={user.accountStatus || "active"}
+                          onChange={(e) => updateUser(user.uid, { accountStatus: e.target.value })}
+                          className="border border-slate-200 rounded-lg px-2 py-1.5 text-sm bg-white"
+                          disabled={!canManageBalance}
+                        >
+                          <option value="active">active</option>
+                          <option value="frozen">frozen</option>
+                        </select>
+                      </div>
+                      <button onClick={() => openEditModal(user)}
+                        className="shrink-0 rounded-lg border border-slate-200 px-3 py-1.5 text-sm text-slate-600 hover:bg-slate-50 flex items-center gap-1">
+                        <Edit3 className="h-3.5 w-3.5" /> Edit
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              {/* Tablet & Desktop Table View (md+) */}
+              <div className="hidden md:block overflow-x-auto">
+                <table className="w-full min-w-[900px] text-left text-sm">
+                  <thead>
+                    <tr className="border-b border-slate-100 bg-slate-50/70 text-xs uppercase tracking-wide text-slate-500">
+                      <th className="px-4 py-3 font-semibold">User</th>
+                      <th className="px-4 py-3 font-semibold">Email</th>
+                      <th className="px-4 py-3 font-semibold">ID / Group</th>
+                      <th className="px-4 py-3 font-semibold">Role</th>
+                      <th className="px-4 py-3 font-semibold">Balance</th>
+                      <th className="px-4 py-3 font-semibold">Status</th>
+                      <th className="px-4 py-3 font-semibold text-right">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {users.map((user) => (
+                      <tr key={user.uid} className="hover:bg-slate-50/60">
+                        <td className="px-4 py-3">
+                          <div className="flex items-center gap-2">
+                            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-slate-100 text-slate-600">
+                              <UserIcon className="h-4 w-4" />
+                            </div>
+                            <div className="min-w-0">
+                              <p className="font-semibold text-slate-900 truncate">{user.displayName || user.email || user.uid}</p>
+                            </div>
+                          </div>
+                        </td>
+                        <td className="px-4 py-3">
+                          <p className="text-slate-700 truncate max-w-xs">{user.email}</p>
+                        </td>
+                        <td className="px-4 py-3">
+                          <p className="text-xs text-slate-400 font-mono">ID: {user.customId || user.numericId || "—"}</p>
+                          <p className="text-xs text-slate-400 font-mono">Group: {user.groupName || "—"}</p>
+                        </td>
+                        <td className="px-4 py-3">
+                          <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium ${user.role === "admin" ? "bg-purple-50 text-purple-700" : user.role && user.role !== "customer" ? "bg-blue-50 text-blue-700" : "bg-slate-50 text-slate-600"}`}>
+                            {ROLE_LABELS[user.role] || user.role || "Customer"}
+                          </span>
+                        </td>
+                        <td className="px-4 py-3">
+                          <span className="font-mono text-sm text-slate-800 tabular-nums">${formatMoney(user.availableBalance || 0)}</span>
+                        </td>
+                        <td className="px-4 py-3">
+                          <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium ${user.accountStatus === "active" ? "bg-emerald-50 text-emerald-700" : "bg-slate-50 text-slate-600"}`}>
+                            <span className={`h-1.5 w-1.5 rounded-full ${user.accountStatus === "active" ? "bg-emerald-500" : "bg-slate-400"}`} />
+                            {user.accountStatus || "active"}
+                          </span>
+                        </td>
+                        <td className="px-4 py-3">
+                          <div className="flex justify-end gap-2">
+                            <button onClick={() => openEditModal(user)}
+                              className="rounded-lg border border-slate-200 px-3 py-1.5 text-sm text-slate-600 hover:bg-slate-50 flex items-center gap-1">
+                              <Edit3 className="h-3.5 w-3.5" /> Edit
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+
+              <div className="mt-4 flex flex-wrap items-center justify-between gap-3 sm:gap-6">
+                <p className="text-xs sm:text-sm text-slate-500 tabular-nums shrink-0">
+                  Showing {Math.min((page - 1) * ITEMS_PER_PAGE + 1, totalUsers)}–{Math.min(page * ITEMS_PER_PAGE, totalUsers)} of {totalUsers.toLocaleString()} users
+                </p>
+                {totalPages > 1 && (
+                  <Pagination page={page} totalPages={totalPages} onPageChange={goToPage} />
+                )}
+              </div>
+            </>
+          ) : (
+            <div className="rounded-xl border border-dashed border-slate-300 bg-white p-10 text-center">
+              <p className="text-slate-500">No users found.</p>
+            </div>
+          )}
+        </div>
       </div>
 
       {showCreateModal && (
@@ -342,7 +461,7 @@ setCreateForm({ email: "", password: "", displayName: "", confirmPassword: "", g
           <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl border border-slate-200">
             <div className="mb-5 flex items-center justify-between">
               <h3 className="text-lg font-bold text-slate-900">Create User Account</h3>
-              <button onClick={() => { setShowCreateModal(false); setCreateForm({ email: "", password: "", displayName: "", confirmPassword: "" }); }}
+              <button onClick={() => { setShowCreateModal(false); setCreateForm({ email: "", password: "", displayName: "", confirmPassword: "", groupName: "" }); }}
                 className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700">
                 <X className="h-5 w-5" />
               </button>
@@ -354,7 +473,7 @@ setCreateForm({ email: "", password: "", displayName: "", confirmPassword: "", g
               <InputField label="Password *" value={createForm.password} onChange={(v) => setCreateForm((p) => ({ ...p, password: v }))} placeholder="At least 6 characters" type="password" />
               <InputField label="Confirm Password *" value={createForm.confirmPassword} onChange={(v) => setCreateForm((p) => ({ ...p, confirmPassword: v }))} placeholder="Confirm password" type="password" />
               <div className="flex gap-3 pt-2">
-                <button type="button" onClick={() => { setShowCreateModal(false); setCreateForm({ email: "", password: "", displayName: "", confirmPassword: "" }); }}
+                <button type="button" onClick={() => { setShowCreateModal(false); setCreateForm({ email: "", password: "", displayName: "", confirmPassword: "", groupName: "" }); }}
                   className="flex-1 rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-medium text-slate-600 hover:bg-slate-50">Cancel</button>
                 <button type="submit" disabled={saving}
                   className="flex-1 rounded-xl px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition-opacity disabled:opacity-50 hover:opacity-90"

@@ -10,8 +10,9 @@ export async function GET(request) {
     const endDate = searchParams.get("endDate");
     const page = parseInt(searchParams.get("page") || "1");
     const limit = parseInt(searchParams.get("limit") || "50");
+    const search = searchParams.get("search") || "";
 
-    const result = await getBalanceLogs({ uid, type, startDate, endDate, page, limit });
+    const result = await getBalanceLogs({ uid, type, startDate, endDate, page, limit, search });
     return NextResponse.json({ success: true, ...result });
   } catch (error) {
     return NextResponse.json({ success: false, message: error.message || "Failed to fetch balance logs" }, { status: 500 });

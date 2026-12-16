@@ -14,7 +14,7 @@ import { REQUEST_STATUSES, STATUS_LABELS, STATUS_STYLES, statusLabel } from "@/l
 import { formatDate, formatDateTime } from "@/lib/dateFormat";
 import Pagination from "@/app/Component/Pagination";
 import Swal from "sweetalert2";
-import { ClipboardList, Search, Eye, X, Loader2, AlertCircle, ExternalLink, RefreshCw, CheckCircle2, XCircle, MessageSquare, SlidersHorizontal } from "lucide-react";
+import { ClipboardList, Search, Eye, X, Loader2, AlertCircle, ExternalLink, RefreshCw, CheckCircle2, XCircle, MessageSquare, SlidersHorizontal, Copy } from "lucide-react";
 
 const EMPTY_FILTERS = { customer: "", accountName: "", platform: "", status: "", dateFrom: "", dateTo: "" };
 const ITEMS_PER_PAGE = 10;
@@ -295,6 +295,16 @@ export default function AdminAdAccountRequestsPage() {
 
   const setFilter = (key, value) => setFilters((prev) => ({ ...prev, [key]: value }));
 
+  const copyToClipboard = async (text, label) => {
+    if (!text) return;
+    try {
+      await navigator.clipboard.writeText(text);
+      Swal.fire({ toast: true, position: "top-end", icon: "success", title: `${label} copied`, timer: 1400, showConfirmButton: false });
+    } catch {
+      Swal.fire({ toast: true, position: "top-end", icon: "error", title: `Could not copy ${label}`, timer: 1400, showConfirmButton: false });
+    }
+  };
+
   const cards = [
     { label: "Total Requests", count: stats?.total ?? 0, tone: "text-slate-900" },
     { label: "Pending Requests", count: stats?.pending ?? 0, tone: "text-amber-600" },
@@ -304,23 +314,23 @@ export default function AdminAdAccountRequestsPage() {
   ];
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-semibold mb-1">Ad Account Request</h1>
-          <p className="text-sm text-slate-500">Review customer requests and manage their status</p>
+    <div className="space-y-6 sm:space-y-8">
+      <div className="flex flex-wrap items-start justify-between gap-3 sm:gap-4">
+        <div className="min-w-0">
+          <h1 className="text-xl sm:text-2xl font-semibold tracking-tight mb-1">Ad Account Requests</h1>
+          <p className="text-xs sm:text-sm text-slate-500 mt-0.5 sm:mt-1">Review customer requests and manage their status</p>
         </div>
-        <button type="button" onClick={() => { setFilters(EMPTY_FILTERS); setPage(1); setReloadKey((k) => k + 1); }} className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-600 transition hover:border-amber-400 hover:text-slate-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-700">
+        <button type="button" onClick={() => { setFilters(EMPTY_FILTERS); setPage(1); setReloadKey((k) => k + 1); }} className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 sm:px-4 py-2 text-xs sm:text-sm font-semibold text-slate-600 transition hover:border-amber-400 hover:text-slate-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-700">
           <RefreshCw size={14} aria-hidden="true" /> Refresh
         </button>
       </div>
 
       {/* Summary cards */}
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-2.5 sm:gap-4">
         {cards.map((card) => (
-          <div key={card.label} className="rounded-2xl border border-slate-200 bg-white px-4 py-4">
-            <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">{card.label}</p>
-            <p className={`mt-2 text-2xl font-bold ${card.tone}`}>{card.count}</p>
+          <div key={card.label} className="rounded-xl sm:rounded-2xl border border-slate-200 bg-white p-3 sm:p-4 lg:p-5 shadow-sm">
+            <p className="text-[11px] sm:text-[13px] lg:text-sm font-semibold uppercase tracking-wide text-slate-500">{card.label}</p>
+            <p className={`mt-2 sm:mt-3 text-base sm:text-xl lg:text-2xl font-bold tabular-nums ${card.tone}`}>{card.count}</p>
           </div>
         ))}
       </div>
@@ -330,7 +340,7 @@ export default function AdminAdAccountRequestsPage() {
         <div className="mb-3 flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-slate-500">
           <SlidersHorizontal size={14} aria-hidden="true" /> Filters
         </div>
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="grid grid-cols-1 gap-3 sm:gap-4 sm:grid-cols-2 lg:grid-cols-3">
           <div>
             <label htmlFor="aar-admin-customer" className="mb-1.5 block text-xs font-medium text-slate-600">Customer name or email</label>
             <div className="relative">
@@ -392,12 +402,95 @@ export default function AdminAdAccountRequestsPage() {
         ) : (
           <>
             {loading && <div className="h-0.5 w-full animate-pulse bg-amber-300" aria-hidden="true" />}
-            <div className="overflow-x-auto">
-              <table className="min-w-[1400px] w-full text-sm">
+
+            {/* Mobile Compact Card View (< md): every request field stays visible in a labelled card */}
+            <div className="md:hidden divide-y divide-slate-100 border-b border-slate-100">
+              {requests.map((request) => {
+                const links = websiteLinksForRequest(request);
+                return (
+                  <article key={String(request._id)} className="p-3.5 space-y-3">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-[13px] font-semibold text-slate-900" title={request.adAccountName || ""}>
+                          {request.adAccountName || "—"}
+                        </p>
+                        <p className="mt-0.5 text-[11px] text-slate-500 break-words">
+                          {request.customerName || "—"} &middot; {request.customerEmail || "—"}
+                        </p>
+                      </div>
+                      <div className="flex shrink-0 items-center gap-1.5">
+                        <StatusPill status={request.status} />
+                        <button type="button" onClick={() => openDetails(request)} className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-semibold text-slate-700 transition hover:border-amber-400 hover:text-amber-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-700">
+                          <Eye size={14} aria-hidden="true" /> View
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-3 gap-2 rounded-lg bg-slate-50/80 px-2.5 py-2 text-[11px]">
+                      <div>
+                        <span className="block text-[10px] text-slate-400 uppercase tracking-wide">Platform</span>
+                        <span className="text-slate-700">{request.platform || "—"}</span>
+                      </div>
+                      <div>
+                        <span className="block text-[10px] text-slate-400 uppercase tracking-wide">Monthly Budget</span>
+                        <span className="text-slate-800 font-medium tabular-nums">${Number(request.monthlyBudget || 0).toFixed(2)}</span>
+                      </div>
+                      <div>
+                        <span className="block text-[10px] text-slate-400 uppercase tracking-wide">Product Type</span>
+                        <span className="text-slate-700 truncate" title={request.productType || ""}>{request.productType || "—"}</span>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-3 gap-2 rounded-lg bg-slate-50/80 px-2.5 py-2 text-[11px]">
+                      <div className="min-w-0">
+                        <span className="block text-[10px] text-slate-400 uppercase tracking-wide">Business Manager ID</span>
+                        <div className="mt-1 flex items-center gap-1.5">
+                          <span className="font-mono text-slate-700 truncate" title={request.businessManagerId || ""}>
+                            {request.businessManagerId || "—"}
+                          </span>
+                          {request.businessManagerId && (
+                            <button type="button" onClick={() => copyToClipboard(request.businessManagerId, "Business Manager ID")} aria-label="Copy Business Manager ID" className="text-slate-400 transition hover:text-amber-600 shrink-0">
+                              <Copy size={12} />
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                      <div>
+                        <span className="block text-[10px] text-slate-400 uppercase tracking-wide">Product</span>
+                        <span className="text-slate-700 break-words" title={request.product || ""}>{request.product || "—"}</span>
+                      </div>
+                      <div>
+                        <span className="block text-[10px] text-slate-400 uppercase tracking-wide">Request Date</span>
+                        <span className="text-slate-700 whitespace-nowrap">{formatDate(request.createdAt) || "—"}</span>
+                      </div>
+                    </div>
+
+                    <div className="rounded-lg bg-slate-50/80 px-2.5 py-2 text-[11px]">
+                      <span className="block text-[10px] text-slate-400 uppercase tracking-wide">Website / Page Links</span>
+                      {links.length > 0 ? (
+                        <div className="mt-1 space-y-1">
+                          {links.map((link, index) => (
+                            <a key={`${link}-${index}`} href={link} target="_blank" rel="noopener noreferrer" className="block text-amber-700 hover:underline truncate" title={link}>
+                              {link.replace(/^https?:\/\//, "")}
+                            </a>
+                          ))}
+                        </div>
+                      ) : (
+                        <span className="text-slate-400">—</span>
+                      )}
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+
+            {/* Tablet & Desktop Table View (md+): full column set, horizontal scroll confined to the table wrapper */}
+            <div className="hidden md:block overflow-x-auto">
+              <table className="min-w-[1400px] w-full border-collapse text-xs sm:text-sm">
                 <thead className="border-b border-slate-200 bg-slate-50/70">
                   <tr>
                     {["Customer Name", "Customer Email", "Platform", "Ad Account Name", "Monthly Budget", "Product Type", "Product", "Business Manager ID", "Website / Page Links", "Request Date", "Status", "Actions"].map((h) => (
-                      <th key={h} scope="col" className="whitespace-nowrap px-4 py-3 text-left text-[11px] font-bold uppercase tracking-wide text-slate-500">{h}</th>
+                      <th key={h} scope="col" className="whitespace-nowrap px-4 py-3 text-left text-[11px] sm:text-[12px] font-bold uppercase tracking-wide text-slate-500">{h}</th>
                     ))}
                   </tr>
                 </thead>
@@ -433,7 +526,8 @@ export default function AdminAdAccountRequestsPage() {
                 </tbody>
               </table>
             </div>
-            <div className="border-t border-slate-100 px-5 py-2">
+
+            <div className="border-t border-slate-100 px-5 sm:px-6 py-2 sm:py-2.5">
               <Pagination page={page} totalPages={totalPages} onPageChange={setPage} />
             </div>
           </>
@@ -450,7 +544,7 @@ export default function AdminAdAccountRequestsPage() {
       >
         {selected && (
           <div>
-            <div className="flex items-start justify-between gap-4 border-b border-slate-100 bg-slate-50/70 px-5 py-4">
+            <div className="flex items-start justify-between gap-4 border-b border-slate-100 bg-slate-50/70 px-4 sm:px-5 py-4">
               <div>
                 <h2 id="aar-admin-detail-title" ref={titleRef} tabIndex={-1} className="text-base font-semibold text-slate-900 outline-none">{selected.adAccountName}</h2>
                 <p className="mt-1 text-xs text-slate-500">Submitted {formatDateTime(selected.createdAt)}</p>
@@ -458,7 +552,7 @@ export default function AdminAdAccountRequestsPage() {
               <button type="button" onClick={closeDetails} aria-label="Close request details" className="rounded-lg p-2 text-slate-500 hover:bg-slate-100 hover:text-slate-900"><X size={18} /></button>
             </div>
 
-            <div className="max-h-[65vh] space-y-5 overflow-y-auto px-5 py-5">
+            <div className="max-h-[65vh] space-y-5 overflow-y-auto px-4 sm:px-5 py-5 sm:py-6">
               {detailLoading && <div className="flex items-center gap-2 text-xs text-slate-500" role="status"><Loader2 size={14} className="animate-spin" aria-hidden="true" /> Loading full details…</div>}
 
               <div className="grid grid-cols-1 gap-4 rounded-xl border border-slate-200 p-4 sm:grid-cols-2">

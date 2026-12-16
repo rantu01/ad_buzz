@@ -1,12 +1,13 @@
 "use client";
 
+import React from "react";
 import { useEffect, useState, useCallback, useRef } from "react";
 import { useAdmin } from "../components/AdminProvider";
 import { useSettings } from "@/app/Component/Settings/SettingsProvider";
 import { ROLES, ROLE_LABELS, PERMISSIONS, hasPermission } from "@/lib/permissions";
 import Pagination from "@/app/Component/Pagination";
 import { formatDate, formatDateTime, formatTime, formatMonthYear, formatWeekdayDate } from "@/lib/dateFormat";
-import { ChevronLeft, ChevronRight, CalendarDays, CalendarRange, ChartColumn, Table } from "lucide-react";
+import { ChevronLeft, ChevronRight, CalendarDays, CalendarRange, ChartColumn, Table, AlertCircle } from "lucide-react";
 
 const ITEMS_PER_PAGE = 20;
 
@@ -68,20 +69,72 @@ function fmtMonth(d) {
   return formatMonthYear(d.getFullYear(), d.getMonth() + 1);
 }
 
+function SummaryCard({ label, value, sub, icon, accentColor }) {
+  return (
+    <article className="rounded-xl sm:rounded-2xl border border-slate-200 bg-white p-3 sm:p-4 lg:p-5 min-w-0 shrink-0">
+      <div className="flex items-start justify-between gap-2">
+        <div className="min-w-0 flex-1">
+          <p className="text-[11px] sm:text-[13px] lg:text-sm text-slate-500 truncate">{label}</p>
+          <p className="text-base sm:text-xl lg:text-2xl font-bold text-slate-900 tabular-nums break-words mt-1">{value}</p>
+          {sub ? <p className="text-[11px] sm:text-[13px] text-slate-400 mt-1 truncate">{sub}</p> : null}
+        </div>
+        {icon && (
+          <div className="shrink-0 h-7 w-7 sm:h-9 sm:w-9 lg:h-10 lg:w-10 rounded-lg flex items-center justify-center" style={{ backgroundColor: `${accentColor}15` }}>
+            <icon size={16} className="text-slate-400" style={{ color: accentColor }} />
+          </div>
+        )}
+      </div>
+    </article>
+  );
+}
+
 function StatCard({ label, value, sub }) {
   return (
-    <div className="bg-white rounded-xl border border-slate-200 p-5">
-      <p className="text-sm text-slate-500">{label}</p>
-      <p className="text-3xl font-bold text-slate-900 mt-1">{value}</p>
-      {sub ? <p className="text-xs text-slate-400 mt-1">{sub}</p> : null}
+    <article className="rounded-xl sm:rounded-2xl border border-slate-200 bg-white p-3 sm:p-4 lg:p-5 min-w-0 shrink-0">
+      <p className="text-[11px] sm:text-[13px] lg:text-sm text-slate-500 truncate">{label}</p>
+      <p className="text-base sm:text-xl lg:text-2xl font-bold text-slate-900 tabular-nums break-words mt-1">{value}</p>
+      {sub ? <p className="text-[11px] sm:text-[13px] text-slate-400 mt-1 truncate">{sub}</p> : null}
+    </article>
+  );
+}
+
+// Error boundary for debugging
+function ErrorFallback({ error, resetErrorBoundary }) {
+  console.error("TopUpInsightsPage error:", error);
+  return (
+    <div className="flex min-h-[50vh] items-center justify-center p-4">
+      <div className="w-full max-w-md rounded-2xl border border-red-200 bg-red-50 p-6 text-center shadow-sm">
+        <AlertCircle size={48} className="mx-auto text-red-500" />
+        <h2 className="mt-4 text-lg font-semibold text-red-900">Something went wrong</h2>
+        <p className="mt-2 text-sm text-red-700">{error?.message || "Unknown error"}</p>
+        <pre className="mt-4 text-xs text-left bg-red-100 p-3 rounded overflow-auto text-red-900">{error?.stack}</pre>
+        <button
+          onClick={resetErrorBoundary}
+          className="mt-4 rounded-lg bg-red-600 px-4 py-2 text-sm font-medium text-white hover:bg-red-700"
+        >
+          Try again
+        </button>
+      </div>
     </div>
   );
 }
 
-export default function TopUpInsightsPage() {
+class ErrorBoundary extends React.Component {
+  state = { hasError: false, error: null };
+  static getDerivedStateFromError(error) {
+    return { hasError: true, error };
+  }
+  render() {
+    if (this.state.hasError) {
+      return <ErrorFallback error={this.state.error} resetErrorBoundary={() => this.setState({ hasError: false, error: null })} />;
+    }
+    return this.props.children;
+  }
+}
+
+function TopUpInsightsPageInner() {
   const { profile, access, loading: profileLoading } = useAdmin();
   const settings = useSettings();
-  // Sidebar theme accent (active-item highlight); bars match the sidebar.
   const accent = settings?.secondaryColor || "#F48E2B";
 
   const role = profile?.role;
@@ -104,8 +157,6 @@ export default function TopUpInsightsPage() {
   const [monthItems, setMonthItems] = useState([]);
   const [loading, setLoading] = useState(true);
 
-  // Request deduplication: prevents duplicate in-flight fetches when
-  // multiple effects trigger simultaneously (e.g., day + month + monthly).
   const inflightRef = useRef({});
 
   const fetchInsights = useCallback(async (params) => {
@@ -128,8 +179,6 @@ export default function TopUpInsightsPage() {
     }
   }, []);
 
-  // Lifetime + rolling-12-month stats come from one aggregation request
-  // (no document download); day/month tables fetch their ranges separately.
   useEffect(() => {
     if (profileLoading) return;
     if (!canView) return;
@@ -174,15 +223,71 @@ export default function TopUpInsightsPage() {
   }, [profileLoading, canView, fetchInsights, selectedMonth]);
 
   if (profileLoading || loading) {
-    // When access is denied there is nothing to load — stop the spinner.
     if (!profileLoading && !canView) {
-      return <p className="text-slate-500">Your role does not have permission to access this page.</p>;
+      return (
+        <div className="flex min-h-[50vh] items-center justify-center">
+          <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-8 text-center shadow-sm">
+            <p className="text-sm text-slate-500">Your role does not have permission to access this page.</p>
+          </div>
+        </div>
+      );
     }
-    return <p className="text-slate-500">Loading insights...</p>;
+    return (
+      <div className="space-y-6 sm:space-y-8">
+        <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-2.5 sm:gap-4">
+          {Array.from({ length: 4 }).map((_, i) => (
+            <article key={i} className="rounded-xl sm:rounded-2xl border border-slate-200 bg-white p-3 sm:p-4 lg:p-5 animate-pulse">
+              <p className="text-[11px] sm:text-[13px] text-slate-400 h-3 w-3/4" />
+              <p className="text-base sm:text-xl lg:text-2xl font-bold text-slate-200 h-8 w-1/2 mt-2" />
+            </article>
+          ))}
+        </div>
+        <div className="rounded-xl border border-slate-200 bg-white p-4 sm:p-6 animate-pulse">
+          <div className="h-5 w-1/4 bg-slate-200 rounded mb-4" />
+          <div className="flex items-end gap-2 sm:gap-3 h-52 sm:h-64 lg:h-72">
+            {Array.from({ length: 12 }).map((_, i) => (
+              <div key={i} className="flex-1 h-full flex items-end">
+                <div className="w-full rounded-t-md bg-slate-100" style={{ height: `${25 + ((i * 37) % 60)}%` }} />
+              </div>
+            ))}
+          </div>
+        </div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5 sm:gap-4">
+          {Array.from({ length: 5 }).map((_, i) => (
+            <article key={i} className="rounded-xl sm:rounded-2xl border border-slate-200 bg-white p-3 sm:p-4 lg:p-5 animate-pulse">
+              <p className="text-[11px] sm:text-[13px] text-slate-400 h-3 w-3/4" />
+              <p className="text-base sm:text-xl lg:text-2xl font-bold text-slate-200 h-8 w-1/2 mt-2" />
+            </article>
+          ))}
+        </div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 sm:gap-4">
+          {Array.from({ length: 4 }).map((_, i) => (
+            <article key={i} className="rounded-xl sm:rounded-2xl border border-slate-200 bg-white p-3 sm:p-4 lg:p-5 animate-pulse">
+              <p className="text-[11px] sm:text-[13px] text-slate-400 h-3 w-3/4" />
+              <p className="text-base sm:text-xl lg:text-2xl font-bold text-slate-200 h-8 w-1/2 mt-2" />
+            </article>
+          ))}
+        </div>
+        <div className="rounded-xl border border-slate-200 bg-white p-4 sm:p-6 animate-pulse">
+          <div className="h-5 w-1/4 bg-slate-200 rounded mb-4" />
+          <div className="h-8 w-full bg-slate-100 rounded" />
+        </div>
+        <div className="rounded-xl border border-slate-200 bg-white p-4 sm:p-6 animate-pulse">
+          <div className="h-5 w-1/4 bg-slate-200 rounded mb-4" />
+          <div className="h-8 w-full bg-slate-100 rounded" />
+        </div>
+      </div>
+    );
   }
 
   if (!canView) {
-    return <p className="text-slate-500">Your role does not have permission to access this page.</p>;
+    return (
+      <div className="flex min-h-[50vh] items-center justify-center">
+        <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-8 text-center shadow-sm">
+          <p className="text-sm text-slate-500">Your role does not have permission to access this page.</p>
+        </div>
+      </div>
+    );
   }
 
   function computeStats(items) {
@@ -210,8 +315,6 @@ export default function TopUpInsightsPage() {
   const monthStats = computeStats(monthItems);
   const canNextMonth = monthStart.getTime() < startOfMonth(today).getTime();
 
-  // Date-wise breakdown of the selected month: one row per calendar day with
-  // transaction counts, total amount, and per-role top-up amounts.
   const itemsByDayOfMonth = {};
   for (const item of monthItems) {
     const d = new Date(item.createdAt);
@@ -238,8 +341,6 @@ export default function TopUpInsightsPage() {
   const currentYear = today.getFullYear();
   const maxMonthlyAmount = Math.max(1, ...monthlyData.map((m) => Number(m.totalAmount || 0)));
 
-  // Average Daily Sell = month total ÷ (entry days − 1), where entry days
-  // counts only days with recorded top-ups in the selected month.
   const entryDays = dateRows.filter((r) => r.count > 0).length;
   const avgDailySell = entryDays > 1 ? monthAmount / (entryDays - 1) : null;
 
@@ -255,98 +356,140 @@ export default function TopUpInsightsPage() {
     groupedByUser[key].push(item);
   }
 
-  const totalPages = Math.ceil(tableItems.length / ITEMS_PER_PAGE);
-  const paginatedItems = tableItems.slice((page - 1) * ITEMS_PER_PAGE, page * ITEMS_PER_PAGE);
+  const totalPages = Math.max(1, Math.ceil(tableItems.length / ITEMS_PER_PAGE));
+  const safePage = Math.min(Math.max(1, page), totalPages);
+  const paginatedItems = tableItems.slice((safePage - 1) * ITEMS_PER_PAGE, safePage * ITEMS_PER_PAGE);
+
+  const formatDayHeader = (date) => {
+    const dayStr = fmtDay(date);
+    return dayStr.split(",").slice(1).join(",").trim();
+  };
+
+  const formatMonthHeader = (date) => fmtMonth(date);
 
   return (
-    <div>
-      <h1 className="text-2xl font-semibold mb-1">Top-Up Insights</h1>
-      <p className="text-sm text-slate-500 mb-6">
-        {isAdmin ? "All top-up transactions across all ad accounts" : "Top-up history for your assigned users' ad accounts"}
-      </p>
-
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
-        <StatCard label="Lifetime Total Transactions" value={overall.total.toLocaleString()} />
-        <StatCard label="Lifetime Total Topup (USD)" value={`$${formatMoney(overall.totalAmount)}`} />
-        <StatCard label="This Year Total Transactions" value={yearStats.total.toLocaleString()} sub={`${currentYear}`} />
-        <StatCard label="This Year Total Topup (USD)" value={`$${formatMoney(yearStats.totalAmount)}`} sub={`${currentYear}`} />
+    <div className="space-y-5 sm:space-y-6">
+      {/* Page Header */}
+      <div className="flex flex-wrap items-start justify-between gap-3 sm:gap-4">
+        <div className="min-w-0">
+          <h1 className="text-xl sm:text-2xl font-semibold text-slate-900">Top-Up Insights</h1>
+          <p className="text-xs sm:text-sm text-slate-500 mt-1">
+            {isAdmin ? "All top-up transactions across all ad accounts" : "Top-up history for your assigned users' ad accounts"}
+          </p>
+        </div>
       </div>
 
-      <div className="bg-white rounded-xl border border-slate-200 p-5 mb-8">
-        <div className="flex flex-wrap items-center justify-between gap-2 mb-1">
-          <h2 className="text-lg font-semibold text-slate-800 flex items-center gap-2">
-            <ChartColumn size={18} className="text-slate-400" /> Monthly Top-Up Insights
-          </h2>
-          <span className="text-xs font-semibold text-white rounded-full px-3 py-1" style={{ backgroundColor: accent }}>Rolling last 12 months</span>
-        </div>
-        <p className="text-xs text-slate-400 mb-5">Top-up amount (USD) per month — hover a bar for transactions &amp; amount.</p>
-        {monthlyLoading ? (
-          <div className="flex items-end gap-2 sm:gap-3 h-64" aria-label="Loading monthly chart">
-            {Array.from({ length: 12 }).map((_, i) => (
-              <div key={i} className="flex-1 h-full flex items-end">
-                <div className="w-full rounded-t-md bg-slate-100 animate-pulse" style={{ height: `${25 + ((i * 37) % 60)}%` }} />
-              </div>
-            ))}
+      {/* Lifetime / Year KPI Grid */}
+      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-2.5 sm:gap-4">
+        <SummaryCard
+          label="Lifetime Total Transactions"
+          value={overall.total.toLocaleString()}
+          icon={Table}
+          accentColor={accent}
+        />
+        <SummaryCard
+          label="Lifetime Total Topup (USD)"
+          value={`$${formatMoney(overall.totalAmount)}`}
+          icon={ChartColumn}
+          accentColor={accent}
+        />
+        <SummaryCard
+          label="This Year Total Transactions"
+          value={yearStats.total.toLocaleString()}
+          sub={`${currentYear}`}
+          icon={CalendarDays}
+          accentColor={accent}
+        />
+        <SummaryCard
+          label="This Year Total Topup (USD)"
+          value={`$${formatMoney(yearStats.totalAmount)}`}
+          sub={`${currentYear}`}
+          icon={CalendarRange}
+          accentColor={accent}
+        />
+      </div>
+
+      {/* Monthly Chart */}
+      <section className="rounded-xl border border-slate-200 bg-white shadow-sm">
+        <div className="p-4 sm:p-6">
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
+            <h2 className="text-lg font-semibold text-slate-800 flex items-center gap-2">
+              <ChartColumn size={18} className="text-slate-400" />
+              Monthly Top-Up Insights
+            </h2>
+            <span className="text-xs font-semibold text-white rounded-full px-3 py-1 shrink-0" style={{ backgroundColor: accent }}>Rolling last 12 months</span>
           </div>
-        ) : monthlyData.length === 0 ? (
-          <p className="text-sm text-slate-400 text-center py-16">No top-up data found for the last 12 months.</p>
-        ) : (
-          <div>
-            <div className="flex items-end gap-2 sm:gap-3 h-64">
-              {monthlyData.map((m, idx) => {
-                const pct = Math.max(0, Math.min(100, (Number(m.totalAmount || 0) / maxMonthlyAmount) * 100));
-                const hasValue = Number(m.totalAmount || 0) > 0;
-                const tipAlign = idx <= 1 ? "left-0" : idx >= monthlyData.length - 2 ? "right-0" : "left-1/2 -translate-x-1/2";
-                return (
-                  <div key={m.key} className="relative flex-1 h-full flex flex-col items-center justify-end group">
-                    <div className={`absolute bottom-full mb-2 hidden group-hover:block z-10 whitespace-nowrap rounded-lg bg-slate-900 px-3 py-2 text-left shadow-lg ${tipAlign}`}>
-                      <p className="text-xs font-semibold text-white">{formatMonthYear(m.year, m.month)}</p>
-                      <p className="text-xs text-slate-300 mt-0.5">Total Transactions: <span className="font-semibold text-white">{Number(m.total || 0).toLocaleString()}</span></p>
-                      <p className="text-xs text-slate-300">Total Amount: <span className="font-semibold text-white">${formatMoney(m.totalAmount)}</span></p>
-                    </div>
-                    <div
-                      className={`w-full rounded-t-md cursor-pointer transition hover:brightness-90 ${hasValue ? "" : "bg-slate-100"}`}
-                      style={hasValue ? { backgroundColor: accent, height: `${Math.max(pct, 3)}%` } : { height: "4px" }}
-                      title={`${formatMonthYear(m.year, m.month)}: ${Number(m.total || 0)} transactions, $${formatMoney(m.totalAmount)}`}
-                    />
-                  </div>
-                );
-              })}
-            </div>
-            <div className="flex gap-2 sm:gap-3 mt-2">
-              {monthlyData.map((m) => (
-                <div key={m.key} className="flex-1 text-center min-w-0">
-                  <p className="text-[10px] sm:text-xs font-medium text-slate-500 truncate">{String(m.month).padStart(2, "0")}</p>
-                  <p className="text-[10px] text-slate-300">{String(m.year).slice(2)}</p>
+          <p className="text-xs text-slate-400 mb-5">Top-up amount (USD) per month — hover a bar for transactions &amp; amount.</p>
+          {monthlyLoading ? (
+            <div className="flex items-end gap-2 sm:gap-3 h-52 sm:h-64 lg:h-72" aria-label="Loading monthly chart">
+              {Array.from({ length: 12 }).map((_, i) => (
+                <div key={i} className="flex-1 h-full flex items-end">
+                  <div className="w-full rounded-t-md bg-slate-100 animate-pulse" style={{ height: `${25 + ((i * 37) % 60)}%` }} />
                 </div>
               ))}
             </div>
-            <div className="flex items-center gap-4 mt-4 pt-3 border-t border-slate-100">
-              <span className="flex items-center gap-1.5 text-xs font-semibold text-slate-700">
-                <span className="inline-block h-2.5 w-2.5 rounded-sm" style={{ backgroundColor: accent }} /> Top-up amount (USD)
-              </span>
-              <span className="text-xs font-medium text-slate-600">Peak: ${formatMoney(maxMonthlyAmount)}</span>
+          ) : monthlyData.length === 0 ? (
+            <p className="text-sm text-slate-400 text-center py-16">No top-up data found for the last 12 months.</p>
+          ) : (
+            <div>
+              <div className="flex items-end gap-2 sm:gap-3 h-52 sm:h-64 lg:h-72">
+                {monthlyData.map((m, idx) => {
+                  const pct = Math.max(0, Math.min(100, (Number(m.totalAmount || 0) / maxMonthlyAmount) * 100));
+                  const hasValue = Number(m.totalAmount || 0) > 0;
+                  const tipAlign = idx <= 1 ? "left-0" : idx >= monthlyData.length - 2 ? "right-0" : "left-1/2 -translate-x-1/2";
+                  return (
+                    <div key={m.key} className="relative flex-1 h-full flex flex-col items-center justify-end group">
+                      <div className={`absolute bottom-full mb-2 hidden group-hover:block z-10 whitespace-nowrap rounded-lg bg-slate-900 px-3 py-2 text-left shadow-lg ${tipAlign}`}>
+                        <p className="text-xs font-semibold text-white">{formatMonthYear(m.year, m.month)}</p>
+                        <p className="text-xs text-slate-300 mt-0.5">Total Transactions: <span className="font-semibold text-white">{Number(m.total || 0).toLocaleString()}</span></p>
+                        <p className="text-xs text-slate-300">Total Amount: <span className="font-semibold text-white">${formatMoney(m.totalAmount)}</span></p>
+                      </div>
+                      <div
+                        className={`w-full rounded-t-md cursor-pointer transition hover:brightness-90 ${hasValue ? "" : "bg-slate-100"}`}
+                        style={hasValue ? { backgroundColor: accent, height: `${Math.max(pct, 3)}%` } : { height: "4px" }}
+                        title={`${formatMonthYear(m.year, m.month)}: ${Number(m.total || 0)} transactions, $${formatMoney(m.totalAmount)}`}
+                      />
+                    </div>
+                  );
+                })}
+              </div>
+              <div className="flex gap-2 sm:gap-3 mt-2">
+                {monthlyData.map((m) => (
+                  <div key={m.key} className="flex-1 text-center min-w-0">
+                    <p className="text-[10px] sm:text-xs font-medium text-slate-500 truncate">{String(m.month).padStart(2, "0")}</p>
+                    <p className="text-[10px] text-slate-300">{String(m.year).slice(2)}</p>
+                  </div>
+                ))}
+              </div>
+              <div className="flex items-center gap-4 mt-4 pt-3 border-t border-slate-100">
+                <span className="flex items-center gap-1.5 text-xs font-semibold text-slate-700">
+                  <span className="inline-block h-2.5 w-2.5 rounded-sm" style={{ backgroundColor: accent }} /> Top-up amount (USD)
+                </span>
+                <span className="text-xs font-medium text-slate-600">Peak: ${formatMoney(maxMonthlyAmount)}</span>
+              </div>
             </div>
-          </div>
-        )}
-      </div>
+          )}
+        </div>
+      </section>
 
-      <div className="mb-8">
-        <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
+      {/* Day-wise Topup Insights */}
+      <section className="space-y-3 sm:space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 className="text-lg font-semibold text-slate-800 flex items-center gap-2">
             <CalendarDays size={18} className="text-slate-400" /> Day-wise Topup Insights
           </h2>
-          <div className="flex items-center gap-2">
-            <button onClick={() => { setSelectedDay((d) => addDays(d, -1)); setPage(1); }} className="border border-slate-200 text-slate-600 rounded-lg p-2 hover:bg-slate-50 transition">
+          <div className="flex items-center gap-2 shrink-0">
+            <button onClick={() => { setSelectedDay((d) => addDays(d, -1)); setPage(1); }} className="border border-slate-200 text-slate-600 rounded-lg p-2 hover:bg-slate-50 transition min-h-[44px] min-w-[44px] flex items-center justify-center" aria-label="Previous day">
               <ChevronLeft size={16} />
             </button>
-            <span className="text-sm font-medium text-slate-700 min-w-[220px] text-center">{fmtDay(selectedDay)}</span>
-            <button onClick={() => { if (canNextDay) { setSelectedDay((d) => addDays(d, 1)); setPage(1); } }} disabled={!canNextDay} className="border border-slate-200 text-slate-600 rounded-lg p-2 hover:bg-slate-50 transition disabled:opacity-40 disabled:cursor-not-allowed">
+            <span className="text-sm font-medium text-slate-700 min-w-[220px] text-center hidden sm:inline">{fmtDay(selectedDay)}</span>
+            <span className="text-sm font-medium text-slate-700 sm:hidden text-center w-[120px]">{formatDayHeader(selectedDay)}</span>
+            <button onClick={() => { if (canNextDay) { setSelectedDay((d) => addDays(d, 1)); setPage(1); } }} disabled={!canNextDay} className="border border-slate-200 text-slate-600 rounded-lg p-2 hover:bg-slate-50 transition disabled:opacity-40 disabled:cursor-not-allowed min-h-[44px] min-w-[44px] flex items-center justify-center" aria-label="Next day">
               <ChevronRight size={16} />
             </button>
           </div>
         </div>
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+        <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-2.5 sm:gap-4">
           <StatCard label="Total Transactions" value={dayItems.length.toLocaleString()} />
           <StatCard label="Total Amount (USD)" value={`$${formatMoney(dayAmount)}`} />
           {ROLE_METRICS.map((m) => (
@@ -358,24 +501,26 @@ export default function TopUpInsightsPage() {
             />
           ))}
         </div>
-      </div>
+      </section>
 
-      <div className="mb-8">
-        <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
+      {/* Month-wise Topup Insights */}
+      <section className="space-y-3 sm:space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 className="text-lg font-semibold text-slate-800 flex items-center gap-2">
             <CalendarRange size={18} className="text-slate-400" /> Month-wise Topup Insights
           </h2>
-          <div className="flex items-center gap-2">
-            <button onClick={() => { setSelectedMonth((m) => addMonths(m, -1)); setPage(1); setDatePage(1); }} className="border border-slate-200 text-slate-600 rounded-lg p-2 hover:bg-slate-50 transition">
+          <div className="flex items-center gap-2 shrink-0">
+            <button onClick={() => { setSelectedMonth((m) => addMonths(m, -1)); setPage(1); setDatePage(1); }} className="border border-slate-200 text-slate-600 rounded-lg p-2 hover:bg-slate-50 transition min-h-[44px] min-w-[44px] flex items-center justify-center" aria-label="Previous month">
               <ChevronLeft size={16} />
             </button>
-            <span className="text-sm font-medium text-slate-700 min-w-[180px] text-center">{fmtMonth(selectedMonth)}</span>
-            <button onClick={() => { if (canNextMonth) { setSelectedMonth((m) => addMonths(m, 1)); setPage(1); setDatePage(1); } }} disabled={!canNextMonth} className="border border-slate-200 text-slate-600 rounded-lg p-2 hover:bg-slate-50 transition disabled:opacity-40 disabled:cursor-not-allowed">
+            <span className="text-sm font-medium text-slate-700 min-w-[180px] text-center hidden sm:inline">{fmtMonth(selectedMonth)}</span>
+            <span className="text-sm font-medium text-slate-700 sm:hidden text-center w-[120px]">{formatMonthHeader(selectedMonth)}</span>
+            <button onClick={() => { if (canNextMonth) { setSelectedMonth((m) => addMonths(m, 1)); setPage(1); setDatePage(1); } }} disabled={!canNextMonth} className="border border-slate-200 text-slate-600 rounded-lg p-2 hover:bg-slate-50 transition disabled:opacity-40 disabled:cursor-not-allowed min-h-[44px] min-w-[44px] flex items-center justify-center" aria-label="Next month">
               <ChevronRight size={16} />
             </button>
           </div>
         </div>
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+        <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-2.5 sm:gap-4">
           <StatCard label="Total Transactions" value={monthItems.length.toLocaleString()} />
           <StatCard label="Total Amount (USD)" value={`$${formatMoney(monthAmount)}`} />
           {ROLE_METRICS.map((m) => (
@@ -392,152 +537,249 @@ export default function TopUpInsightsPage() {
             sub={entryDays > 1 ? `${entryDays} active days` : entryDays === 1 ? "1 active day — needs 2+" : "No active days"}
           />
         </div>
-      </div>
+      </section>
 
-      <div className="mb-8">
-        <div className="mb-3">
-          <h2 className="text-lg font-semibold text-slate-800 flex items-center gap-2">
+      {/* Date-wise Transaction Summary */}
+      <section className="space-y-3 sm:space-y-4">
+        <div>
+          <h2 className="text-lg font-semibold text-slate-800 flex items-center gap-2 mb-1">
             <Table size={18} className="text-slate-400" /> Date-wise Transaction Summary
           </h2>
-          <p className="text-xs text-slate-400 mt-1">Day-by-day breakdown for {fmtMonth(selectedMonth)}</p>
+          <p className="text-xs text-slate-400">Day-by-day breakdown for {fmtMonth(selectedMonth)}</p>
         </div>
-        <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
+        <div className="rounded-xl border border-slate-200 bg-white shadow-sm">
+          {/* Mobile Card View (< md) */}
+          <div className="md:hidden divide-y divide-slate-100">
+            {paginatedDateRows.length === 0 ? (
+              <div className="p-4 text-center text-sm text-slate-400">No data for this month</div>
+            ) : (
+              paginatedDateRows.map((row) => (
+                <article key={row.day} className="p-3.5 space-y-2.5">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="font-medium text-slate-800 truncate">{formatDate(row.date)}</div>
+                      <div className="text-xs text-slate-400 mt-0.5">{row.date.toLocaleDateString(undefined, { weekday: "long" })}</div>
+                    </div>
+                    <div className="text-right shrink-0 min-w-[80px]">
+                      <div className="text-[13px] font-semibold text-emerald-600 tabular-nums">${formatMoney(row.amount)}</div>
+                      <div className="text-[11px] text-slate-400">{row.count.toLocaleString()} txns</div>
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-3 gap-2 rounded-lg bg-slate-50/80 px-2.5 py-2 text-[11px]">
+                    <div>
+                      <span className="block text-[10px] text-slate-400 uppercase tracking-wide">Admin</span>
+                      <span className="font-semibold text-slate-900 tabular-nums">${formatMoney(row.admin)}</span>
+                    </div>
+                    <div>
+                      <span className="block text-[10px] text-slate-400 uppercase tracking-wide">Key Manager</span>
+                      <span className="font-medium text-slate-700 tabular-nums">${formatMoney(row.keyManager)}</span>
+                    </div>
+                    <div className="text-right">
+                      <span className="block text-[10px] text-slate-400 uppercase tracking-wide">Acc. Manager</span>
+                      <span className="font-medium text-slate-700 tabular-nums">${formatMoney(row.accountsManager)}</span>
+                    </div>
+                  </div>
+                </article>
+              ))
+            )}
+          </div>
+
+          {/* Desktop Table View (md+) */}
+          <div className="hidden md:block overflow-x-auto">
+            <table className="w-full min-w-[900px] text-xs sm:text-sm">
               <thead>
                 <tr className="bg-slate-50 border-b border-slate-200">
-                  <th className="text-left px-4 py-3 font-semibold text-slate-700 whitespace-nowrap">Date</th>
-                  <th className="text-right px-4 py-3 font-semibold text-slate-700 whitespace-nowrap">Total Transactions</th>
-                  <th className="text-right px-4 py-3 font-semibold text-slate-700 whitespace-nowrap">Topup Amount</th>
-                  <th className="text-right px-4 py-3 font-semibold text-slate-700 whitespace-nowrap">Topup By Admin</th>
-                  <th className="text-right px-4 py-3 font-semibold text-slate-700 whitespace-nowrap">Topup By Key Manager</th>
-                  <th className="text-right px-4 py-3 font-semibold text-slate-700 whitespace-nowrap">Topup By Account Manager</th>
+                  <th className="text-left px-3 sm:px-4 py-2.5 sm:py-3 font-semibold text-slate-700 whitespace-nowrap">Date</th>
+                  <th className="text-right px-3 sm:px-4 py-2.5 sm:py-3 font-semibold text-slate-700 whitespace-nowrap">Total Transactions</th>
+                  <th className="text-right px-3 sm:px-4 py-2.5 sm:py-3 font-semibold text-slate-700 whitespace-nowrap">Topup Amount</th>
+                  <th className="text-right px-3 sm:px-4 py-2.5 sm:py-3 font-semibold text-slate-700 whitespace-nowrap">Topup By Admin</th>
+                  <th className="text-right px-3 sm:px-4 py-2.5 sm:py-3 font-semibold text-slate-700 whitespace-nowrap">Topup By Key Manager</th>
+                  <th className="text-right px-3 sm:px-4 py-2.5 sm:py-3 font-semibold text-slate-700 whitespace-nowrap">Topup By Account Manager</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {paginatedDateRows.map((row) => (
                   <tr key={row.day} className="hover:bg-slate-50/50 transition-colors">
-                    <td className="px-4 py-3 whitespace-nowrap">
+                    <td className="px-3 sm:px-4 py-2.5 sm:py-3 whitespace-nowrap">
                       <div className="font-medium text-slate-800">{formatDate(row.date)}</div>
                       <div className="text-xs text-slate-400">{row.date.toLocaleDateString(undefined, { weekday: "long" })}</div>
                     </td>
-                    <td className="px-4 py-3 text-right text-slate-700 tabular-nums">{row.count.toLocaleString()}</td>
-                    <td className="px-4 py-3 text-right text-emerald-600 font-medium tabular-nums whitespace-nowrap">${formatMoney(row.amount)}</td>
-                    <td className="px-4 py-3 text-right text-slate-700 tabular-nums whitespace-nowrap">${formatMoney(row.admin)}</td>
-                    <td className="px-4 py-3 text-right text-slate-700 tabular-nums whitespace-nowrap">${formatMoney(row.keyManager)}</td>
-                    <td className="px-4 py-3 text-right text-slate-700 tabular-nums whitespace-nowrap">${formatMoney(row.accountsManager)}</td>
+                    <td className="px-3 sm:px-4 py-2.5 sm:py-3 text-right text-slate-700 tabular-nums">{row.count.toLocaleString()}</td>
+                    <td className="px-3 sm:px-4 py-2.5 sm:py-3 text-right text-emerald-600 font-medium tabular-nums whitespace-nowrap">${formatMoney(row.amount)}</td>
+                    <td className="px-3 sm:px-4 py-2.5 sm:py-3 text-right text-slate-700 tabular-nums whitespace-nowrap">${formatMoney(row.admin)}</td>
+                    <td className="px-3 sm:px-4 py-2.5 sm:py-3 text-right text-slate-700 tabular-nums whitespace-nowrap">${formatMoney(row.keyManager)}</td>
+                    <td className="px-3 sm:px-4 py-2.5 sm:py-3 text-right text-slate-700 tabular-nums whitespace-nowrap">${formatMoney(row.accountsManager)}</td>
                   </tr>
                 ))}
               </tbody>
               <tfoot>
                 <tr className="bg-slate-50 border-t border-slate-200 font-semibold">
-                  <td className="px-4 py-3 text-slate-800 whitespace-nowrap">Total ({fmtMonth(selectedMonth)})</td>
-                  <td className="px-4 py-3 text-right text-slate-800 tabular-nums">{monthItems.length.toLocaleString()}</td>
-                  <td className="px-4 py-3 text-right text-emerald-600 tabular-nums whitespace-nowrap">${formatMoney(monthAmount)}</td>
-                  <td className="px-4 py-3 text-right text-slate-800 tabular-nums whitespace-nowrap">${formatMoney(monthStats.admin?.amount || 0)}</td>
-                  <td className="px-4 py-3 text-right text-slate-800 tabular-nums whitespace-nowrap">${formatMoney(monthStats.key_manager?.amount || 0)}</td>
-                  <td className="px-4 py-3 text-right text-slate-800 tabular-nums whitespace-nowrap">${formatMoney(monthStats.accounts_manager?.amount || 0)}</td>
+                  <td className="px-3 sm:px-4 py-2.5 sm:py-3 text-slate-800 whitespace-nowrap">Total ({fmtMonth(selectedMonth)})</td>
+                  <td className="px-3 sm:px-4 py-2.5 sm:py-3 text-right text-slate-800 tabular-nums">{monthItems.length.toLocaleString()}</td>
+                  <td className="px-3 sm:px-4 py-2.5 sm:py-3 text-right text-emerald-600 tabular-nums whitespace-nowrap">${formatMoney(monthAmount)}</td>
+                  <td className="px-3 sm:px-4 py-2.5 sm:py-3 text-right text-slate-800 tabular-nums whitespace-nowrap">${formatMoney(monthStats.admin?.amount || 0)}</td>
+                  <td className="px-3 sm:px-4 py-2.5 sm:py-3 text-right text-slate-800 tabular-nums whitespace-nowrap">${formatMoney(monthStats.key_manager?.amount || 0)}</td>
+                  <td className="px-3 sm:px-4 py-2.5 sm:py-3 text-right text-slate-800 tabular-nums whitespace-nowrap">${formatMoney(monthStats.accounts_manager?.amount || 0)}</td>
                 </tr>
               </tfoot>
             </table>
           </div>
         </div>
         <Pagination page={safeDatePage} totalPages={dateTotalPages} onPageChange={setDatePage} />
-      </div>
+      </section>
 
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-        <h2 className="text-lg font-semibold text-slate-800">Transaction Summary</h2>
-        <div className="flex items-center gap-2 bg-slate-100 rounded-lg p-1">
-          <button
-            onClick={() => { setTableView("day"); setPage(1); }}
-            className={`px-4 py-1.5 rounded-lg text-sm font-medium transition ${tableView === "day" ? "bg-white shadow-sm text-slate-800" : "text-slate-500 hover:text-slate-700"}`}
-          >
-            Day {fmtDay(selectedDay).split(",").slice(1).join(",").trim()}
-          </button>
-          <button
-            onClick={() => { setTableView("month"); setPage(1); }}
-            className={`px-4 py-1.5 rounded-lg text-sm font-medium transition ${tableView === "month" ? "bg-white shadow-sm text-slate-800" : "text-slate-500 hover:text-slate-700"}`}
-          >
-            Month {fmtMonth(selectedMonth)}
-          </button>
-        </div>
-      </div>
-
-      {isAdmin ? (
-        <>
-          <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead>
-                  <tr className="bg-slate-50 border-b border-slate-200">
-                    <th className="text-left px-4 py-3 font-semibold text-slate-700">Ad Account Name & ID</th>
-                    <th className="text-left px-4 py-3 font-semibold text-slate-700">Date & Time</th>
-                    <th className="text-right px-4 py-3 font-semibold text-slate-700">Amount</th>
-                    <th className="text-left px-4 py-3 font-semibold text-slate-700">Performed By</th>
-                    <th className="text-left px-4 py-3 font-semibold text-slate-700">Description</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {tableItems.length === 0 ? (
-                    <tr><td colSpan={5} className="px-4 py-8 text-center text-slate-400">No top-up data found.</td></tr>
-                  ) : paginatedItems.map((item) => (
-                    <tr key={item._id} className="hover:bg-slate-50/50 transition-colors">
-                      <td className="px-4 py-3">
-                        <div className="font-medium text-slate-800">{item.adAccountName || "—"}</div>
-                        <div className="text-xs text-slate-400 font-mono">ID: {(item.adAccountId || "").replace(/^act_/, "")}</div>
-                      </td>
-                      <td className="px-4 py-3 text-xs text-slate-500 align-top whitespace-nowrap">
-                        <div>{formatDate(item.createdAt)}</div>
-                        <div className="text-slate-300">{formatTime(item.createdAt)}</div>
-                      </td>
-                      <td className="px-4 py-3 text-right text-emerald-600 font-medium align-top whitespace-nowrap">${formatMoney(item.amount)}</td>
-                      <td className="px-4 py-3 text-xs text-slate-600 align-top whitespace-nowrap">{getUsername(parsePerformer(item.description)?.email || item.performedBy) || "Unknown"}</td>
-                      <td className="px-4 py-3 text-xs text-slate-500 align-top min-w-[180px] max-w-[280px] whitespace-normal break-words">{item.description}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+      {/* Transaction Summary */}
+      <section className="space-y-3 sm:space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 className="text-lg font-semibold text-slate-800">Transaction Summary</h2>
+          <div className="flex items-center gap-2 bg-slate-100 rounded-lg p-1 shrink-0">
+            <button
+              onClick={() => { setTableView("day"); setPage(1); }}
+              className={`px-3 sm:px-4 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition ${tableView === "day" ? "bg-white shadow-sm text-slate-800" : "text-slate-500 hover:text-slate-700"}`}
+            >
+              Day {formatDayHeader(selectedDay)}
+            </button>
+            <button
+              onClick={() => { setTableView("month"); setPage(1); }}
+              className={`px-3 sm:px-4 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition ${tableView === "month" ? "bg-white shadow-sm text-slate-800" : "text-slate-500 hover:text-slate-700"}`}
+            >
+              Month {formatMonthHeader(selectedMonth)}
+            </button>
           </div>
-          <Pagination page={page} totalPages={totalPages} onPageChange={setPage} />
-        </>
-      ) : (
-        <div className="space-y-6">
-          {Object.keys(groupedByUser).length === 0 ? (
-            <p className="text-slate-400 text-sm">No top-up data found for your assigned users.</p>
-          ) : Object.entries(groupedByUser).map(([userKey, items]) => (
-            <div key={userKey} className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
-              <div className="px-4 py-3 bg-slate-50 border-b border-slate-200">
-                <span className="text-sm font-semibold text-slate-700">User: {getUsername(items[0]?.userEmail) || userKey}</span>
+        </div>
+
+        {isAdmin ? (
+          <>
+            <div className="rounded-xl border border-slate-200 bg-white shadow-sm">
+              {/* Mobile Card View (< md) */}
+              <div className="md:hidden divide-y divide-slate-100">
+                {paginatedItems.length === 0 ? (
+                  <div className="p-4 text-center text-sm text-slate-400">No top-up data found.</div>
+                ) : (
+                  paginatedItems.map((item) => (
+                    <article key={item._id} className="p-3.5 space-y-2.5">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="font-medium text-slate-800 truncate">{item.adAccountName || "—"}</div>
+                          <div className="text-xs text-slate-400 font-mono mt-0.5">ID: {(item.adAccountId || "").replace(/^act_/, "")}</div>
+                        </div>
+                        <div className="text-right shrink-0 min-w-[80px]">
+                          <div className="text-[13px] font-semibold text-emerald-600 tabular-nums">${formatMoney(item.amount)}</div>
+                        </div>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-500">
+                        <span className="whitespace-nowrap">{formatDate(item.createdAt)}</span>
+                        <span className="text-slate-300 whitespace-nowrap">{formatTime(item.createdAt)}</span>
+                        <span className="whitespace-nowrap">{getUsername(parsePerformer(item.description)?.email || item.performedBy) || "Unknown"}</span>
+                      </div>
+                      <div className="text-xs text-slate-500 line-clamp-2">{item.description}</div>
+                    </article>
+                  ))
+                )}
               </div>
-              <div className="overflow-x-auto">
-                <table className="w-full text-sm">
+
+              {/* Desktop Table View (md+) */}
+              <div className="hidden md:block overflow-x-auto">
+                <table className="w-full min-w-[900px] text-xs sm:text-sm">
                   <thead>
                     <tr className="bg-slate-50 border-b border-slate-200">
-                      <th className="text-left px-4 py-3 font-semibold text-slate-700">Date</th>
-                      <th className="text-left px-4 py-3 font-semibold text-slate-700">Type</th>
-                      <th className="text-right px-4 py-3 font-semibold text-slate-700">Amount</th>
-                      <th className="text-left px-4 py-3 font-semibold text-slate-700">Description</th>
+                      <th className="text-left px-3 sm:px-4 py-2.5 sm:py-3 font-semibold text-slate-700">Ad Account Name & ID</th>
+                      <th className="text-left px-3 sm:px-4 py-2.5 sm:py-3 font-semibold text-slate-700 whitespace-nowrap">Date & Time</th>
+                      <th className="text-right px-3 sm:px-4 py-2.5 sm:py-3 font-semibold text-slate-700 whitespace-nowrap">Amount</th>
+                      <th className="text-left px-3 sm:px-4 py-2.5 sm:py-3 font-semibold text-slate-700 whitespace-nowrap">Performed By</th>
+                      <th className="text-left px-3 sm:px-4 py-2.5 sm:py-3 font-semibold text-slate-700 whitespace-nowrap min-w-[180px] max-w-[280px]">Description</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
-                    {items.map((item) => (
+                    {paginatedItems.map((item) => (
                       <tr key={item._id} className="hover:bg-slate-50/50 transition-colors">
-                        <td className="px-4 py-3 text-xs text-slate-500 whitespace-nowrap">{formatDateTime(item.createdAt)}</td>
-                        <td className="px-4 py-3">
-                          <span className="text-xs px-2 py-0.5 rounded-full font-medium bg-blue-50 text-blue-700">Ad Account Topup</span>
+                        <td className="px-3 sm:px-4 py-2.5 sm:py-3">
+                          <div className="font-medium text-slate-800">{item.adAccountName || "—"}</div>
+                          <div className="text-xs text-slate-400 font-mono">ID: {(item.adAccountId || "").replace(/^act_/, "")}</div>
                         </td>
-                        <td className="px-4 py-3 text-right text-emerald-600 font-medium whitespace-nowrap">${formatMoney(item.amount)}</td>
-                        <td className="px-4 py-3 text-xs text-slate-500 min-w-[180px] max-w-[280px] whitespace-normal break-words">{item.description}</td>
+                        <td className="px-3 sm:px-4 py-2.5 sm:py-3 text-xs text-slate-500 align-top whitespace-nowrap">
+                          <div>{formatDate(item.createdAt)}</div>
+                          <div className="text-slate-300">{formatTime(item.createdAt)}</div>
+                        </td>
+                        <td className="px-3 sm:px-4 py-2.5 sm:py-3 text-right text-emerald-600 font-medium align-top whitespace-nowrap">${formatMoney(item.amount)}</td>
+                        <td className="px-3 sm:px-4 py-2.5 sm:py-3 text-xs text-slate-600 align-top whitespace-nowrap">{getUsername(parsePerformer(item.description)?.email || item.performedBy) || "Unknown"}</td>
+                        <td className="px-3 sm:px-4 py-2.5 sm:py-3 text-xs text-slate-500 align-top min-w-[180px] max-w-[280px] whitespace-normal break-words">{item.description}</td>
                       </tr>
                     ))}
                   </tbody>
                 </table>
               </div>
             </div>
-          ))}
-        </div>
-      )}
+            <Pagination page={safePage} totalPages={totalPages} onPageChange={setPage} />
+          </>
+        ) : (
+          <div className="space-y-4">
+            {Object.keys(groupedByUser).length === 0 ? (
+              <div className="rounded-xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-400">
+                No top-up data found for your assigned users.
+              </div>
+            ) : Object.entries(groupedByUser).map(([userKey, items]) => (
+              <div key={userKey} className="rounded-xl border border-slate-200 bg-white shadow-sm overflow-hidden">
+                <div className="px-3 sm:px-4 py-3 bg-slate-50 border-b border-slate-200">
+                  <span className="text-sm font-semibold text-slate-700">User: {getUsername(items[0]?.userEmail) || userKey}</span>
+                </div>
+                {/* Mobile Card View (< md) */}
+                <div className="md:hidden divide-y divide-slate-100">
+                  {items.map((item) => (
+                    <article key={item._id} className="p-3.5 space-y-2.5">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="text-xs text-slate-500 whitespace-nowrap">{formatDateTime(item.createdAt)}</div>
+                        </div>
+                        <div className="text-right shrink-0 min-w-[80px]">
+                          <div className="text-[13px] font-semibold text-emerald-600 tabular-nums">${formatMoney(item.amount)}</div>
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <span className="text-xs px-2 py-0.5 rounded-full font-medium bg-blue-50 text-blue-700 shrink-0">Ad Account Topup</span>
+                      </div>
+                      <div className="text-xs text-slate-500 line-clamp-2">{item.description}</div>
+                    </article>
+                  ))}
+                </div>
+                {/* Desktop Table View (md+) */}
+                <div className="hidden md:block overflow-x-auto">
+                  <table className="w-full min-w-[700px] text-xs sm:text-sm">
+                    <thead>
+                      <tr className="bg-slate-50 border-b border-slate-200">
+                        <th className="text-left px-3 sm:px-4 py-2.5 sm:py-3 font-semibold text-slate-700 whitespace-nowrap">Date</th>
+                        <th className="text-left px-3 sm:px-4 py-2.5 sm:py-3 font-semibold text-slate-700 whitespace-nowrap">Type</th>
+                        <th className="text-right px-3 sm:px-4 py-2.5 sm:py-3 font-semibold text-slate-700 whitespace-nowrap">Amount</th>
+                        <th className="text-left px-3 sm:px-4 py-2.5 sm:py-3 font-semibold text-slate-700 min-w-[180px] max-w-[280px]">Description</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {items.map((item) => (
+                        <tr key={item._id} className="hover:bg-slate-50/50 transition-colors">
+                          <td className="px-3 sm:px-4 py-2.5 sm:py-3 text-xs text-slate-500 whitespace-nowrap">{formatDateTime(item.createdAt)}</td>
+                          <td className="px-3 sm:px-4 py-2.5 sm:py-3">
+                            <span className="text-xs px-2 py-0.5 rounded-full font-medium bg-blue-50 text-blue-700">Ad Account Topup</span>
+                          </td>
+                          <td className="px-3 sm:px-4 py-2.5 sm:py-3 text-right text-emerald-600 font-medium whitespace-nowrap">${formatMoney(item.amount)}</td>
+                          <td className="px-3 sm:px-4 py-2.5 sm:py-3 text-xs text-slate-500 min-w-[180px] max-w-[280px] whitespace-normal break-words">{item.description}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
     </div>
+  );
+}
+
+export default function TopUpInsightsPage() {
+  return (
+    <ErrorBoundary>
+      <TopUpInsightsPageInner />
+    </ErrorBoundary>
   );
 }

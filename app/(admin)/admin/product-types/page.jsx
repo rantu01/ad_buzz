@@ -110,78 +110,148 @@ export default function AdminProductTypesPage() {
   }
 
   return (
-    <div className="space-y-6">
-      <header className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h1 className="mb-1 text-2xl font-semibold text-slate-900">Product Type Management</h1>
+    <div className="space-y-6 sm:space-y-8">
+      <header className="flex flex-wrap items-start justify-between gap-3 sm:gap-4">
+        <div className="min-w-0">
+          <h1 className="mb-1 text-xl font-semibold sm:text-2xl text-slate-900">Product Type Management</h1>
           <p className="text-sm text-slate-500">Manage the product types available in customer ad account requests.</p>
         </div>
         <button
           type="button"
           onClick={() => setEditing({ name: "", status: "active" })}
-          className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-amber-500 px-3 py-2 text-xs font-semibold text-white transition hover:bg-amber-600 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-700"
+          className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-amber-500 px-3 py-2 text-xs font-semibold text-white transition hover:bg-amber-600 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-700 sm:px-4 sm:py-2.5"
         >
           <Plus size={14} aria-hidden="true" /> Add product type
         </button>
       </header>
 
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-2.5 sm:gap-4">
         {[
           { label: "Total Product Types", count: productTypes.length, tone: "text-slate-900" },
           { label: "Enabled", count: enabledCount, tone: "text-emerald-600" },
           { label: "Disabled", count: disabledCount, tone: "text-slate-500" },
         ].map((card) => (
-          <div key={card.label} className="rounded-2xl border border-slate-200 bg-white px-4 py-4">
-            <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">{card.label}</p>
-            <p className={`mt-2 text-2xl font-bold ${card.tone}`}>{card.count}</p>
+          <div key={card.label} className="group relative overflow-hidden bg-white rounded-xl sm:rounded-2xl border border-slate-200/90 p-3 sm:p-4 lg:p-5 shadow-sm transition-all duration-200 hover:border-slate-300 hover:shadow-md flex flex-col justify-between">
+            <div className="flex items-start justify-between gap-2">
+              <div className="min-w-0">
+                <p className="text-[11px] sm:text-[13px] lg:text-sm font-semibold uppercase tracking-wide text-slate-500 leading-tight">
+                  {card.label}
+                </p>
+              </div>
+            </div>
+            <div className="mt-2 sm:mt-3">
+              <p className={`text-base sm:text-xl lg:text-2xl font-bold tracking-tight tabular-nums break-words ${card.tone}`}>
+                {card.count}
+              </p>
+            </div>
           </div>
         ))}
       </div>
 
       {error && (
-        <div className="flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800" role="alert">
+        <div className="flex flex-wrap items-start gap-2 sm:gap-3 rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800" role="alert">
           <AlertCircle size={18} className="mt-0.5 shrink-0" aria-hidden="true" />
-          <div className="flex-1">{error}</div>
-          <button type="button" onClick={loadProductTypes} className="min-h-[36px] rounded-lg border border-rose-300 px-3 font-semibold hover:bg-white">Retry</button>
+          <div className="min-w-0 flex-1">{error}</div>
+          <button type="button" onClick={loadProductTypes} className="shrink-0 min-h-[36px] rounded-lg border border-rose-300 px-3 font-semibold hover:bg-white">
+            Retry
+          </button>
         </div>
       )}
 
       <section aria-label="Product types" className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 bg-slate-50/70 px-5 py-4">
-          <div>
-            <h2 className="text-sm font-semibold text-slate-900">Configured product types</h2>
+        <div className="flex flex-wrap items-center justify-between gap-2 sm:gap-3 border-b border-slate-100 bg-slate-50/70 px-5 sm:px-6 py-4 sm:py-5">
+          <div className="min-w-0">
+            <h2 className="text-sm sm:text-base font-semibold text-slate-900">Configured product types</h2>
             <p className="mt-0.5 text-xs text-slate-500">{productTypes.length} product type{productTypes.length === 1 ? "" : "s"}</p>
           </div>
         </div>
-        {loading && productTypes.length === 0 ? (
-          <div className="flex items-center justify-center gap-2 p-12 text-sm text-slate-500" role="status">
-            <Loader2 size={18} className="animate-spin" aria-hidden="true" /> Loading product types…
-          </div>
-        ) : productTypes.length === 0 ? (
-          <div className="p-12 text-center">
-            <p className="font-semibold text-slate-800">No product types configured</p>
-            <p className="mt-1 text-sm text-slate-500">Add a product type to make it available in the customer request form.</p>
-          </div>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[560px] text-sm">
-              <thead className="border-b border-slate-200 bg-slate-50/70">
+
+        {/* Mobile: responsive cards (< md) — every product type field is visible without a table scroll. */}
+        <div className="md:hidden divide-y divide-slate-100">
+          {loading && productTypes.length === 0 ? (
+            <div className="px-4 py-10 text-center text-xs text-slate-500" role="status">
+              <Loader2 size={16} className="mr-2 animate-spin" aria-hidden="true" />
+              Loading product types…
+            </div>
+          ) : productTypes.length === 0 ? (
+            <div className="px-4 py-12 text-center">
+              <p className="font-semibold text-slate-800">No product types configured</p>
+              <p className="mt-1 text-sm text-slate-500">Add a product type to make it available in the customer request form.</p>
+            </div>
+          ) : (
+            productTypes.map((productType) => (
+              <article key={productType.id} className="p-3.5 space-y-2">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <p className="truncate text-[13px] font-semibold text-slate-900" title={productType.name}>
+                      {productType.name}
+                    </p>
+                    <span className={`mt-0.5 inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold ${productType.status === "active" ? "bg-emerald-50 text-emerald-700" : "bg-slate-100 text-slate-600"}`}>
+                      {productType.status === "active" ? "Enabled" : "Disabled"}
+                    </span>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-1">
+                    <button
+                      type="button"
+                      onClick={() => setEditing({ id: productType.id, name: productType.name, status: productType.status })}
+                      className="min-h-[36px] shrink-0 rounded-lg border border-slate-200 px-2.5 py-1.5 text-[11px] font-semibold text-slate-700 hover:bg-slate-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-700"
+                    >
+                      <Pencil size={12} className="mr-1" aria-hidden="true" /> Edit
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => deleteProductType(productType)}
+                      disabled={deletingId === productType.id}
+                      className="min-h-[36px] shrink-0 rounded-lg border border-rose-200 px-2.5 py-1.5 text-[11px] font-semibold text-rose-700 hover:bg-rose-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-rose-700 disabled:opacity-60"
+                    >
+                      {deletingId === productType.id ? (
+                        <Loader2 size={12} className="mr-1 animate-spin" aria-hidden="true" />
+                      ) : (
+                        <Trash2 size={12} className="mr-1" aria-hidden="true" />
+                      )}
+                      Delete
+                    </button>
+                  </div>
+                </div>
+              </article>
+            ))
+          )}
+        </div>
+
+        {/* Tablet & Desktop: semantic table inside a horizontal-scroll wrapper (md+). */}
+        <div className="hidden md:block overflow-x-auto">
+          <table className="w-full min-w-[560px] border-collapse text-xs sm:text-sm">
+            <thead className="border-b border-slate-200 bg-slate-50/70">
+              <tr>
+                <th scope="col" className="px-4 sm:px-5 py-2.5 sm:py-3 text-left text-[11px] sm:text-xs font-bold uppercase tracking-wide text-slate-500">Product type</th>
+                <th scope="col" className="px-4 sm:px-5 py-2.5 sm:py-3 text-left text-[11px] sm:text-xs font-bold uppercase tracking-wide text-slate-500">Status</th>
+                <th scope="col" className="px-4 sm:px-5 py-2.5 sm:py-3 text-right text-[11px] sm:text-xs font-bold uppercase tracking-wide text-slate-500">Actions</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {loading && productTypes.length === 0 ? (
                 <tr>
-                  <th scope="col" className="px-5 py-3 text-left text-xs font-bold uppercase tracking-wide text-slate-500">Product type</th>
-                  <th scope="col" className="px-5 py-3 text-left text-xs font-bold uppercase tracking-wide text-slate-500">Status</th>
-                  <th scope="col" className="px-5 py-3 text-right text-xs font-bold uppercase tracking-wide text-slate-500">Actions</th>
+                  <td colSpan={3} className="px-4 sm:px-5 py-10 text-center text-xs text-slate-500" role="status">
+                    <Loader2 size={16} className="mr-2 animate-spin" aria-hidden="true" /> Loading product types…
+                  </td>
                 </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {productTypes.map((productType) => (
+              ) : productTypes.length === 0 ? (
+                <tr>
+                  <td colSpan={3} className="px-4 sm:px-5 py-12 text-center text-sm">
+                    <p className="font-semibold text-slate-800">No product types configured</p>
+                    <p className="mt-1 text-xs text-slate-500">Add a product type to make it available in the customer request form.</p>
+                  </td>
+                </tr>
+              ) : (
+                productTypes.map((productType) => (
                   <tr key={productType.id}>
-                    <td className="px-5 py-4 font-medium text-slate-800">{productType.name}</td>
-                    <td className="px-5 py-4">
+                    <td className="px-4 sm:px-5 py-3.5 sm:py-4 font-medium text-slate-800">{productType.name}</td>
+                    <td className="px-4 sm:px-5 py-3.5 sm:py-4">
                       <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${productType.status === "active" ? "bg-emerald-50 text-emerald-700" : "bg-slate-100 text-slate-600"}`}>
                         {productType.status === "active" ? "Enabled" : "Disabled"}
                       </span>
                     </td>
-                    <td className="px-5 py-4">
+                    <td className="px-4 sm:px-5 py-3.5 sm:py-4">
                       <div className="flex justify-end gap-2">
                         <button
                           type="button"
@@ -202,11 +272,11 @@ export default function AdminProductTypesPage() {
                       </div>
                     </td>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
       </section>
 
       <dialog

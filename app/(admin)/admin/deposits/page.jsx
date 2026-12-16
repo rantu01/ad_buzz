@@ -38,6 +38,18 @@ export default function AdminDepositsPage() {
     return n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 6 });
   };
 
+  const statusColors = {
+    pending: "bg-amber-50 text-amber-700",
+    approved: "bg-emerald-50 text-emerald-700",
+    rejected: "bg-red-50 text-red-700",
+  };
+
+  const statusBadge = (status) => (
+    <span className={`inline-block px-2.5 py-0.5 rounded-full text-xs font-medium capitalize ${statusColors[status] || "bg-slate-50 text-slate-600"}`}>
+      {status}
+    </span>
+  );
+
   const loadDeposits = async (targetPage = page) => {
     // Deduplicate concurrent requests for the same page+filter combo
     const key = `${filter}:${targetPage}`;
@@ -229,25 +241,49 @@ export default function AdminDepositsPage() {
     }
   };
 
-  const statusBadge = (status) => {
-    const colors = {
-      pending: "bg-amber-50 text-amber-700",
-      approved: "bg-emerald-50 text-emerald-700",
-      rejected: "bg-red-50 text-red-700",
-    };
+  const actionButtons = (dep) => {
+    if (dep.status !== "pending") return <span className="text-slate-300 text-xs">—</span>;
     return (
-      <span className={`inline-block px-2.5 py-0.5 rounded-full text-xs font-medium capitalize ${colors[status] || "bg-slate-50 text-slate-600"}`}>
-        {status}
-      </span>
+      <div className="flex gap-1.5 justify-center">
+        {canApprove && (
+          <button
+            onClick={() => handleApprove(dep._id)}
+            disabled={processingId === dep._id}
+            className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs text-white font-medium transition hover:bg-emerald-700 disabled:opacity-60 disabled:cursor-not-allowed"
+          >
+            {processingId === dep._id ? (
+              <><span className="inline-block h-3 w-3 animate-spin rounded-full border-2 border-white/30 border-t-white" /> Processing</>
+            ) : "Approve"}
+          </button>
+        )}
+        {canReject && (
+          <button
+            onClick={() => handleReject(dep._id)}
+            disabled={processingId === dep._id}
+            className="inline-flex items-center gap-1.5 rounded-lg bg-red-600 px-3 py-1.5 text-xs text-white font-medium transition hover:bg-red-700 disabled:opacity-60 disabled:cursor-not-allowed"
+          >
+            {processingId === dep._id ? (
+              <><span className="inline-block h-3 w-3 animate-spin rounded-full border-2 border-white/30 border-t-white" /> Processing</>
+            ) : "Reject"}
+          </button>
+        )}
+        {!canApprove && !canReject && (
+          <span className="text-xs text-slate-400">View only</span>
+        )}
+      </div>
     );
   };
 
   return (
-    <div>
-      <h1 className="text-2xl font-semibold mb-1">Deposit Verification</h1>
-      <p className="text-sm text-slate-500 mb-6">Review and approve/reject deposit requests</p>
+    <div className="space-y-6 sm:space-y-8">
+      <header className="flex flex-wrap items-start justify-between gap-3 sm:gap-4">
+        <div className="min-w-0">
+          <h1 className="mb-1 text-xl font-semibold sm:text-2xl text-slate-900">Deposit Verification</h1>
+          <p className="text-sm text-slate-500">Review and approve/reject deposit requests</p>
+        </div>
+      </header>
 
-      <div className="mb-6 flex gap-2 flex-wrap">
+      <div className="flex flex-wrap gap-2 sm:flex-nowrap sm:justify-center">
         {[
           { key: "all", label: "All" },
           { key: "approved", label: "Approved" },
@@ -257,11 +293,7 @@ export default function AdminDepositsPage() {
           <button
             key={key}
             onClick={() => { setFilter(key); setHighlightId(null); }}
-            className={`px-4 py-2 rounded-lg font-medium capitalize transition-colors text-sm ${
-              filter === key
-                ? "bg-[#F59E0B] text-white"
-                : "bg-white border border-slate-200 text-slate-600 hover:bg-slate-50"
-            }`}
+            className={`flex-1 sm:flex-initial text-center sm:text-left rounded-lg font-medium capitalize transition-colors text-sm px-3 sm:px-4 py-2 ${filter === key ? "bg-[#F59E0B] text-white" : "bg-white border border-slate-200 text-slate-600 hover:bg-slate-50"}`}
           >
             {label}
           </button>
@@ -269,104 +301,186 @@ export default function AdminDepositsPage() {
       </div>
 
       {loading ? (
-        <p className="text-slate-500">Loading...</p>
+        <div className="flex items-center justify-center gap-2 p-12 text-sm text-slate-500" role="status">
+          <svg className="animate-spin h-5 w-5 text-slate-400" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+            <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+            <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z" />
+          </svg>
+          Loading…
+        </div>
       ) : deposits.length ? (
         <>
-        <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="bg-slate-50 border-b border-slate-200">
-                  <th className="text-left px-4 py-3 font-semibold text-slate-700 whitespace-nowrap">Date</th>
-                  <th className="text-left px-4 py-3 font-semibold text-slate-700 whitespace-nowrap">User</th>
-                  <th className="text-left px-4 py-3 font-semibold text-slate-700 whitespace-nowrap">Account</th>
-                  <th className="text-right px-4 py-3 font-semibold text-slate-700 whitespace-nowrap">Amount (BDT)</th>
-                  <th className="text-right px-4 py-3 font-semibold text-slate-700 whitespace-nowrap">Credited (USD)</th>
-                  <th className="text-left px-4 py-3 font-semibold text-slate-700 whitespace-nowrap">Trx Ref</th>
-                  <th className="text-left px-4 py-3 font-semibold text-slate-700 whitespace-nowrap">Reference ID</th>
-                  <th className="text-center px-4 py-3 font-semibold text-slate-700 whitespace-nowrap">SS</th>
-                  <th className="text-center px-4 py-3 font-semibold text-slate-700 whitespace-nowrap">Status</th>
-                  <th className="text-left px-4 py-3 font-semibold text-slate-700 whitespace-nowrap">Reason</th>
-                  <th className="text-center px-4 py-3 font-semibold text-slate-700 whitespace-nowrap">Action</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {paginatedDeposits.map((dep) => (
-                  <tr key={dep._id} className={`hover:bg-slate-50/50 transition-colors ${highlightId && String(dep._id) === String(highlightId) ? "bg-amber-50/70 ring-1 ring-inset ring-amber-400/60" : ""}`}>
-                    <td className="px-4 py-3 text-slate-600 whitespace-nowrap text-xs">
-                      {formatDate(dep.createdAt)}
-                    </td>
-                    <td className="px-4 py-3 text-slate-800 font-medium whitespace-nowrap text-xs">{dep.email || dep.uid}</td>
-                    <td className="px-4 py-3 text-slate-600 whitespace-nowrap text-xs">{dep.account || "—"}</td>
-                    <td className="px-4 py-3 text-slate-800 text-right whitespace-nowrap text-xs">{dep.amountBDT ? `${formatMoney(dep.amountBDT)}` : "—"}</td>
-                    <td className="px-4 py-3 text-slate-800 text-right whitespace-nowrap text-xs">${formatMoney(dep.creditedUSD || dep.amount)}</td>
-                    <td className="px-4 py-3 text-slate-600 whitespace-nowrap font-mono text-[11px]">{dep.transactionRef || "—"}</td>
-                    <td className="px-4 py-3 text-slate-600 whitespace-nowrap font-mono text-[11px]">{dep.referenceId || "—"}</td>
-                    <td className="px-4 py-3 text-center whitespace-nowrap">
+          <section aria-label="Deposits" className="overflow-hidden rounded-xl border border-slate-200 bg-white">
+            <div className="border-b border-slate-100 bg-slate-50/70 px-5 sm:px-6 py-4 sm:py-5">
+              <div className="min-w-0">
+                <h2 className="text-sm sm:text-base font-semibold text-slate-900">Deposit requests</h2>
+                <p className="mt-0.5 text-xs text-slate-500">
+                  {deposits.length} deposit{deposits.length === 1 ? "" : "s"} on this page
+                </p>
+              </div>
+            </div>
+
+            {/* Mobile: responsive cards (< md) — every deposit field is visible without a table scroll. */}
+            <div className="md:hidden divide-y divide-slate-100">
+              {deposits.map((dep) => {
+                const user = dep.email || dep.uid;
+                const colorClass = statusColors[dep.status] || "bg-slate-50 text-slate-600";
+                return (
+                  <article key={dep._id} className="p-3.5 space-y-2">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <p className="truncate text-[13px] font-semibold text-slate-900" title={user}>
+                            {user}
+                          </p>
+                          <span className={`shrink-0 inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold ${colorClass} capitalize`}>
+                            {dep.status}
+                          </span>
+                        </div>
+                        <p className="mt-0.5 text-[11px] text-slate-500">{formatDate(dep.createdAt)}</p>
+                      </div>
+                      <div className="flex shrink-0 items-center gap-1">{actionButtons(dep)}</div>
+                    </div>
+
+                    <div className="grid grid-cols-3 gap-2 rounded-lg bg-slate-50/80 px-2.5 py-2 text-[11px]">
+                      <div>
+                        <span className="block text-[10px] text-slate-400 uppercase tracking-wide">Account</span>
+                        <span className="text-slate-700">{dep.account || "—"}</span>
+                      </div>
+                      <div>
+                        <span className="block text-[10px] text-slate-400 uppercase tracking-wide">Amount (BDT)</span>
+                        <span className="font-semibold text-slate-900 tabular-nums break-words">
+                          {dep.amountBDT ? `${formatMoney(dep.amountBDT)}` : "—"}
+                        </span>
+                      </div>
+                      <div>
+                        <span className="block text-[10px] text-slate-400 uppercase tracking-wide">Credited (USD)</span>
+                        <span className="font-medium text-slate-700 tabular-nums break-words">
+                          ${formatMoney(dep.creditedUSD || dep.amount)}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-2 rounded-lg bg-slate-50/80 px-2.5 py-2 text-[11px]">
+                      <div>
+                        <span className="block text-[10px] text-slate-400 uppercase tracking-wide">Trx Ref</span>
+                        <span className="font-mono text-slate-700 break-words">{dep.transactionRef || "—"}</span>
+                      </div>
+                      <div>
+                        <span className="block text-[10px] text-slate-400 uppercase tracking-wide">Reference ID</span>
+                        <span className="font-mono text-slate-700 break-words">{dep.referenceId || "—"}</span>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[11px] text-slate-500 shrink-0">Payment screenshot</span>
                       {dep.screenshotAvailable ? (
-                        <button onClick={() => openDepositFile(dep, "screenshot", "Payment Screenshot")} className="inline-block rounded-md border border-slate-200 px-2 py-1 text-xs text-slate-600 hover:bg-slate-50">
+                        <button
+                          onClick={() => openDepositFile(dep, "screenshot", "Payment Screenshot")}
+                          className="shrink-0 inline-flex items-center gap-1 rounded-md border border-slate-200 px-2.5 py-1 text-[11px] font-medium text-slate-600 hover:bg-slate-50"
+                        >
                           View
                         </button>
                       ) : (
-                        <span className="text-slate-300 text-xs">—</span>
+                        <span className="text-slate-300 text-[11px]">—</span>
                       )}
-                    </td>
-                    <td className="px-4 py-3 text-center whitespace-nowrap">{statusBadge(dep.status)}</td>
-                    <td className="px-4 py-3 text-slate-500 text-[11px] max-w-[160px]">
-                      {dep.status === "rejected" ? (
-                        <div className="space-y-1">
-                          <p className="break-words">{dep.rejectionReason || "—"}</p>
-                          {dep.rejectionFileAvailable && (
-                            <button
-                              onClick={() => openDepositFile(dep, "rejectionFile", "Rejection Supporting File")}
-                              className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-[11px] font-medium text-slate-600 hover:bg-slate-100 hover:text-slate-900"
-                            >
-                              View file
-                            </button>
-                          )}
+                    </div>
+
+                    {dep.status === "rejected" && (
+                      <>
+                        <div className="flex items-start justify-between gap-2">
+                          <span className="text-[11px] text-slate-500 shrink-0">Reason</span>
                         </div>
-                      ) : "—"}
-                    </td>
-                    <td className="px-4 py-3 text-center whitespace-nowrap">
-                      {dep.status === "pending" ? (
-                        <div className="flex gap-1.5 justify-center">
-                          {canApprove && (
-                            <button
-                              onClick={() => handleApprove(dep._id)}
-                              disabled={processingId === dep._id}
-                              className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs text-white font-medium transition hover:bg-emerald-700 disabled:opacity-60 disabled:cursor-not-allowed"
-                            >
-                              {processingId === dep._id ? (
-                                <><span className="inline-block h-3 w-3 animate-spin rounded-full border-2 border-white/30 border-t-white" /> Processing</>
-                              ) : "Approve"}
-                            </button>
-                          )}
-                          {canReject && (
-                            <button
-                              onClick={() => handleReject(dep._id)}
-                              disabled={processingId === dep._id}
-                              className="inline-flex items-center gap-1.5 rounded-lg bg-red-600 px-3 py-1.5 text-xs text-white font-medium transition hover:bg-red-700 disabled:opacity-60 disabled:cursor-not-allowed"
-                            >
-                              {processingId === dep._id ? (
-                                <><span className="inline-block h-3 w-3 animate-spin rounded-full border-2 border-white/30 border-t-white" /> Processing</>
-                              ) : "Reject"}
-                            </button>
-                          )}
-                          {!canApprove && !canReject && (
-                            <span className="text-xs text-slate-400">View only</span>
-                          )}
-                        </div>
-                      ) : (
-                        <span className="text-slate-300 text-xs">—</span>
-                      )}
-                    </td>
+                        <p className="mt-0.5 text-[12px] text-slate-700 break-words">
+                          {dep.rejectionReason || "—"}
+                        </p>
+                        {dep.rejectionFileAvailable && (
+                          <button
+                            onClick={() => openDepositFile(dep, "rejectionFile", "Rejection Supporting File")}
+                            className="mt-1 inline-flex items-center gap-1 rounded-md border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-medium text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+                          >
+                            View supporting file
+                          </button>
+                        )}
+                      </>
+                    )}
+                  </article>
+                );
+              })}
+            </div>
+
+            {/* Tablet & Desktop: semantic table inside a horizontal-scroll wrapper (md+). */}
+            <div className="hidden md:block overflow-x-auto">
+              <table className="w-full border-collapse text-xs sm:text-sm">
+                <thead className="border-b border-slate-200 bg-slate-50/70">
+                  <tr>
+                    <th scope="col" className="px-4 sm:px-5 py-2.5 sm:py-3 text-left text-[11px] sm:text-xs font-semibold text-slate-700 whitespace-nowrap">Date</th>
+                    <th scope="col" className="px-4 sm:px-5 py-2.5 sm:py-3 text-left text-[11px] sm:text-xs font-semibold text-slate-700 whitespace-nowrap">User</th>
+                    <th scope="col" className="px-4 sm:px-5 py-2.5 sm:py-3 text-left text-[11px] sm:text-xs font-semibold text-slate-700 whitespace-nowrap">Account</th>
+                    <th scope="col" className="px-4 sm:px-5 py-2.5 sm:py-3 text-right text-[11px] sm:text-xs font-semibold text-slate-700 whitespace-nowrap">Amount (BDT)</th>
+                    <th scope="col" className="px-4 sm:px-5 py-2.5 sm:py-3 text-right text-[11px] sm:text-xs font-semibold text-slate-700 whitespace-nowrap">Credited (USD)</th>
+                    <th scope="col" className="px-4 sm:px-5 py-2.5 sm:py-3 text-left text-[11px] sm:text-xs font-semibold text-slate-700 whitespace-nowrap">Trx Ref</th>
+                    <th scope="col" className="px-4 sm:px-5 py-2.5 sm:py-3 text-left text-[11px] sm:text-xs font-semibold text-slate-700 whitespace-nowrap">Reference ID</th>
+                    <th scope="col" className="px-4 sm:px-5 py-2.5 sm:py-3 text-center text-[11px] sm:text-xs font-semibold text-slate-700 whitespace-nowrap">SS</th>
+                    <th scope="col" className="px-4 sm:px-5 py-2.5 sm:py-3 text-center text-[11px] sm:text-xs font-semibold text-slate-700 whitespace-nowrap">Status</th>
+                    <th scope="col" className="px-4 sm:px-5 py-2.5 sm:py-3 text-left text-[11px] sm:text-xs font-semibold text-slate-700 whitespace-nowrap">Reason</th>
+                    <th scope="col" className="px-4 sm:px-5 py-2.5 sm:py-3 text-center text-[11px] sm:text-xs font-semibold text-slate-700 whitespace-nowrap">Action</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
-        <Pagination page={safePage} totalPages={totalPagesSafe} onPageChange={goToPage} />
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {deposits.map((dep) => (
+                    <tr key={dep._id} className={`transition-colors hover:bg-slate-50/60 ${highlightId && String(dep._id) === String(highlightId) ? "bg-amber-50/70 ring-1 ring-inset ring-amber-400/60" : ""}`}>
+                      <td className="px-4 sm:px-5 py-3 sm:py-3.5 text-slate-600 whitespace-nowrap">{formatDate(dep.createdAt)}</td>
+                      <td className="px-4 sm:px-5 py-3 sm:py-3.5 text-slate-800 font-medium whitespace-nowrap">{dep.email || dep.uid}</td>
+                      <td className="px-4 sm:px-5 py-3 sm:py-3.5 text-slate-600 whitespace-nowrap">{dep.account || "—"}</td>
+                      <td className="px-4 sm:px-5 py-3 sm:py-3.5 text-slate-800 text-right whitespace-nowrap tabular-nums">
+                        {dep.amountBDT ? `${formatMoney(dep.amountBDT)}` : "—"}
+                      </td>
+                      <td className="px-4 sm:px-5 py-3 sm:py-3.5 text-slate-800 text-right whitespace-nowrap tabular-nums">
+                        ${formatMoney(dep.creditedUSD || dep.amount)}
+                      </td>
+                      <td className="px-4 sm:px-5 py-3 sm:py-3.5 text-slate-600 whitespace-nowrap font-mono text-[11px]">{dep.transactionRef || "—"}</td>
+                      <td className="px-4 sm:px-5 py-3 sm:py-3.5 text-slate-600 whitespace-nowrap font-mono text-[11px]">{dep.referenceId || "—"}</td>
+                      <td className="px-4 sm:px-5 py-3 sm:py-3.5 text-center whitespace-nowrap">
+                        {dep.screenshotAvailable ? (
+                          <button onClick={() => openDepositFile(dep, "screenshot", "Payment Screenshot")} className="inline-block rounded-md border border-slate-200 px-2 py-1 text-xs text-slate-600 hover:bg-slate-50">
+                            View
+                          </button>
+                        ) : (
+                          <span className="text-slate-300 text-xs">—</span>
+                        )}
+                      </td>
+                      <td className="px-4 sm:px-5 py-3 sm:py-3.5 text-center whitespace-nowrap">{statusBadge(dep.status)}</td>
+                      <td className="px-4 sm:px-5 py-3 sm:py-3.5 text-slate-500 text-[11px] max-w-[160px]">
+                        {dep.status === "rejected" ? (
+                          <div className="space-y-1">
+                            <p className="break-words">{dep.rejectionReason || "—"}</p>
+                            {dep.rejectionFileAvailable && (
+                              <button
+                                onClick={() => openDepositFile(dep, "rejectionFile", "Rejection Supporting File")}
+                                className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-[11px] font-medium text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+                              >
+                                View file
+                              </button>
+                            )}
+                          </div>
+                        ) : "—"}
+                      </td>
+                      <td className="px-4 sm:px-5 py-3 sm:py-3.5 text-center whitespace-nowrap">
+                        {dep.status === "pending" ? (
+                          <div className="flex gap-1.5 justify-center">{actionButtons(dep)}</div>
+                        ) : (
+                          <span className="text-slate-300 text-xs">—</span>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </section>
+
+          <Pagination page={safePage} totalPages={totalPagesSafe} onPageChange={goToPage} />
         </>
       ) : (
         <div className="bg-white rounded-xl border border-slate-200 p-8 text-center text-slate-500">

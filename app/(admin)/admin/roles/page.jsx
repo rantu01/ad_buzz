@@ -21,8 +21,8 @@ export default function RolesPage() {
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
-  const [view, setView] = useState("table"); // table | cards
-  const [systemFilter, setSystemFilter] = useState("all"); // all | system | custom
+  const [systemFilter, setSystemFilter] = useState("all");
+  const [view, setView] = useState("table");
   const [showCreate, setShowCreate] = useState(false);
   const [createForm, setCreateForm] = useState({ key: "", name: "", description: "" });
   const [saving, setSaving] = useState(false);
@@ -60,6 +60,7 @@ export default function RolesPage() {
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / ITEMS_PER_PAGE));
   const paginated = filtered.slice((page - 1) * ITEMS_PER_PAGE, page * ITEMS_PER_PAGE);
+  const startIdx = (page - 1) * ITEMS_PER_PAGE;
 
   async function handleCreate(e) {
     e.preventDefault();
@@ -129,27 +130,29 @@ export default function RolesPage() {
 
   if (!canView) {
     return (
-      <div className="rounded-2xl border border-slate-200 bg-white p-10 text-center shadow-sm">
-        <ShieldCheck className="mx-auto h-10 w-10 text-slate-300" />
-        <h1 className="mt-3 text-xl font-semibold text-slate-900">Roles & Permissions</h1>
-        <p className="mt-1 text-sm text-slate-500">You do not have permission to view roles.</p>
+      <div className="mx-auto w-full max-w-7xl">
+        <div className="rounded-2xl border border-slate-200 bg-white p-10 text-center shadow-sm">
+          <ShieldCheck className="mx-auto h-10 w-10 text-slate-300" />
+          <h1 className="mt-3 text-xl font-semibold text-slate-900">Roles & Permissions</h1>
+          <p className="mt-1 text-sm text-slate-500">You do not have permission to view roles.</p>
+        </div>
       </div>
     );
   }
 
   return (
-    <div>
-      <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
-        <div>
-          <h1 className="text-2xl font-semibold">Manage Roles</h1>
-          <p className="text-sm text-slate-500 mt-0.5">
+    <div className="mx-auto w-full max-w-7xl space-y-5 sm:space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-3 sm:gap-4">
+        <div className="min-w-0">
+          <h1 className="text-xl sm:text-2xl font-semibold text-slate-900">Manage Roles</h1>
+          <p className="text-xs sm:text-sm text-slate-500 mt-1">
             {roles.length} roles · permissions apply to Level 1 and Level 2 instantly
           </p>
         </div>
         {canManage && (
           <button
             onClick={() => setShowCreate(true)}
-            className="flex items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition-opacity hover:opacity-90"
+            className="flex shrink-0 items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition-opacity hover:opacity-90"
             style={{ backgroundColor: "#F48E2B" }}
           >
             <Plus className="h-4 w-4" /> New Role
@@ -157,181 +160,330 @@ export default function RolesPage() {
         )}
       </div>
 
-      <div className="bg-white rounded-xl border border-slate-200 shadow-sm mb-4">
-        <div className="p-4 flex flex-wrap items-center gap-3">
-          <div className="relative flex-1 min-w-[220px] max-w-md">
-            <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-            <input
-              type="text"
-              placeholder="Search roles by name, label or key..."
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              className="w-full border border-slate-200 rounded-lg pl-9 pr-3 py-2 text-sm bg-white outline-none focus:ring-2 focus:ring-orange-200 focus:border-orange-300"
-            />
-          </div>
-          <select
-            value={systemFilter}
-            onChange={(e) => setSystemFilter(e.target.value)}
-            className="border border-slate-200 rounded-lg px-3 py-2 text-sm bg-white"
-          >
-            <option value="all">All roles</option>
-            <option value="system">System only</option>
-            <option value="custom">Custom only</option>
-          </select>
-          <div className="ml-auto flex items-center gap-1 rounded-lg border border-slate-200 p-1">
-            <button
-              onClick={() => setView("table")}
-              title="Table view"
-              className={`flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium ${view === "table" ? "bg-slate-900 text-white" : "text-slate-500 hover:bg-slate-100"}`}
+      <div className="bg-white rounded-xl border border-slate-200 shadow-sm">
+        <div className="p-4 sm:p-5 border-b border-slate-100">
+          <div className="flex flex-wrap items-center gap-3">
+            <div className="relative flex-1 min-w-[220px] max-w-md">
+              <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" aria-hidden="true" />
+              <input
+                type="text"
+                placeholder="Search roles by name, label or key..."
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                className="w-full border border-slate-200 rounded-lg pl-9 pr-3 py-2 text-sm bg-white outline-none focus:ring-2 focus:ring-orange-200 focus:border-orange-300"
+              />
+            </div>
+            <select
+              value={systemFilter}
+              onChange={(e) => setSystemFilter(e.target.value)}
+              className="border border-slate-200 rounded-lg px-3 py-2 text-sm bg-white shrink-0"
             >
-              <Table2 className="h-3.5 w-3.5" /> Table
-            </button>
-            <button
-              onClick={() => setView("cards")}
-              title="Card view"
-              className={`flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium ${view === "cards" ? "bg-slate-900 text-white" : "text-slate-500 hover:bg-slate-100"}`}
-            >
-              <LayoutGrid className="h-3.5 w-3.5" /> Cards
-            </button>
+              <option value="all">All roles</option>
+              <option value="system">System only</option>
+              <option value="custom">Custom only</option>
+            </select>
+            <div className="ml-auto flex items-center gap-1 rounded-lg border border-slate-200 p-1 shrink-0">
+              <button
+                onClick={() => setView("table")}
+                title="Table view"
+                className={`flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium ${view === "table" ? "bg-slate-900 text-white" : "text-slate-500 hover:bg-slate-100"}`}
+              >
+                <Table2 className="h-3.5 w-3.5" /> <span className="hidden sm:inline">Table</span>
+              </button>
+              <button
+                onClick={() => setView("cards")}
+                title="Card view"
+                className={`flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium ${view === "cards" ? "bg-slate-900 text-white" : "text-slate-500 hover:bg-slate-100"}`}
+              >
+                <LayoutGrid className="h-3.5 w-3.5" /> <span className="hidden sm:inline">Cards</span>
+              </button>
+            </div>
           </div>
         </div>
-      </div>
 
-      {loading ? (
-        <p className="text-slate-500">Loading roles...</p>
-      ) : !filtered.length ? (
-        <div className="rounded-xl border border-dashed border-slate-300 bg-white p-10 text-center">
-          <p className="text-slate-500">No roles found.</p>
-        </div>
-      ) : view === "table" ? (
-        <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-sm">
-          <table className="w-full min-w-[760px] text-left text-sm">
-            <thead>
-              <tr className="border-b border-slate-100 bg-slate-50/70 text-xs uppercase tracking-wide text-slate-500">
-                <th className="px-4 py-3 font-semibold">Role Name</th>
-                <th className="px-4 py-3 font-semibold">Label</th>
-                <th className="px-4 py-3 font-semibold">Permissions</th>
-                <th className="px-4 py-3 font-semibold">Users</th>
-                <th className="px-4 py-3 font-semibold text-right">Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {paginated.map((r) => (
-                <tr key={r.key} className="border-b border-slate-100 last:border-0 hover:bg-slate-50/60">
-                  <td className="px-4 py-3">
+        <div className="p-4 sm:p-5">
+          {loading ? (
+            <div className="space-y-3 md:hidden divide-y divide-slate-100">
+              {[...Array(5)].map((_, i) => (
+                <div key={i} className="p-5 space-y-3 animate-pulse">
+                  <div className="flex items-start justify-between gap-2">
                     <div className="flex items-center gap-2">
-                      <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-orange-50 text-orange-600">
+                      <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-orange-50 text-orange-600">
                         <ShieldCheck className="h-4 w-4" />
-                      </span>
-                      <div>
-                        <p className="font-semibold text-slate-900">{r.name}</p>
-                        <p className="font-mono text-xs text-slate-400">{r.key}</p>
+                      </div>
+                      <div className="space-y-1">
+                        <div className="h-4 w-40 bg-slate-200 rounded" />
+                        <div className="h-3 w-32 bg-slate-200 rounded" />
+                      </div>
+                    </div>
+                    <div className="h-5 w-20 bg-slate-200 rounded-full shrink-0" />
+                  </div>
+                  <div className="flex gap-2 text-xs">
+                    <div className="h-5 w-24 bg-slate-200 rounded-full" />
+                    <div className="h-5 w-20 bg-slate-200 rounded-full" />
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    <div className="h-5 w-20 bg-slate-200 rounded-full" />
+                    <div className="h-5 w-20 bg-slate-200 rounded-full" />
+                  </div>
+                  <div className="flex gap-2 border-t border-slate-100 pt-3">
+                    <div className="h-8 w-28 bg-slate-200 rounded-lg flex-1" />
+                    <div className="h-8 w-28 bg-slate-200 rounded-lg flex-1" />
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : !filtered.length ? (
+            <div className="rounded-xl border border-dashed border-slate-300 bg-white p-10 text-center">
+              <p className="text-slate-500">No roles found.</p>
+            </div>
+          ) : view === "table" ? (
+            <>
+              {/* Mobile Compact Card View (< md) */}
+              <div className="md:hidden divide-y divide-slate-100">
+                {paginated.map((r) => (
+                  <div key={r.key} className="p-5 space-y-3">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="flex min-w-0 items-center gap-2">
+                        <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-orange-50 text-orange-600 shrink-0">
+                          <ShieldCheck className="h-4 w-4" />
+                        </div>
+                        <div className="min-w-0">
+                          <p className="font-semibold text-slate-900 truncate">{r.name}</p>
+                          <p className="text-xs text-slate-400">{r.label} · <span className="font-mono">{r.key}</span></p>
+                        </div>
                       </div>
                       {r.isSystem && (
-                        <span className="rounded-full bg-slate-900 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-white">System</span>
+                        <span className="shrink-0 rounded-full bg-slate-900 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-white">System</span>
                       )}
                     </div>
-                  </td>
-                  <td className="px-4 py-3">
-                    <span className="rounded-full bg-purple-50 px-2.5 py-1 text-xs font-medium text-purple-700">{r.label}</span>
-                  </td>
-                  <td className="px-4 py-3">
-                    <span className="inline-flex items-center gap-1 rounded-full bg-blue-50 px-2.5 py-1 text-xs font-semibold text-blue-700">
-                      {r.permissionCount} permissions
-                    </span>
-                    <p className="mt-1 text-xs text-slate-400">{Array.isArray(r.level2Routes) ? `${r.level2Routes.length} Level 2 pages` : "Level 2 unrestricted"}</p>
-                  </td>
-                  <td className="px-4 py-3">
-                    <div className="flex max-w-[260px] flex-wrap gap-1.5">
+                    <div className="flex gap-2 text-xs">
+                      <span className="rounded-full bg-blue-50 px-2.5 py-1 font-semibold text-blue-700">{r.permissionCount} permissions</span>
+                      <span className="rounded-full bg-emerald-50 px-2.5 py-1 font-semibold text-emerald-700">{r.userCount} users</span>
+                    </div>
+                    <div className="flex flex-wrap gap-1.5">
                       {(r.users || []).map((u, i) => (
-                        <span key={i} className="rounded-full border border-slate-200 bg-slate-50 px-2.5 py-0.5 text-xs font-medium text-slate-700" title={u.email}>
-                          {u.displayName || u.email || u.customId || "User"}
+                        <span key={i} className="rounded-full border border-slate-200 bg-slate-50 px-2.5 py-0.5 text-xs text-slate-700" title={u.email}>
+                          {u.displayName || u.email || "User"}
                         </span>
                       ))}
-                      {r.userCount > (r.users || []).length && (
-                        <span className="rounded-full bg-slate-900 px-2.5 py-0.5 text-xs font-semibold text-white">+{r.userCount - r.users.length} more</span>
-                      )}
-                      {r.userCount === 0 && <span className="text-xs text-slate-400">No users</span>}
+                      {r.userCount === 0 && <span className="text-xs text-slate-400">No users assigned</span>}
                     </div>
-                  </td>
-                  <td className="px-4 py-3">
-                    <div className="flex justify-end gap-2">
+                    <div className="flex gap-2 border-t border-slate-100 pt-3">
                       <Link
                         href={`/admin/roles/${r.key}`}
-                        className="flex items-center gap-1 rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-50"
+                        className="flex flex-1 items-center justify-center gap-1 rounded-lg border border-slate-200 px-3 py-2 text-xs font-medium text-slate-600 hover:bg-slate-50"
                       >
                         <Edit3 className="h-3.5 w-3.5" /> Edit
                       </Link>
                       <button
                         onClick={() => handleDelete(r)}
                         disabled={!canManage || r.isSystem}
-                        title={r.isSystem ? "System roles cannot be deleted" : "Delete role"}
-                        className="flex items-center gap-1 rounded-lg border border-red-200 px-3 py-1.5 text-xs font-medium text-red-600 hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-40"
+                        className="flex flex-1 items-center justify-center gap-1 rounded-lg border border-red-200 px-3 py-2 text-xs font-medium text-red-600 hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-40"
                       >
                         <Trash2 className="h-3.5 w-3.5" /> Delete
                       </button>
                     </div>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      ) : (
-        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-          {paginated.map((r) => (
-            <div key={r.key} className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-              <div className="flex items-start justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-orange-50 text-orange-600">
-                    <ShieldCheck className="h-4 w-4" />
-                  </span>
-                  <div>
-                    <p className="font-semibold text-slate-900">{r.name}</p>
-                    <p className="text-xs text-slate-400">{r.label} · <span className="font-mono">{r.key}</span></p>
                   </div>
-                </div>
-                {r.isSystem && (
-                  <span className="rounded-full bg-slate-900 px-2 py-0.5 text-[10px] font-semibold uppercase text-white">System</span>
+                ))}
+              </div>
+
+              {/* Tablet & Desktop Table View (md+) */}
+              <div className="hidden md:block overflow-x-auto">
+                <table className="w-full min-w-[760px] text-left text-sm">
+                  <thead>
+                    <tr className="border-b border-slate-100 bg-slate-50/70 text-xs uppercase tracking-wide text-slate-500">
+                      <th className="px-4 py-3 font-semibold">Role Name</th>
+                      <th className="px-4 py-3 font-semibold">Label</th>
+                      <th className="px-4 py-3 font-semibold">Permissions</th>
+                      <th className="px-4 py-3 font-semibold">Users</th>
+                      <th className="px-4 py-3 font-semibold text-right">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {paginated.map((r) => (
+                      <tr key={r.key} className="border-b border-slate-100 last:border-0 hover:bg-slate-50/60">
+                        <td className="px-4 py-3">
+                          <div className="flex items-center gap-2">
+                            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-orange-50 text-orange-600">
+                              <ShieldCheck className="h-4 w-4" />
+                            </div>
+                            <div>
+                              <p className="font-semibold text-slate-900">{r.name}</p>
+                              <p className="font-mono text-xs text-slate-400">{r.key}</p>
+                            </div>
+                            {r.isSystem && (
+                              <span className="rounded-full bg-slate-900 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-white">System</span>
+                            )}
+                          </div>
+                        </td>
+                        <td className="px-4 py-3">
+                          <span className="rounded-full bg-purple-50 px-2.5 py-1 text-xs font-medium text-purple-700">{r.label}</span>
+                        </td>
+                        <td className="px-4 py-3">
+                          <span className="inline-flex items-center gap-1 rounded-full bg-blue-50 px-2.5 py-1 text-xs font-semibold text-blue-700">
+                            {r.permissionCount} permissions
+                          </span>
+                          <p className="mt-1 text-xs text-slate-400">{Array.isArray(r.level2Routes) ? `${r.level2Routes.length} Level 2 pages` : "Level 2 unrestricted"}</p>
+                        </td>
+                        <td className="px-4 py-3">
+                          <div className="flex max-w-[260px] flex-wrap gap-1.5">
+                            {(r.users || []).map((u, i) => (
+                              <span key={i} className="rounded-full border border-slate-200 bg-slate-50 px-2.5 py-0.5 text-xs font-medium text-slate-700" title={u.email}>
+                                {u.displayName || u.email || u.customId || "User"}
+                              </span>
+                            ))}
+                            {r.userCount > (r.users || []).length && (
+                              <span className="rounded-full bg-slate-900 px-2.5 py-0.5 text-xs font-semibold text-white">+{r.userCount - r.users.length} more</span>
+                            )}
+                            {r.userCount === 0 && <span className="text-xs text-slate-400">No users</span>}
+                          </div>
+                        </td>
+                        <td className="px-4 py-3">
+                          <div className="flex justify-end gap-2">
+                            <Link
+                              href={`/admin/roles/${r.key}`}
+                              className="flex items-center gap-1 rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-50"
+                            >
+                              <Edit3 className="h-3.5 w-3.5" /> Edit
+                            </Link>
+                            <button
+                              onClick={() => handleDelete(r)}
+                              disabled={!canManage || r.isSystem}
+                              title={r.isSystem ? "System roles cannot be deleted" : "Delete role"}
+                              className="flex items-center gap-1 rounded-lg border border-red-200 px-3 py-1.5 text-xs font-medium text-red-600 hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-40"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" /> Delete
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+
+              <div className="mt-4 flex flex-wrap items-center justify-between gap-3 sm:gap-6">
+                <p className="text-xs sm:text-sm text-slate-500 tabular-nums shrink-0">
+                  Showing {Math.min(startIdx + 1, filtered.length)}–{Math.min(startIdx + ITEMS_PER_PAGE, filtered.length)} of {filtered.length} roles
+                </p>
+                {totalPages > 1 && (
+                  <Pagination page={page} totalPages={totalPages} onPageChange={setPage} />
                 )}
               </div>
-              <div className="mt-3 flex gap-2 text-xs">
-                <span className="rounded-full bg-blue-50 px-2.5 py-1 font-semibold text-blue-700">{r.permissionCount} permissions</span>
-                <span className="rounded-full bg-emerald-50 px-2.5 py-1 font-semibold text-emerald-700">{r.userCount} users</span>
-              </div>
-              <div className="mt-3 flex flex-wrap gap-1.5">
-                {(r.users || []).map((u, i) => (
-                  <span key={i} className="rounded-full border border-slate-200 bg-slate-50 px-2.5 py-0.5 text-xs text-slate-700" title={u.email}>
-                    {u.displayName || u.email || "User"}
-                  </span>
+            </>
+          ) : (
+            <>
+              {/* Mobile Card View is default for card mode */}
+              <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3 md:hidden">
+                {paginated.map((r) => (
+                  <div key={r.key} className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-orange-50 text-orange-600">
+                          <ShieldCheck className="h-4 w-4" />
+                        </div>
+                        <div>
+                          <p className="font-semibold text-slate-900">{r.name}</p>
+                          <p className="text-xs text-slate-400">{r.label} · <span className="font-mono">{r.key}</span></p>
+                        </div>
+                      </div>
+                      {r.isSystem && (
+                        <span className="shrink-0 rounded-full bg-slate-900 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-white">System</span>
+                      )}
+                    </div>
+                    <div className="mt-3 flex gap-2 text-xs">
+                      <span className="rounded-full bg-blue-50 px-2.5 py-1 font-semibold text-blue-700">{r.permissionCount} permissions</span>
+                      <span className="rounded-full bg-emerald-50 px-2.5 py-1 font-semibold text-emerald-700">{r.userCount} users</span>
+                    </div>
+                    <div className="mt-3 flex flex-wrap gap-1.5">
+                      {(r.users || []).map((u, i) => (
+                        <span key={i} className="rounded-full border border-slate-200 bg-slate-50 px-2.5 py-0.5 text-xs text-slate-700" title={u.email}>
+                          {u.displayName || u.email || "User"}
+                        </span>
+                      ))}
+                      {r.userCount === 0 && <span className="text-xs text-slate-400">No users assigned</span>}
+                    </div>
+                    <div className="mt-4 flex gap-2 border-t border-slate-100 pt-3">
+                      <Link
+                        href={`/admin/roles/${r.key}`}
+                        className="flex flex-1 items-center justify-center gap-1 rounded-lg border border-slate-200 px-3 py-2 text-xs font-medium text-slate-600 hover:bg-slate-50"
+                      >
+                        <Edit3 className="h-3.5 w-3.5" /> Edit
+                      </Link>
+                      <button
+                        onClick={() => handleDelete(r)}
+                        disabled={!canManage || r.isSystem}
+                        className="flex flex-1 items-center justify-center gap-1 rounded-lg border border-red-200 px-3 py-2 text-xs font-medium text-red-600 hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-40"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" /> Delete
+                      </button>
+                    </div>
+                  </div>
                 ))}
-                {r.userCount === 0 && <span className="text-xs text-slate-400">No users assigned</span>}
               </div>
-              <div className="mt-4 flex gap-2 border-t border-slate-100 pt-3">
-                <Link
-                  href={`/admin/roles/${r.key}`}
-                  className="flex flex-1 items-center justify-center gap-1 rounded-lg border border-slate-200 px-3 py-2 text-xs font-medium text-slate-600 hover:bg-slate-50"
-                >
-                  <Edit3 className="h-3.5 w-3.5" /> Edit
-                </Link>
-                <button
-                  onClick={() => handleDelete(r)}
-                  disabled={!canManage || r.isSystem}
-                  className="flex flex-1 items-center justify-center gap-1 rounded-lg border border-red-200 px-3 py-2 text-xs font-medium text-red-600 hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-40"
-                >
-                  <Trash2 className="h-3.5 w-3.5" /> Delete
-                </button>
-              </div>
-            </div>
-          ))}
-        </div>
-      )}
 
-      {!loading && filtered.length > 0 && (
-        <div className="mt-4">
-          <Pagination page={page} totalPages={totalPages} onPageChange={setPage} />
+              {/* Tablet & Desktop Card View (md+) */}
+              <div className="hidden md:grid grid-cols-2 xl:grid-cols-3 gap-4">
+                {paginated.map((r) => (
+                  <div key={r.key} className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-orange-50 text-orange-600">
+                          <ShieldCheck className="h-4 w-4" />
+                        </div>
+                        <div>
+                          <p className="font-semibold text-slate-900">{r.name}</p>
+                          <p className="text-xs text-slate-400">{r.label} · <span className="font-mono">{r.key}</span></p>
+                        </div>
+                      </div>
+                      {r.isSystem && (
+                        <span className="shrink-0 rounded-full bg-slate-900 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-white">System</span>
+                      )}
+                    </div>
+                    <div className="mt-3 flex gap-2 text-xs">
+                      <span className="rounded-full bg-blue-50 px-2.5 py-1 font-semibold text-blue-700">{r.permissionCount} permissions</span>
+                      <span className="rounded-full bg-emerald-50 px-2.5 py-1 font-semibold text-emerald-700">{r.userCount} users</span>
+                    </div>
+                    <div className="mt-3 flex flex-wrap gap-1.5">
+                      {(r.users || []).map((u, i) => (
+                        <span key={i} className="rounded-full border border-slate-200 bg-slate-50 px-2.5 py-0.5 text-xs text-slate-700" title={u.email}>
+                          {u.displayName || u.email || "User"}
+                        </span>
+                      ))}
+                      {r.userCount === 0 && <span className="text-xs text-slate-400">No users assigned</span>}
+                    </div>
+                    <div className="mt-4 flex gap-2 border-t border-slate-100 pt-3">
+                      <Link
+                        href={`/admin/roles/${r.key}`}
+                        className="flex flex-1 items-center justify-center gap-1 rounded-lg border border-slate-200 px-3 py-2 text-xs font-medium text-slate-600 hover:bg-slate-50"
+                      >
+                        <Edit3 className="h-3.5 w-3.5" /> Edit
+                      </Link>
+                      <button
+                        onClick={() => handleDelete(r)}
+                        disabled={!canManage || r.isSystem}
+                        className="flex flex-1 items-center justify-center gap-1 rounded-lg border border-red-200 px-3 py-2 text-xs font-medium text-red-600 hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-40"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" /> Delete
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              <div className="mt-4 flex flex-wrap items-center justify-between gap-3 sm:gap-6">
+                <p className="text-xs sm:text-sm text-slate-500 tabular-nums shrink-0">
+                  Showing {Math.min(startIdx + 1, filtered.length)}–{Math.min(startIdx + ITEMS_PER_PAGE, filtered.length)} of {filtered.length} roles
+                </p>
+                {totalPages > 1 && (
+                  <Pagination page={page} totalPages={totalPages} onPageChange={setPage} />
+                )}
+              </div>
+            </>
+          )}
         </div>
-      )}
+      </div>
 
       {showCreate && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 px-4">
