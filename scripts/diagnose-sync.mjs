@@ -1,7 +1,7 @@
 import { MongoClient } from "mongodb";
 import { createHmac, timingSafeEqual } from "crypto";
 
-const MONGODB_URI = "mongodb+srv://adsbuzz:eQwbPKISaavGzcfi@adsbuzz.vne2zqt.mongodb.net/?appName=Adsbuzz";
+const MONGODB_URI = "";
 const DB_NAME = "ad_buzz";
 
 const client = new MongoClient(MONGODB_URI);
