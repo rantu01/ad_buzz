@@ -99,8 +99,20 @@ export default function AdminHelpCenterArticlesPage() {
 
   const catMap = new Map(categories.map((c) => [String(c._id), c.name]));
 
+  const statusVariant = (status) => {
+    switch (status) {
+      case "published": return "bg-green-100 text-green-700";
+      case "draft": return "bg-slate-100 text-slate-600";
+      default: return "bg-amber-100 text-amber-700";
+    }
+  };
+
+  const statusLabel = (status) =>
+    status.charAt(0).toUpperCase() + status.slice(1);
+
   return (
     <div>
+      {/* Page heading + actions */}
       <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h1 className="text-2xl font-semibold text-slate-900">Help Center Articles</h1>
@@ -133,64 +145,135 @@ export default function AdminHelpCenterArticlesPage() {
       </div>
 
       {loading ? (
-        <div className="py-10 text-center text-slate-500">Loading...</div>
+        <div className="rounded-xl border border-slate-200 bg-white p-8 sm:p-10 text-center text-slate-500">Loading articles...</div>
       ) : articles.length === 0 ? (
-        <div className="rounded-xl border border-slate-200 bg-white p-10 text-center text-slate-500">No articles found.</div>
+        <div className="rounded-xl border border-slate-200 bg-white p-8 sm:p-10 text-center text-slate-500">No articles found.</div>
       ) : (
-        <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white">
-          <table className="min-w-full text-sm">
-            <thead className="bg-slate-50 text-left text-xs font-semibold uppercase text-slate-500">
-              <tr>
-                <th className="px-4 py-3">Title</th>
-                <th className="px-4 py-3">Category</th>
-                <th className="px-4 py-3">Type</th>
-                <th className="px-4 py-3">Author</th>
-                <th className="px-4 py-3">Status</th>
-                <th className="px-4 py-3">Created</th>
-                <th className="px-4 py-3">Published</th>
-                <th className="px-4 py-3">Actions</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {articles.map((a) => (
-                <tr key={a._id} className="hover:bg-slate-50">
-                  <td className="px-4 py-3 font-medium text-slate-900">{a.title}</td>
-                  <td className="px-4 py-3 text-slate-600">{catMap.get(String(a.categoryId)) || "-"}</td>
-                  <td className="px-4 py-3 text-slate-600">{a.contentType}</td>
-                  <td className="px-4 py-3 text-slate-600">{a.authorName || "-"}</td>
-                  <td className="px-4 py-3">
-                    <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${a.status === "published" ? "bg-green-100 text-green-700" : a.status === "draft" ? "bg-slate-100 text-slate-600" : "bg-amber-100 text-amber-700"}`}>
-                      {a.status}
-                    </span>
-                  </td>
-                  <td className="px-4 py-3 text-slate-500">{new Date(a.createdAt).toLocaleDateString()}</td>
-                  <td className="px-4 py-3 text-slate-500">{a.publishedAt ? new Date(a.publishedAt).toLocaleDateString() : "-"}</td>
-                  <td className="px-4 py-3">
-                    <div className="flex items-center gap-1">
-                      <Link href={`/help-center/${a.slug}`} target="_blank" className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100" title="View">
+        <div className="rounded-xl border border-slate-200 bg-white">
+          {/* Mobile Compact Card View (< md) */}
+          <div className="md:hidden divide-y divide-slate-100">
+            {articles.map((a) => {
+              const category = catMap.get(String(a.categoryId)) || "-";
+              return (
+                <article key={a._id} className="p-3.5 space-y-2.5">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-[13px] font-medium text-slate-900" title={a.title}>
+                        {a.title}
+                      </p>
+                      <p className="mt-0.5 text-[11px] text-slate-500 truncate" title={`${a.contentType} · ${category}`}>
+                        {a.contentType} · {category}
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-1 shrink-0">
+                      <Link href={`/help-center/${a.slug}`} target="_blank" className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100" title="View article">
                         <Eye size={16} />
                       </Link>
-                      <Link href={`/admin/help-center/${a._id}`} className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100" title="Edit">
+                      <Link href={`/admin/help-center/${a._id}`} className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100" title="Edit article">
                         <Pencil size={16} />
                       </Link>
                       {a.status !== "published" ? (
-                        <button onClick={() => handleStatus(a._id, "published")} className="rounded-lg p-1.5 text-green-600 hover:bg-green-50" title="Publish">
+                        <button onClick={() => handleStatus(a._id, "published")} className="rounded-lg p-1.5 text-green-600 hover:bg-green-50" title="Publish article">
                           <CheckCircle size={16} />
                         </button>
                       ) : (
-                        <button onClick={() => handleStatus(a._id, "unpublished")} className="rounded-lg p-1.5 text-amber-600 hover:bg-amber-50" title="Unpublish">
+                        <button onClick={() => handleStatus(a._id, "unpublished")} className="rounded-lg p-1.5 text-amber-600 hover:bg-amber-50" title="Unpublish article">
                           <XCircle size={16} />
                         </button>
                       )}
-                      <button onClick={() => handleDelete(a._id)} className="rounded-lg p-1.5 text-red-600 hover:bg-red-50" title="Delete">
+                      <button onClick={() => handleDelete(a._id)} className="rounded-lg p-1.5 text-red-600 hover:bg-red-50" title="Delete article">
                         <Trash2 size={16} />
                       </button>
                     </div>
-                  </td>
+                  </div>
+
+                  <div className="grid grid-cols-3 gap-2 rounded-lg bg-slate-50/80 px-2.5 py-2 text-[11px]">
+                    <div>
+                      <span className="block text-[10px] text-slate-400 uppercase tracking-wide">Category</span>
+                      <span className="truncate text-slate-700" title={category}>{category}</span>
+                    </div>
+                    <div>
+                      <span className="block text-[10px] text-slate-400 uppercase tracking-wide">Type</span>
+                      <span className="truncate text-slate-700" title={a.contentType}>{a.contentType}</span>
+                    </div>
+                    <div className="text-right">
+                      <span className="block text-[10px] text-slate-400 uppercase tracking-wide">Status</span>
+                      <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium ${statusVariant(a.status)}`}>
+                        {statusLabel(a.status)}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="min-w-0 flex-1">
+                      <span className="block text-[10px] text-slate-400 uppercase tracking-wide">Created</span>
+                      <span className="text-slate-700 tabular-nums">{new Date(a.createdAt).toLocaleDateString()}</span>
+                    </div>
+                    <span className="shrink-0 text-[11px] text-slate-500 tabular-nums">
+                      Published {a.publishedAt ? new Date(a.publishedAt).toLocaleDateString() : "—"}
+                    </span>
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+
+          {/* Tablet & Desktop Table View (md+) */}
+          <div className="hidden md:block overflow-x-auto">
+            <table className="w-full min-w-[900px] border-collapse text-left">
+              <thead className="bg-slate-50 text-left text-xs font-semibold uppercase text-slate-500">
+                <tr>
+                  <th className="px-3 py-2 text-left text-[11px] font-semibold uppercase tracking-wide text-slate-500 whitespace-nowrap sm:px-4 sm:py-2.5">Title</th>
+                  <th className="px-3 py-2 text-left text-[11px] font-semibold uppercase tracking-wide text-slate-500 whitespace-nowrap sm:px-4 sm:py-2.5">Category</th>
+                  <th className="px-3 py-2 text-left text-[11px] font-semibold uppercase tracking-wide text-slate-500 whitespace-nowrap sm:px-4 sm:py-2.5">Type</th>
+                  <th className="px-3 py-2 text-left text-[11px] font-semibold uppercase tracking-wide text-slate-500 whitespace-nowrap sm:px-4 sm:py-2.5">Author</th>
+                  <th className="px-3 py-2 text-left text-[11px] font-semibold uppercase tracking-wide text-slate-500 whitespace-nowrap sm:px-4 sm:py-2.5">Status</th>
+                  <th className="px-3 py-2 text-left text-[11px] font-semibold uppercase tracking-wide text-slate-500 whitespace-nowrap sm:px-4 sm:py-2.5">Created</th>
+                  <th className="px-3 py-2 text-left text-[11px] font-semibold uppercase tracking-wide text-slate-500 whitespace-nowrap sm:px-4 sm:py-2.5">Published</th>
+                  <th className="px-3 py-2 text-left text-[11px] font-semibold uppercase tracking-wide text-slate-500 whitespace-nowrap sm:px-4 sm:py-2.5">Actions</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {articles.map((a) => (
+                  <tr key={a._id} className="hover:bg-slate-50">
+                    <td className="px-3 py-2.5 font-medium text-slate-900 text-xs sm:text-sm sm:px-4 sm:py-3">{a.title}</td>
+                    <td className="px-3 py-2.5 text-slate-600 text-xs sm:text-sm sm:px-4 sm:py-3">{catMap.get(String(a.categoryId)) || "-"}</td>
+                    <td className="px-3 py-2.5 text-slate-600 text-xs sm:text-sm sm:px-4 sm:py-3">{a.contentType}</td>
+                    <td className="px-3 py-2.5 text-slate-600 text-xs sm:text-sm sm:px-4 sm:py-3">{a.authorName || "-"}</td>
+                    <td className="px-3 py-2.5 sm:px-4 sm:py-3">
+                      <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${statusVariant(a.status)}`}>
+                        {statusLabel(a.status)}
+                      </span>
+                    </td>
+                    <td className="px-3 py-2.5 text-slate-500 text-xs sm:text-sm sm:px-4 sm:py-3">{new Date(a.createdAt).toLocaleDateString()}</td>
+                    <td className="px-3 py-2.5 text-slate-500 text-xs sm:text-sm sm:px-4 sm:py-3">{a.publishedAt ? new Date(a.publishedAt).toLocaleDateString() : "-"}</td>
+                    <td className="px-3 py-2.5 sm:px-4 sm:py-3">
+                      <div className="flex items-center gap-1">
+                        <Link href={`/help-center/${a.slug}`} target="_blank" className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100" title="View">
+                          <Eye size={16} />
+                        </Link>
+                        <Link href={`/admin/help-center/${a._id}`} className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100" title="Edit">
+                          <Pencil size={16} />
+                        </Link>
+                        {a.status !== "published" ? (
+                          <button onClick={() => handleStatus(a._id, "published")} className="rounded-lg p-1.5 text-green-600 hover:bg-green-50" title="Publish">
+                            <CheckCircle size={16} />
+                          </button>
+                        ) : (
+                          <button onClick={() => handleStatus(a._id, "unpublished")} className="rounded-lg p-1.5 text-amber-600 hover:bg-amber-50" title="Unpublish">
+                            <XCircle size={16} />
+                          </button>
+                        )}
+                        <button onClick={() => handleDelete(a._id)} className="rounded-lg p-1.5 text-red-600 hover:bg-red-50" title="Delete">
+                          <Trash2 size={16} />
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </div>
       )}
       <Pagination page={Math.min(page, totalPages)} totalPages={totalPages} onPageChange={setPage} />
