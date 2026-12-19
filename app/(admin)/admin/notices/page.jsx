@@ -35,6 +35,14 @@ import { NOTICE_TYPES, formatNoticeDate } from "@/lib/noticeConstants";
 
 const LIMIT = 10;
 
+function toLocalDateTimeInput(value) {
+  if (!value) return "";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "";
+  const pad = (n) => String(n).padStart(2, "0");
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
 function StatusPill({ status }) {
   const styles = {
     draft: "bg-slate-100 text-slate-600",
@@ -174,7 +182,11 @@ export default function AdminNoticesPage() {
         allowOutsideClick: () => !Swal.isLoading(),
         preConfirm: async (inputValue) => {
           try {
-            return await runAction(notice, action, action === "schedule" ? { scheduledAt: inputValue } : {});
+            const payload =
+              action === "schedule"
+                ? { scheduledAt: inputValue ? new Date(inputValue).toISOString() : null }
+                : {};
+            return await runAction(notice, action, payload);
           } catch (error) {
             Swal.showValidationMessage(error.message || "Action failed");
             return false;
@@ -201,7 +213,7 @@ export default function AdminNoticesPage() {
         title: "Schedule notice",
         text: `"${notice.title}" will be published at the time below.`,
         input: "datetime-local",
-        inputValue: notice.scheduledAt ? notice.scheduledAt.slice(0, 16) : "",
+        inputValue: toLocalDateTimeInput(notice.scheduledAt),
         inputLabel: "Publish at",
         icon: "question",
         confirmButtonColor: "#EA580C",

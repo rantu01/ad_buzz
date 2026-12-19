@@ -88,6 +88,16 @@ export default function UserTopbar({ onToggle }) {
                   router.push(n.link || "/user-dashboard/ad-account-request");
                   return;
                 }
+                if (n.refType === "notice" && n.refId) {
+                  markRead(String(n._id));
+                  try {
+                    if (typeof window !== "undefined") {
+                      window.sessionStorage.setItem("ab_open_notice", String(n.refId));
+                    }
+                  } catch { /* navigation still works */ }
+                  router.push(n.link || "/user-dashboard/notices");
+                  return;
+                }
                 // Deposit + every other type opens its relevant page via
                 // the stored link (deposits -> Payment-History).
                 if (n.refType === "deposit") {

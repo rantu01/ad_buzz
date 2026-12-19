@@ -75,7 +75,13 @@ test("customerAllowedMongoFilter restricts queries to the 5 allowed types and ex
   const serialized = JSON.stringify(filter);
   assert.equal(serialized.includes('"refType":"ad_account"'), false);
   assert.equal(serialized.includes('"^ad_account"'), false);
-  assert.equal(serialized.includes("internal_chat"), true);
+  // RegExp values serialize as {} in JSON, so inspect the actual clause.
+  const internalChatExclusion = filter.$or.find(
+    (clause) => clause.refType === "chat" && clause.type && clause.type.$not instanceof RegExp
+  );
+  assert.equal(Boolean(internalChatExclusion), true);
+  assert.equal(internalChatExclusion.type.$not.source, "^internal_chat");
+  assert.equal(filter.$or.some((clause) => clause.refType === "ad_account"), false);
 });
 
 test("ad account assignment and top-up routes do not create customer notifications", () => {

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { requireNoticeCustomer, unauth } from "@/lib/noticeAuth";
 import { getCustomerNoticeById, getCustomerNoticeCounts, getRecipientState, markNoticeRead } from "@/lib/noticeModel";
+import { syncNoticeNotificationRead } from "@/lib/noticeDelivery";
 
 export async function POST(request, context) {
   try {
@@ -16,6 +17,7 @@ export async function POST(request, context) {
     if (!notice) return NextResponse.json({ success: false, message: "Notice not found" }, { status: 404 });
 
     await markNoticeRead(auth.uid, notice._id);
+    await syncNoticeNotificationRead(auth.uid, notice._id);
     const [recipient, counts] = await Promise.all([
       getRecipientState(auth.uid, notice._id),
       getCustomerNoticeCounts(auth.uid),

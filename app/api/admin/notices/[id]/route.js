@@ -49,6 +49,82 @@ function historySnapshot(notice, action) {
   };
 }
 
+function hasEditableDraftFields(body) {
+  const fields = [
+    "title",
+    "message",
+    "type",
+    "priority",
+    "audienceType",
+    "targetCustomerIds",
+    "changeKind",
+    "structuredChanges",
+    "effectiveAt",
+    "expiresAt",
+    "requireAcknowledgement",
+  ];
+  return fields.some((field) => body[field] !== undefined);
+}
+
+async function prepareDraftFields(body, notice, nextStatus) {
+  const merged = {
+    title: body.title !== undefined ? body.title : notice.title,
+    message: body.message !== undefined ? body.message : notice.message,
+    type: body.type !== undefined ? body.type : notice.type,
+    priority: body.priority !== undefined ? body.priority : notice.priority,
+    audienceType: body.audienceType !== undefined ? body.audienceType : notice.audienceType,
+    targetCustomerIds: body.targetCustomerIds !== undefined ? body.targetCustomerIds : notice.targetCustomerIds,
+    changeKind: body.changeKind !== undefined ? body.changeKind : notice.changeKind,
+    structuredChanges: body.structuredChanges !== undefined ? body.structuredChanges : notice.structuredChanges,
+    effectiveAt: body.effectiveAt !== undefined ? body.effectiveAt : notice.effectiveAt,
+    expiresAt: body.expiresAt !== undefined ? body.expiresAt : notice.expiresAt,
+    scheduledAt: body.scheduledAt !== undefined ? body.scheduledAt : notice.scheduledAt,
+    requireAcknowledgement:
+      body.requireAcknowledgement !== undefined ? body.requireAcknowledgement : notice.requireAcknowledgement,
+  };
+  const check = validateNoticeInput({ ...merged, status: nextStatus });
+  if (!check.ok) {
+    return {
+      ok: false,
+      response: NextResponse.json({ success: false, message: Object.values(check.errors)[0], errors: check.errors }, { status: 400 }),
+    };
+  }
+
+  let targetDetails = notice.targetCustomerDetails || [];
+  let audienceCount = notice.audienceCount || 0;
+  let canonicalIds = check.value.targetCustomerIds;
+  if (check.value.audienceType === "individual") {
+    const targets = await validateCustomerUids(check.value.targetCustomerIds);
+    if (targets.invalid.length > 0 || targets.validUids.length === 0) {
+      return {
+        ok: false,
+        response: NextResponse.json(
+          { success: false, message: `${targets.invalid.length} selected customer(s) could not be resolved.` },
+          { status: 400 }
+        ),
+      };
+    }
+    canonicalIds = targets.validUids;
+    audienceCount = targets.validUids.length;
+    targetDetails = targets.details.map(({ mongoId, uid, displayName, email, customId }) => ({
+      mongoId, uid, displayName, email, customId,
+    }));
+  } else {
+    targetDetails = [];
+    audienceCount = 0;
+  }
+
+  return {
+    ok: true,
+    fields: {
+      ...check.value,
+      targetCustomerIds: canonicalIds,
+      audienceCount,
+      targetCustomerDetails: targetDetails,
+    },
+  };
+}
+
 export async function GET(request, context) {
   try {
     const auth = await requireAdmin(request, PERMISSIONS.VIEW_NOTICES);
@@ -94,14 +170,23 @@ export async function PATCH(request, context) {
       if (status === "published") {
         return NextResponse.json({ success: false, message: "Notice is already published" }, { status: 400 });
       }
-      if (notice.expiresAt && new Date(notice.expiresAt) <= new Date()) {
+      let draftFields = {};
+      if (hasEditableDraftFields(body)) {
+        const prepared = await prepareDraftFields(body, notice, "published");
+        if (!prepared.ok) return prepared.response;
+        draftFields = prepared.fields;
+      }
+      const effectiveExpiresAt = draftFields.expiresAt !== undefined ? draftFields.expiresAt : notice.expiresAt;
+      if (effectiveExpiresAt && new Date(effectiveExpiresAt) <= new Date()) {
         return NextResponse.json({ success: false, message: "Extend the expiry date before publishing." }, { status: 400 });
       }
       const now = new Date();
-      let audienceCount = notice.audienceCount || 0;
-      let publishedIds = notice.targetCustomerIds || [];
-      if (notice.audienceType === "individual") {
-        const targets = await validateCustomerUids(notice.targetCustomerIds || []);
+      const effectiveAudienceType = draftFields.audienceType || notice.audienceType;
+      let audienceCount = draftFields.audienceCount ?? notice.audienceCount ?? 0;
+      let publishedIds = draftFields.targetCustomerIds || notice.targetCustomerIds || [];
+      const targetCustomerDetails = draftFields.targetCustomerDetails || notice.targetCustomerDetails || [];
+      if (effectiveAudienceType === "individual") {
+        const targets = await validateCustomerUids(publishedIds);
         if (targets.invalid.length > 0 || targets.validUids.length === 0) {
           return NextResponse.json(
             { success: false, message: `${targets.invalid.length} selected customer(s) could not be resolved. Edit the audience before publishing.` },
@@ -115,13 +200,14 @@ export async function PATCH(request, context) {
       await updateNoticeFields(
         notice._id,
         {
+          ...draftFields,
           status: "published",
           publishedAt: now,
           scheduledAt: null,
           archivedAt: null,
           audienceCount,
           targetCustomerIds: publishedIds,
-          targetCustomerDetails: notice.targetCustomerDetails || [],
+          targetCustomerDetails,
         },
         actor,
         historySnapshot(notice, "published")
@@ -146,9 +232,15 @@ export async function PATCH(request, context) {
       if (Number.isNaN(scheduledAt.getTime()) || scheduledAt <= new Date()) {
         return NextResponse.json({ success: false, message: "Schedule time must be in the future." }, { status: 400 });
       }
+      let draftFields = {};
+      if (hasEditableDraftFields(body)) {
+        const prepared = await prepareDraftFields(body, notice, "scheduled");
+        if (!prepared.ok) return prepared.response;
+        draftFields = prepared.fields;
+      }
       await updateNoticeFields(
         notice._id,
-        { status: "scheduled", scheduledAt, publishedAt: null },
+        { ...draftFields, status: "scheduled", scheduledAt, publishedAt: null },
         actor,
         historySnapshot(notice, "scheduled")
       );
@@ -194,48 +286,13 @@ export async function PATCH(request, context) {
     }
 
     // Draft / scheduled notices can be fully edited.
-    const merged = {
-      title: body.title !== undefined ? body.title : notice.title,
-      message: body.message !== undefined ? body.message : notice.message,
-      type: body.type !== undefined ? body.type : notice.type,
-      priority: body.priority !== undefined ? body.priority : notice.priority,
-      audienceType: body.audienceType !== undefined ? body.audienceType : notice.audienceType,
-      targetCustomerIds: body.targetCustomerIds !== undefined ? body.targetCustomerIds : notice.targetCustomerIds,
-      changeKind: body.changeKind !== undefined ? body.changeKind : notice.changeKind,
-      structuredChanges: body.structuredChanges !== undefined ? body.structuredChanges : notice.structuredChanges,
-      effectiveAt: body.effectiveAt !== undefined ? body.effectiveAt : notice.effectiveAt,
-      expiresAt: body.expiresAt !== undefined ? body.expiresAt : notice.expiresAt,
-      scheduledAt: body.scheduledAt !== undefined ? body.scheduledAt : notice.scheduledAt,
-      requireAcknowledgement:
-        body.requireAcknowledgement !== undefined ? body.requireAcknowledgement : notice.requireAcknowledgement,
-    };
     const nextStatus = ["draft", "scheduled"].includes(body.status) ? body.status : status;
-    const check = validateNoticeInput({ ...merged, status: nextStatus });
-    if (!check.ok) {
-      return NextResponse.json({ success: false, message: Object.values(check.errors)[0], errors: check.errors }, { status: 400 });
-    }
-
-    let targetDetails = notice.targetCustomerDetails || [];
-    let audienceCount = notice.audienceCount || 0;
-    let canonicalIds = check.value.targetCustomerIds;
-    if (check.value.audienceType === "individual") {
-      const targets = await validateCustomerUids(check.value.targetCustomerIds);
-      if (targets.invalid.length > 0 || targets.validUids.length === 0) {
-        return NextResponse.json(
-          { success: false, message: `${targets.invalid.length} selected customer(s) could not be resolved.` },
-          { status: 400 }
-        );
-      }
-      canonicalIds = targets.validUids;
-      audienceCount = targets.validUids.length;
-      targetDetails = targets.details.map(({ mongoId, uid, displayName, email, customId }) => ({
-        mongoId, uid, displayName, email, customId,
-      }));
-    }
+    const prepared = await prepareDraftFields(body, notice, nextStatus);
+    if (!prepared.ok) return prepared.response;
 
     await updateNoticeFields(
       notice._id,
-      { ...check.value, targetCustomerIds: canonicalIds, audienceCount, targetCustomerDetails: targetDetails },
+      prepared.fields,
       actor,
       historySnapshot(notice, "edited")
     );

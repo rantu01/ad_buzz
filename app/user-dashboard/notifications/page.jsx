@@ -100,6 +100,9 @@ export default function CustomerNotificationsPage() {
     if (n.refType === "ticket" && n.refId) {
       try { window.sessionStorage.setItem("ab_highlight_ticket", String(n.refId)); } catch {}
       router.push("/user-dashboard/support-tickets");
+    } else if (n.refType === "notice" && n.refId) {
+      try { window.sessionStorage.setItem("ab_open_notice", String(n.refId)); } catch {}
+      router.push(n.link || "/user-dashboard/notices");
     } else if (n.refType === "deposit") {
       router.push(n.link || "/user-dashboard/Payment-History");
     } else if (n.link) {

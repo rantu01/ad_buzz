@@ -171,7 +171,17 @@ export default function CustomerNoticesPage() {
 
   useEffect(() => {
     void Promise.resolve().then(load);
-  }, [load]);
+  }, [load, counts.total, counts.unread, counts.pendingAck]);
+
+  useEffect(() => {
+    if (!user?.uid) return;
+    try {
+      const targetId = window.sessionStorage.getItem("ab_open_notice");
+      if (!targetId) return;
+      window.sessionStorage.removeItem("ab_open_notice");
+      void openNoticeById(targetId).then(() => Promise.all([load(), refreshProvider()]));
+    } catch { /* navigation still works */ }
+  }, [user?.uid, openNoticeById, load, refreshProvider]);
 
   const handleOpen = async (id) => {
     if (openingRef.current) return;
@@ -312,7 +322,7 @@ export default function CustomerNoticesPage() {
       ) : (
         <div className="space-y-3">
           {items.map((notice) => (
-            <NoticeCard notice={notice} openingId={openingId} onOpen={handleOpen} />
+            <NoticeCard key={notice._id} notice={notice} openingId={openingId} onOpen={handleOpen} />
           ))}
           <Pagination page={page} totalPages={meta.totalPages} onPageChange={setPage} />
         </div>

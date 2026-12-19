@@ -44,6 +44,12 @@ function toLocalInput(value) {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }
 
+function toIsoDate(value) {
+  if (!value) return null;
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? null : date.toISOString();
+}
+
 function emptyChange() {
   return { accountName: "", identifier: "", previousRate: "", newRate: "", rateUnit: "৳" };
 }
@@ -144,7 +150,7 @@ export default function NoticeEditor({ initial = null, revisionOf = null }) {
   const buildPayload = (status, action = null) => {
     // Published notices only accept safe fields; sending the full form would
     // trip the server's protected-field guard.
-    if (published) return { id: initial?._id, priority, expiresAt: expiresAt || null };
+    if (published) return { id: initial?._id, priority, expiresAt: toIsoDate(expiresAt) };
     const base = {
       title,
       message,
@@ -155,9 +161,9 @@ export default function NoticeEditor({ initial = null, revisionOf = null }) {
       targetCustomerIds: audienceType === "individual" ? selectedCustomers.map(customerKey) : [],
       changeKind: structuredChanges.length > 0 ? changeKind : null,
       structuredChanges,
-      effectiveAt: effectiveAt || null,
-      expiresAt: expiresAt || null,
-      scheduledAt: scheduledAt || null,
+      effectiveAt: toIsoDate(effectiveAt),
+      expiresAt: toIsoDate(expiresAt),
+      scheduledAt: toIsoDate(scheduledAt),
       requireAcknowledgement,
       revisionOf,
     };
@@ -170,7 +176,7 @@ export default function NoticeEditor({ initial = null, revisionOf = null }) {
         ...base,
         ...(isEdit ? {} : { status: actionStatus }),
         action,
-        scheduledAt: scheduledAt || null,
+        scheduledAt: toIsoDate(scheduledAt),
         id: initial?._id,
       };
     }

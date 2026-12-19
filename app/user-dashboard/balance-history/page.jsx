@@ -137,8 +137,8 @@ export default function BalanceHistoryPage() {
     <div className="min-w-0 space-y-6 sm:space-y-8">
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 sm:gap-4">
         <div className="min-w-0">
-          <p className="text-xs font-semibold uppercase tracking-wider text-slate-500 sm:text-sm">Balance</p>
-          <h1 className="text-xl font-bold text-slate-900 sm:text-2xl mt-0.5">Balance History</h1>
+          <p className="text-xs font-semibold uppercase tracking-wider text-slate-500 sm:text-sm">Wallet</p>
+          <h1 className="text-xl font-bold text-slate-900 sm:text-2xl mt-0.5">Wallet Balance History</h1>
           <p className="text-xs text-slate-600 mt-1 sm:text-sm">Complete transaction history ({totalLogs} entries).</p>
         </div>
         <div className="min-w-[150px] w-full sm:w-auto">

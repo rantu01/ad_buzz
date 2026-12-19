@@ -25,7 +25,6 @@ import {
   X,
   ExternalLink,
 } from "lucide-react";
-import NoticeProvider from "@/app/Component/Notices/NoticeProvider";
 import { useNotices } from "@/app/Component/Notices/NoticeProvider";
 import { formatNoticeDate } from "@/lib/noticeConstants";
 
@@ -77,7 +76,7 @@ function NoticeWidget({ counts, unreadNotices, onOpenNotices }) {
   const latestUnread = unreadNotices[0];
 
   return (
-    <div className="fixed bottom-4 right-4 z-40 sm:bottom-6 sm:right-6 lg:bottom-24 lg:right-8">
+    <div className="fixed bottom-24 right-4 z-40 sm:bottom-24 sm:right-6 lg:bottom-24 lg:right-8">
       <div className="relative">
         {/* Main widget button */}
         <button
@@ -384,17 +383,17 @@ export default function UserDashboardPage() {
   const { ticketUnread } = useUserAlerts();
   const { counts, refresh: refreshNotices } = useNotices();
 
-  // Fetch unread notices for the widget preview
+  // Fetch unread/pending-acknowledgement notices for the widget preview
   const [unreadNotices, setUnreadNotices] = useState([]);
   useEffect(() => {
     if (!uid) return;
-    authFetch(`/api/notices?unreadOnly=1&limit=5`, {}, user)
+    authFetch(`/api/notices?needsAction=1&limit=5`, {}, user)
       .then((res) => res.json())
       .then((data) => {
         if (data.success) setUnreadNotices(data.notices || []);
       })
       .catch(() => {});
-  }, [uid, user, counts.unread]);
+  }, [uid, user, counts.unread, counts.pendingAck, counts.total]);
 
   const handleOpenNotices = () => {
     router.push("/user-dashboard/notices");
@@ -640,7 +639,6 @@ export default function UserDashboardPage() {
   const pagedWalletHistory = paginate(walletHistory, walletPage, WALLET_HISTORY_PAGE_SIZE);
 
   return (
-    <NoticeProvider>
       <div className="min-w-0 space-y-5 sm:space-y-6">
         <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
           <div className="min-w-0">
@@ -1074,6 +1072,5 @@ export default function UserDashboardPage() {
         </Panel>
       </div>
     </div>
-    </NoticeProvider>
   );
 }

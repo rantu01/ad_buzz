@@ -5,6 +5,7 @@ import {
   getCustomerNoticeById,
   getCustomerNoticeCounts,
 } from "@/lib/noticeModel";
+import { syncNoticeNotificationRead } from "@/lib/noticeDelivery";
 
 // Idempotent acknowledgement. A repeat request never overwrites the original
 // acknowledgement timestamp, and the notice eligibility is re-checked against
@@ -22,6 +23,7 @@ export async function POST(request, context) {
     if (!notice) return NextResponse.json({ success: false, message: "Notice not found" }, { status: 404 });
 
     const recipient = await acknowledgeNotice(auth.uid, notice._id);
+    await syncNoticeNotificationRead(auth.uid, notice._id);
     const counts = await getCustomerNoticeCounts(auth.uid);
     return NextResponse.json({ success: true, recipient, ...counts });
   } catch (error) {

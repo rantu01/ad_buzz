@@ -231,8 +231,8 @@ export default function BalancePage() {
     <div className="min-w-0 space-y-5 sm:space-y-6">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
         <div className="min-w-0">
-          <p className="text-xs font-medium uppercase tracking-wider text-slate-500 sm:text-sm">Balance</p>
-          <h1 className="mt-0.5 text-xl font-bold tracking-tight text-slate-900 sm:text-2xl lg:text-3xl">Wallet Overview</h1>
+          <p className="text-xs font-medium uppercase tracking-wider text-slate-500 sm:text-sm">Wallet</p>
+          <h1 className="mt-0.5 text-xl font-bold tracking-tight text-slate-900 sm:text-2xl lg:text-3xl">Overview</h1>
           <p className="mt-1 text-xs text-slate-600 sm:text-sm">Summary of your financial activity within Adsbuzz.</p>
         </div>
         <button
@@ -317,7 +317,7 @@ export default function BalancePage() {
 
         <HistoryPanel
           title="Manual Topup History"
-          onViewAll={() => router.push("/user-dashboard/balance-history")}
+          onViewAll={() => router.push("/user-dashboard/manual-topup-history")}
           loading={manualLogsQuery.isLoading}
           emptyText="No manual topup history yet."
         >
