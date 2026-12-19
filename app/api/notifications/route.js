@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getAuthenticatedUser } from "@/lib/apiAuth";
 import { getNotificationsByUid } from "@/lib/notificationModel";
+import { isStaffRole } from "@/lib/permissions";
 
 // Persistent notification log for the authenticated user only.
 //   GET ?page=&limit=&unreadOnly=1 -> { notifications, total, unread, requestUnread, ... }
@@ -18,7 +19,9 @@ export async function GET(request) {
     const limit = searchParams.get("limit");
     const unreadOnly = searchParams.get("unreadOnly") === "1" || searchParams.get("unreadOnly") === "true";
     const category = searchParams.get("category") || null;
-    const result = await getNotificationsByUid(auth.uid, { page, limit, unreadOnly, category });
+    const scope = searchParams.get("scope");
+    const customerOnly = !isStaffRole(auth.role) || scope === "customer";
+    const result = await getNotificationsByUid(auth.uid, { page, limit, unreadOnly, category, customerOnly });
     return NextResponse.json({ success: true, ...result });
   } catch (error) {
     return NextResponse.json({ success: false, message: error.message }, { status: 500 });

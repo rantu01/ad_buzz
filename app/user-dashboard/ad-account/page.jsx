@@ -166,9 +166,11 @@ export default function AdAccountPage() {
   const monthLabels = useMemo(() => {
     const format = new Intl.DateTimeFormat("en-US", { month: "short" });
     const today = new Date();
+    const prev = new Date(today.getFullYear(), today.getMonth() - 1, 1);
     return {
       current: format.format(today),
-      previous: format.format(new Date(today.getFullYear(), today.getMonth() - 1, 1)),
+      previous: format.format(prev),
+      previousLabel: `${format.format(prev)} - ${prev.getFullYear()}`,
     };
   }, []);
 
@@ -528,7 +530,7 @@ export default function AdAccountPage() {
             </div>
             <div className="text-base sm:text-xl lg:text-2xl font-bold text-slate-900 mt-2 sm:mt-3.5 tabular-nums leading-snug">{effectiveRate} BDT = 1 USD</div>
           </div>
-          <div className="mt-2.5 sm:mt-4 text-[10px] sm:text-xs font-semibold text-amber-700 bg-amber-50 py-1 sm:py-1.5 px-2 sm:px-3 rounded-md w-max max-w-full truncate">Exchange Rate</div>
+          <div className="mt-2.5 sm:mt-4 text-[10px] sm:text-xs font-semibold text-amber-700 bg-amber-50 py-1 sm:py-1.5 px-2 sm:px-3 rounded-md w-max max-w-full truncate">Spend In {monthLabels.previousLabel}</div>
         </div>
       </div>
 

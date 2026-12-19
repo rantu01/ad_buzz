@@ -3,7 +3,11 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { Bell, CheckCheck, Volume2, VolumeX } from "lucide-react";
 import { formatDateTime } from "@/lib/dateFormat";
-import { notificationCategory, notificationCategoryLabel } from "@/lib/notificationCategories";
+import {
+  isCustomerAllowedNotification,
+  notificationCategory,
+  notificationCategoryLabel,
+} from "@/lib/notificationCategories";
 
 // Shared notification bell + dropdown used identically by the admin and
 // customer topbars. Unread rows render highlighted with a dot; read rows
@@ -23,6 +27,7 @@ export default function NotificationBell({
   onToggleSound,
   accentClass = "bg-amber-100 text-amber-700",
   icon = null,
+  customerOnly = false,
 }) {
   const [open, setOpen] = useState(false);
   const menuRef = useRef(null);
@@ -61,13 +66,16 @@ export default function NotificationBell({
   // Group live notifications into their sections (tickets, deposits,
   // account requests, chat, notices) instead of one undifferentiated list.
   // This uses the same shared taxonomy as the history page and the API.
+  const visibleItems = customerOnly ? items.filter(isCustomerAllowedNotification) : items;
   const grouped = new Map();
-  for (const n of items) {
+  for (const n of visibleItems) {
     const key = notificationCategory(n);
     if (!grouped.has(key)) grouped.set(key, []);
     grouped.get(key).push(n);
   }
-  const SECTION_ORDER = ["ticket", "deposit", "request", "chat", "notice", "other"];
+  const SECTION_ORDER = customerOnly
+    ? ["deposit", "ticket", "notice", "chat", "request"]
+    : ["ticket", "deposit", "request", "chat", "ad_account", "notice", "other"];
   const sections = [...grouped.entries()].sort(
     (a, b) => SECTION_ORDER.indexOf(a[0]) - SECTION_ORDER.indexOf(b[0])
   );

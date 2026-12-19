@@ -6,6 +6,7 @@ import NotificationHistory from "@/app/Component/Notifications/NotificationHisto
 import { useCallback, useEffect, useState } from "react";
 import { useAuth } from "@/app/Component/Auth/AuthProvider";
 import { authJson } from "@/lib/authFetch";
+import { CUSTOMER_NOTIFICATION_TABS, isCustomerAllowedNotification } from "@/lib/notificationCategories";
 
 const PAGE_LIMIT = 20;
 
@@ -28,12 +29,13 @@ export default function CustomerNotificationsPage() {
       const params = new URLSearchParams({
         page: String(targetPage),
         limit: String(PAGE_LIMIT),
+        scope: "customer",
       });
       if (targetFilter === "unread") params.set("unreadOnly", "1");
       else if (targetFilter && targetFilter !== "all") params.set("category", targetFilter);
       const { data } = await authJson(`/api/notifications?${params}`, {}, user);
       if (data.success) {
-        setItems(data.notifications || []);
+        setItems((data.notifications || []).filter(isCustomerAllowedNotification));
         setTotalPages(typeof data.totalPages === "number" ? data.totalPages : 1);
         setTotal(typeof data.total === "number" ? data.total : 0);
         setUnreadCount(typeof data.unread === "number" ? data.unread : 0);
@@ -122,13 +124,15 @@ export default function CustomerNotificationsPage() {
       <div className="mb-8">
         <p className="text-sm text-slate-500 font-medium uppercase tracking-wider">Notifications</p>
         <h1 className="text-3xl font-bold text-slate-900 mt-0.5">Notification History</h1>
-        <p className="text-sm text-slate-600 mt-1">Ticket, deposit, and ad account request updates.</p>
+        <p className="text-sm text-slate-600 mt-1">Deposit, ticket update, notice, live chat, and ad account request updates.</p>
       </div>
       <NotificationHistory
         items={items}
         loading={loading}
         onSelect={handleSelect}
         onMarkAllRead={handleMarkAll}
+        customerOnly
+        tabs={CUSTOMER_NOTIFICATION_TABS}
         serverPaging={{ page, totalPages, total, unreadCount, filter, onFilterChange: handleFilterChange, onPageChange: handlePageChange }}
       />
     </div>

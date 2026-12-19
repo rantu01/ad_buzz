@@ -4,7 +4,7 @@ import { ObjectId } from "mongodb";
 import { updateSpendCap } from "@/lib/metaApiService";
 import { ROLE_LABELS } from "@/lib/permissions";
 import { requireCustomer } from "@/lib/apiAuth";
-import { createNotification, createNotificationsForUids } from "@/lib/notificationModel";
+import { createNotificationsForUids } from "@/lib/notificationModel";
 import { getStaffUids } from "@/lib/userModel";
 import { emitToUser } from "@/lib/sseManager";
 import { emitMetaAccountEvent } from "@/lib/metaEvents";
@@ -161,18 +161,6 @@ export async function POST(request) {
         createdAt: new Date(),
       };
       await db.collection("balanceLogs").insertOne(logDoc);
-      const customerNotification = await createNotification({
-        uid,
-        role: "customer",
-        type: "ad_account_topup",
-        title: "Ad account top-up completed",
-        body: `$${topUpAmount.toFixed(2)} was used for "${account.name || account.accountId}".`,
-        link: "/user-dashboard/ad-account",
-        refType: "ad_account",
-        refId: accountId,
-        dedupeKey: `ad_account_topup:customer:${accountId}:${logDoc.createdAt.toISOString()}`,
-      });
-      if (customerNotification) emitToUser(uid, "notify", { notification: customerNotification });
       try {
         const staffUids = await getStaffUids([uid]);
         const staffNotifications = await createNotificationsForUids(staffUids, {

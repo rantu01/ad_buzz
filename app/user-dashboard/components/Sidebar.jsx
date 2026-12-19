@@ -43,7 +43,7 @@ const paymentChildren = [
 ];
 
 const balanceChildren = [
-    { label: "Balance Overview", href: "/user-dashboard/balance" },
+    { label: "Wallet Overview", href: "/user-dashboard/balance" },
     { label: "Balance History", href: "/user-dashboard/balance-history" },
 ];
 

@@ -8,6 +8,7 @@ import {
   countUnreadNotifications,
   countUnreadAdAccountRequestNotifications,
 } from "@/lib/notificationModel";
+import { isStaffRole } from "@/lib/permissions";
 import { emitToUser } from "@/lib/sseManager";
 
 // Mark notification logs as read for the authenticated user only.
@@ -23,8 +24,9 @@ export async function POST(request) {
       return NextResponse.json({ success: false, message: auth.message }, { status: auth.status });
     }
     const body = await request.json();
-    const { ids, all, refType, refId, types } = body;
+    const { ids, all, refType, refId, types, scope } = body;
     const uid = auth.uid;
+    const customerOnly = !isStaffRole(auth.role) || scope === "customer";
     if (all) {
       await markAllNotificationsRead(uid);
     } else if (refType && refId) {
@@ -35,7 +37,7 @@ export async function POST(request) {
       await markNotificationsRead(uid, ids);
     }
     const [unread, requestUnread] = await Promise.all([
-      countUnreadNotifications(uid),
+      countUnreadNotifications(uid, { customerOnly }),
       countUnreadAdAccountRequestNotifications(uid),
     ]);
     emitToUser(uid, "notification:read", {

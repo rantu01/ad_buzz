@@ -104,6 +104,7 @@ export default function HelpCenterPage() {
             subtitle="Updates"
             emptyText="No new notifications."
             viewAllLabel="View all"
+            customerOnly
             onOpen={refresh}
             onSelect={(n) => { if (n?._id) markRead(String(n._id)); }}
             onMarkAllRead={markAllRead}

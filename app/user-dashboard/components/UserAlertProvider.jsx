@@ -5,6 +5,7 @@ import useSSE from "@/app/Component/Hooks/useSSE";
 import { useNotificationSound } from "@/app/Component/Notifications/useNotificationSound";
 import { useAuth } from "@/app/Component/Auth/AuthProvider";
 import { authFetch } from "@/lib/authFetch";
+import { isCustomerAllowedNotification } from "@/lib/notificationCategories";
 
 // Customer-side alert provider: mirrors the admin notification experience.
 // - `unread`/`items`: persistent notification log (tickets + deposits).
@@ -56,14 +57,16 @@ export default function UserAlertProvider({ children }) {
   const applyState = useCallback((data) => {
     if (!data || data.success === false) return;
     if (typeof data.unread === "number") setUnread(data.unread);
-    if (Array.isArray(data.notifications)) setItems(data.notifications);
+    if (Array.isArray(data.notifications)) {
+      setItems(data.notifications.filter(isCustomerAllowedNotification));
+    }
     if (typeof data.total === "number") setTotal(data.total);
   }, []);
 
   const refresh = useCallback(async () => {
     if (!uid) return;
     try {
-      const res = await authFetch(`/api/notifications?limit=${DROPDOWN_LIMIT}`, {}, user);
+      const res = await authFetch(`/api/notifications?limit=${DROPDOWN_LIMIT}&scope=customer`, {}, user);
       applyState(await res.json());
     } catch {
       // Keep last known values; next event/poll/focus retries.
@@ -109,6 +112,7 @@ export default function UserAlertProvider({ children }) {
         return;
       }
       if (type !== "notify") return;
+      if (!isCustomerAllowedNotification(data?.notification)) return;
       if (data?.notification) playFor(data.notification);
       refresh();
       setNotifSeq((s) => s + 1);
@@ -142,7 +146,7 @@ export default function UserAlertProvider({ children }) {
       const res = await authFetch("/api/notifications/read", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ids: [nid] }),
+        body: JSON.stringify({ ids: [nid], scope: "customer" }),
       }, user);
       const data = await res.json();
       if (typeof data.unread === "number") setUnread(data.unread);
@@ -170,7 +174,7 @@ export default function UserAlertProvider({ children }) {
       const res = await authFetch("/api/notifications/read", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ all: true }),
+        body: JSON.stringify({ all: true, scope: "customer" }),
       }, user);
       const data = await res.json();
       if (typeof data.unread === "number") setUnread(data.unread);
@@ -200,7 +204,7 @@ export default function UserAlertProvider({ children }) {
       const res = await authFetch("/api/notifications/read", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ refType, refId: rid }),
+        body: JSON.stringify({ refType, refId: rid, scope: "customer" }),
       }, user);
       const data = await res.json();
       if (typeof data.unread === "number") setUnread(data.unread);
@@ -219,7 +223,7 @@ export default function UserAlertProvider({ children }) {
       const res = await authFetch("/api/notifications/read", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ types }),
+        body: JSON.stringify({ types, scope: "customer" }),
       }, user);
       const data = await res.json();
       if (typeof data.unread === "number") setUnread(data.unread);

@@ -4,8 +4,6 @@ import { ObjectId } from "mongodb";
 import { updateSpendCap } from "@/lib/metaApiService";
 import { ROLE_LABELS, AD_ACCOUNT_TOPUP_PERMISSIONS } from "@/lib/permissions";
 import { requireAdmin } from "@/lib/apiAuth";
-import { createNotification } from "@/lib/notificationModel";
-import { emitToUser } from "@/lib/sseManager";
 import { emitMetaAccountEvent } from "@/lib/metaEvents";
 import { roundCurrency2 } from "@/lib/accountMath";
 import { withTopUpLock, findIdempotentTopUp, resolveLiveSpendCapDollars } from "@/lib/topUpGuard";
@@ -170,20 +168,6 @@ export async function POST(request) {
         createdAt: new Date(),
       };
       await db.collection("balanceLogs").insertOne(logDoc);
-      if (account.uid) {
-        const notification = await createNotification({
-          uid: account.uid,
-          role: "customer",
-          type: "ad_account_topup",
-          title: "Ad account topped up",
-          body: `$${topUpAmount.toFixed(2)} was added to "${account.name || account.accountId}".`,
-          link: "/user-dashboard/ad-account",
-          refType: "ad_account",
-          refId: accountId,
-          dedupeKey: `ad_account_topup:${accountId}:${logDoc.createdAt.toISOString()}`,
-        });
-        if (notification) emitToUser(account.uid, "notify", { notification });
-      }
 
       if (account.metaAccountId) {
         const syncedAt = new Date().toISOString();

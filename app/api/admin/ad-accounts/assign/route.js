@@ -2,8 +2,6 @@ import { NextResponse } from "next/server";
 import { assignAdAccount, unassignAdAccount } from "@/lib/adAccountModel";
 import { getUserByUid } from "@/lib/userModel";
 import { requireAdmin } from "@/lib/apiAuth";
-import { createNotification } from "@/lib/notificationModel";
-import { emitToUser } from "@/lib/sseManager";
 import { PERMISSIONS } from "@/lib/permissions";
 
 export async function POST(request) {
@@ -42,26 +40,6 @@ export async function POST(request) {
 
     const results = settled.filter((s) => s.ok).map((s) => s.result);
     const errors = settled.filter((s) => !s.ok).map((s) => ({ accountId: s.accountId, message: s.message }));
-    for (const account of results) {
-      // The assignment itself already succeeded; a notification failure must
-      // not turn a successful write into an "Assign failed" response.
-      try {
-        const notification = await createNotification({
-          uid,
-          role: "customer",
-          type: "ad_account_assigned",
-          title: "Ad account assigned",
-          body: `Ad account "${account.name || account.accountId || account._id}" was assigned to you.`,
-          link: "/user-dashboard/ad-account",
-          refType: "ad_account",
-          refId: String(account._id),
-          dedupeKey: `ad_account_assigned:${String(account._id)}:${uid}`,
-        });
-        if (notification) emitToUser(uid, "notify", { notification });
-      } catch (notificationError) {
-        console.error(`[admin/ad-accounts/assign] Notification failed for account ${account._id}:`, notificationError.message);
-      }
-    }
 
     if (results.length === 0) {
       return NextResponse.json({
@@ -98,20 +76,6 @@ export async function DELETE(request) {
     }
 
     const result = await unassignAdAccount(accountId);
-    if (result?.uid) {
-      const notification = await createNotification({
-        uid: result.uid,
-        role: "customer",
-        type: "ad_account_unassigned",
-        title: "Ad account unassigned",
-        body: `Ad account "${result.name || result.accountId || accountId}" was removed from your account.`,
-        link: "/user-dashboard/ad-account",
-        refType: "ad_account",
-        refId: accountId,
-        dedupeKey: `ad_account_unassigned:${accountId}:${result.uid}`,
-      });
-      if (notification) emitToUser(result.uid, "notify", { notification });
-    }
     return NextResponse.json({ success: true, adAccount: result });
   } catch (error) {
     return NextResponse.json({ success: false, message: error.message }, { status: 500 });

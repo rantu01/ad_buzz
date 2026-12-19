@@ -58,9 +58,10 @@ export default function UserTopbar({ onToggle }) {
               unread={unread}
               items={items}
               title="Notifications"
-              subtitle="Ticket, deposit, and ad account request updates"
+              subtitle="Deposit, ticket update, notice, live chat, and ad account request updates"
               emptyText="No new notifications."
               viewAllLabel="View all notifications"
+              customerOnly
               onOpen={refresh}
               onSelect={async (n) => {
                 if (!n) return;

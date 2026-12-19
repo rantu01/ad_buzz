@@ -60,8 +60,8 @@ function SummaryCard({ icon: Icon, iconClass, label, value, valueClass = "text-s
 
 function ActivityRow({ amount, date, badge, positive, badgeClass = "bg-emerald-50 text-emerald-700" }) {
   return (
-    <div className="flex min-w-0 items-center justify-between gap-2 rounded-xl border border-slate-100 bg-slate-50 p-2.5 sm:p-3">
-      <div className="min-w-0">
+    <div className="flex w-full min-w-0 max-w-full items-center justify-between gap-2 overflow-hidden rounded-xl border border-slate-100 bg-slate-50 p-2.5 sm:p-3">
+      <div className="min-w-0 flex-1">
         <p className={`truncate text-sm font-bold tabular-nums sm:text-[15px] ${positive ? "text-emerald-700" : "text-red-600"}`}>{amount}</p>
         <p className="mt-0.5 truncate text-[11px] tabular-nums text-slate-400">{date || "—"}</p>
       </div>
@@ -74,7 +74,7 @@ function ActivityRow({ amount, date, badge, positive, badgeClass = "bg-emerald-5
 
 function HistoryPanel({ title, onViewAll, loading, emptyText, children }) {
   return (
-    <section className="flex min-w-0 flex-col rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:rounded-2xl sm:p-6">
+    <section className="flex min-w-0 max-w-full flex-col overflow-hidden rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:rounded-2xl sm:p-6">
       <div className="mb-3 flex flex-col gap-1.5 sm:mb-4 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
         <h2 className="min-w-0 text-base font-bold text-slate-900 sm:text-lg">{title}</h2>
         <button type="button" onClick={onViewAll}
@@ -83,13 +83,13 @@ function HistoryPanel({ title, onViewAll, loading, emptyText, children }) {
         </button>
       </div>
       {loading ? (
-        <p className="text-sm text-slate-500">Loading manual deposits...</p>
+        <p className="text-sm text-slate-500">Loading transactions...</p>
       ) : children.length === 0 ? (
         <div className="flex flex-1 items-center justify-center rounded-xl border border-dashed border-slate-200 bg-slate-50/60 px-4 py-8 text-center text-xs text-slate-500 sm:text-sm">
           {emptyText}
         </div>
       ) : (
-        <div className="max-h-[350px] space-y-2 overflow-y-auto">{children}</div>
+        <div className="w-full min-w-0 max-w-full space-y-2 overflow-hidden">{children}</div>
       )}
     </section>
   );
@@ -132,6 +132,19 @@ export default function BalancePage() {
   });
   const deposits = depositsQuery.data || [];
 
+  const walletLogsQuery = useQuery({
+    queryKey: ["user", "wallet-logs", uid],
+    queryFn: async () => {
+      const params = new URLSearchParams({ uid, limit: "100" });
+      const res = await fetch(`/api/user/balance-logs?${params}`);
+      const data = await res.json();
+      if (!res.ok || !data.success) throw new Error(data.message || "Failed to load wallet history");
+      return data.logs || [];
+    },
+    enabled: Boolean(uid),
+  });
+  const walletLogs = walletLogsQuery.data || [];
+
   const manualLogsQuery = useQuery({
     queryKey: ["user", "manual-logs", uid],
     queryFn: async () => {
@@ -154,6 +167,7 @@ export default function BalancePage() {
       if (type === "balance") {
         queryClient.invalidateQueries({ queryKey: ["user", "dashboard", uid] });
         queryClient.invalidateQueries({ queryKey: ["user", "deposits", uid] });
+        queryClient.invalidateQueries({ queryKey: ["user", "wallet-logs", uid] });
         queryClient.invalidateQueries({ queryKey: ["user", "manual-logs", uid] });
       }
     },
@@ -196,14 +210,39 @@ export default function BalancePage() {
     .filter((l) => Number(l.amount) > 0)
     .reduce((s, l) => s + Number(l.amount || 0), 0);
 
-  const approvedDepositRows = deposits.filter(d => d.status === "approved").slice(0, 5);
+  const walletHistoryRows = walletLogs.slice(0, 5);
+  const manualTopupRows = manualLogs.slice(0, 5);
+
+  const walletLogTypeMeta = (type) => {
+    const meta = {
+      deposit: { label: "Wallet Deposit", badgeClass: "bg-emerald-50 text-emerald-700" },
+      admin: { label: "Manual Topup", badgeClass: "bg-amber-50 text-amber-700" },
+      ad_account_topup: { label: "Ad Account Topup", badgeClass: "bg-blue-50 text-blue-700" },
+      withdrawal: { label: "Withdrawal", badgeClass: "bg-red-50 text-red-700" },
+      payment: { label: "Payment", badgeClass: "bg-sky-50 text-sky-700" },
+      refund: { label: "Refund", badgeClass: "bg-teal-50 text-teal-700" },
+    }[type];
+    if (meta) return meta;
+    const label = (type || "Transaction").replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
+    return { label, badgeClass: "bg-slate-100 text-slate-600" };
+  };
 
   return (
     <div className="min-w-0 space-y-5 sm:space-y-6">
-      <div className="min-w-0">
-        <p className="text-xs font-medium uppercase tracking-wider text-slate-500 sm:text-sm">Balance</p>
-        <h1 className="mt-0.5 text-xl font-bold tracking-tight text-slate-900 sm:text-2xl lg:text-3xl">Balance Overview</h1>
-        <p className="mt-1 text-xs text-slate-600 sm:text-sm">Summary of your financial activity within Adsbuzz.</p>
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
+        <div className="min-w-0">
+          <p className="text-xs font-medium uppercase tracking-wider text-slate-500 sm:text-sm">Balance</p>
+          <h1 className="mt-0.5 text-xl font-bold tracking-tight text-slate-900 sm:text-2xl lg:text-3xl">Wallet Overview</h1>
+          <p className="mt-1 text-xs text-slate-600 sm:text-sm">Summary of your financial activity within Adsbuzz.</p>
+        </div>
+        <button
+          type="button"
+          onClick={() => router.push("/user-dashboard/deposits")}
+          className="inline-flex w-full shrink-0 items-center justify-center gap-2 rounded-xl bg-[#EA580C] px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-[#C2410C] active:bg-[#9A3412] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-300 focus-visible:ring-offset-2 sm:w-auto"
+        >
+          <PlusCircle size={16} aria-hidden="true" />
+          Wallet Deposit
+        </button>
       </div>
 
       {error && (
@@ -255,37 +294,46 @@ export default function BalancePage() {
 
       <div className="grid grid-cols-1 items-stretch gap-4 sm:gap-6 xl:grid-cols-2">
         <HistoryPanel
-          title="Deposits History"
-          onViewAll={() => router.push("/user-dashboard/deposits")}
-          loading={false}
-          emptyText="No deposits history yet."
+          title="Wallet Balance History"
+          onViewAll={() => router.push("/user-dashboard/balance-history")}
+          loading={walletLogsQuery.isLoading}
+          emptyText="No wallet balance history yet."
         >
-          {approvedDepositRows.map((d) => (
-            <ActivityRow
-              key={d._id}
-              amount={`+$${formatMoney(d.amount)}`}
-              date={formatDateTime(d.createdAt)}
-              badge={d.paymentMethod || 'bank_transfer'}
-            />
-          ))}
+          {walletHistoryRows.map((l) => {
+            const positive = Number(l.amount) >= 0;
+            const meta = walletLogTypeMeta(l.type);
+            return (
+              <ActivityRow
+                key={l._id}
+                amount={`${positive ? "+" : "-"}$${formatMoney(Math.abs(Number(l.amount || 0)))}`}
+                date={formatDateTime(l.createdAt)}
+                badge={meta.label}
+                positive={positive}
+                badgeClass={meta.badgeClass}
+              />
+            );
+          })}
         </HistoryPanel>
 
         <HistoryPanel
-          title="Manual Deposits History"
+          title="Manual Topup History"
           onViewAll={() => router.push("/user-dashboard/balance-history")}
           loading={manualLogsQuery.isLoading}
-          emptyText="No manual deposits history yet."
+          emptyText="No manual topup history yet."
         >
-          {manualLogs.slice(0, 5).map((l) => (
-            <ActivityRow
-              key={l._id}
-              amount={`${Number(l.amount) >= 0 ? "+" : ""}$${formatMoney(l.amount)}`}
-              date={formatDateTime(l.createdAt)}
-              badge="Manual Balance Push"
-              positive={Number(l.amount) >= 0}
-              badgeClass="bg-amber-50 text-amber-700"
-            />
-          ))}
+          {manualTopupRows.map((l) => {
+            const positive = Number(l.amount) >= 0;
+            return (
+              <ActivityRow
+                key={l._id}
+                amount={`${positive ? "+" : "-"}$${formatMoney(Math.abs(Number(l.amount || 0)))}`}
+                date={formatDateTime(l.createdAt)}
+                badge="Manual Topup"
+                positive={positive}
+                badgeClass="bg-amber-50 text-amber-700"
+              />
+            );
+          })}
         </HistoryPanel>
       </div>
     </div>

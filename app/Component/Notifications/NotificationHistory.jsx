@@ -4,7 +4,13 @@ import { useState } from "react";
 import { Bell, LifeBuoy, Banknote, FilePlus2, MessageCircle, Megaphone, CheckCheck, MonitorCog } from "lucide-react";
 import Pagination from "@/app/Component/Pagination";
 import { formatDateTime } from "@/lib/dateFormat";
-import { NOTIFICATION_TABS, notificationCategory, notificationCategoryLabel } from "@/lib/notificationCategories";
+import {
+  CUSTOMER_NOTIFICATION_TABS,
+  NOTIFICATION_TABS,
+  isCustomerAllowedNotification,
+  notificationCategory,
+  notificationCategoryLabel,
+} from "@/lib/notificationCategories";
 
 const ITEMS_PER_PAGE = 20;
 
@@ -41,9 +47,14 @@ export default function NotificationHistory({
   onMarkAllRead,
   actionLabel = "View",
   serverPaging = null,
+  customerOnly = false,
+  tabs = null,
 }) {
   const [clientFilter, setClientFilter] = useState("all");
   const [clientPage, setClientPage] = useState(1);
+
+  const availableTabs = tabs || (customerOnly ? CUSTOMER_NOTIFICATION_TABS : NOTIFICATION_TABS);
+  const scopedItems = customerOnly ? items.filter(isCustomerAllowedNotification) : items;
 
   const isServer = Boolean(serverPaging);
   const filter = isServer ? serverPaging.filter : clientFilter;
@@ -57,18 +68,18 @@ export default function NotificationHistory({
   };
 
   const visible = isServer
-    ? items
-    : (filter === "unread" ? items.filter((n) => !n.read)
-      : filter === "all" ? items
-        : items.filter((n) => notificationCategory(n) === filter));
+    ? scopedItems
+    : (filter === "unread" ? scopedItems.filter((n) => !n.read)
+      : filter === "all" ? scopedItems
+        : scopedItems.filter((n) => notificationCategory(n) === filter));
   const totalPages = isServer
     ? Math.max(1, serverPaging.totalPages || 1)
     : Math.max(1, Math.ceil(visible.length / ITEMS_PER_PAGE));
   const page = isServer ? serverPaging.page : clientPage;
   const safePage = Math.min(Math.max(1, page), totalPages);
-  const paged = isServer ? items : visible.slice((safePage - 1) * ITEMS_PER_PAGE, safePage * ITEMS_PER_PAGE);
-  const unreadCount = isServer ? (serverPaging.unreadCount || 0) : items.filter((n) => !n.read).length;
-  const totalCount = isServer ? (serverPaging.total || 0) : items.length;
+  const paged = isServer ? scopedItems : visible.slice((safePage - 1) * ITEMS_PER_PAGE, safePage * ITEMS_PER_PAGE);
+  const unreadCount = isServer ? (serverPaging.unreadCount || 0) : scopedItems.filter((n) => !n.read).length;
+  const totalCount = isServer ? (serverPaging.total || 0) : scopedItems.length;
 
   if (loading) {
     return (
@@ -86,7 +97,7 @@ export default function NotificationHistory({
   return (
     <div>
       <div className="mb-4 flex flex-wrap items-center gap-2">
-        {NOTIFICATION_TABS.map((tab) => (
+        {availableTabs.map((tab) => (
           <button
             key={tab.key}
             onClick={() => { setFilter(tab.key); if (!isServer) setPage(1); }}
