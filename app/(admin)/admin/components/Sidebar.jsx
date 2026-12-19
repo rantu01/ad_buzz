@@ -55,7 +55,7 @@ const NAV_STRUCTURE = [
     icon: ShieldCheck,
     children: [
       { label: "Deposits Verifications", href: "/admin/deposits", key: "deposits", icon: DollarSign },
-      { label: "Refund Verifications", href: "/admin/refund-verifications", key: "deposits", icon: History },
+      { label: "Refund Verifications", href: "/admin/refund-verifications", icon: History },
     ],
   },
   {
@@ -596,7 +596,7 @@ export default function DashboardSidebar({ open, onClose, isOverview = false }) 
         onClick={onClose}
       />
       <aside
-        className={`fixed left-0 top-0 z-40 flex h-full w-72 flex-col border-r border-white/10 bg-gradient-to-b from-[#101828] via-[#0F172A] to-[#111827] text-white shadow-2xl transition-transform duration-300 lg:translate-x-0 ${
+        className={`admin-sidebar-aside fixed left-0 top-0 z-40 flex h-full w-72 flex-col border-r border-white/10 bg-gradient-to-b from-[#101828] via-[#0F172A] to-[#111827] text-white shadow-2xl transition-transform duration-300 lg:translate-x-0 ${
           open ? "translate-x-0" : "-translate-x-full"
         }`}
       >
@@ -663,9 +663,7 @@ export default function DashboardSidebar({ open, onClose, isOverview = false }) 
 
         <nav
           aria-label="Admin navigation"
-          className={`flex-1 overflow-y-auto px-4 pb-6 ${
-            isOverview ? "[scrollbar-width:thin] [scrollbar-color:rgba(255,255,255,0.16)_transparent]" : ""
-          }`}
+          className="admin-sidebar-nav min-h-0 flex-1 overflow-y-auto px-4 pb-6"
         >
           <p
             className={`px-2 ${
