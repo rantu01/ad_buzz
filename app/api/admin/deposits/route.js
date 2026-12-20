@@ -15,6 +15,13 @@ export async function GET(request) {
     const page = searchParams.get("page");
     const limit = searchParams.get("limit");
     const id = searchParams.get("id");
+    // Optional list refinements (search / sort / payment method / date
+    // range). Absent params keep the legacy query and response shape.
+    const search = searchParams.get("search");
+    const sort = searchParams.get("sort");
+    const paymentMethod = searchParams.get("paymentMethod");
+    const dateFrom = searchParams.get("dateFrom");
+    const dateTo = searchParams.get("dateTo");
 
     if (id) {
       const deposit = await getDepositById(id);
@@ -26,7 +33,7 @@ export async function GET(request) {
 
     // Paged shape when ?page=&limit= are given (admin list);
     // legacy full-list shape otherwise (backward compatible).
-    const result = await getAllDeposits(status, { page, limit });
+    const result = await getAllDeposits(status, { page, limit, search, sort, paymentMethod, dateFrom, dateTo });
     if (result && Array.isArray(result.deposits)) {
       return NextResponse.json({ success: true, ...result });
     }
@@ -63,6 +70,21 @@ export async function PATCH(request) {
       return NextResponse.json(
         { success: false, message: "Deposit not found" },
         { status: 404 }
+      );
+    }
+
+    // A deposit may only leave "pending" once. Reject repeat PATCHes
+    // (double-click, stale tab, concurrent staff member) BEFORE any balance
+    // write happens, so a deposit can never be credited or re-rejected twice.
+    if (deposit.status && deposit.status !== "pending") {
+      return NextResponse.json(
+        {
+          success: false,
+          message: `This deposit has already been ${deposit.status}.`,
+          alreadyProcessed: true,
+          status: deposit.status,
+        },
+        { status: 409 }
       );
     }
 

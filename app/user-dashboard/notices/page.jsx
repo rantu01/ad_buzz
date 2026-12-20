@@ -216,7 +216,7 @@ export default function CustomerNoticesPage() {
             </span>
             <div>
               <h1 className="text-xl font-semibold text-slate-900 sm:text-2xl">Notices &amp; Announcements</h1>
-              <p className="text-sm text-slate-500">Official updates from Ads Buzz</p>
+              <p className="text-sm text-slate-500">Official updates from Adsbuzz</p>
             </div>
           </div>
         </div>
