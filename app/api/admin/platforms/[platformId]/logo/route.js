@@ -30,7 +30,7 @@ export async function GET(request, { params }) {
         "Content-Type": doc.type || "image/png",
         "Content-Disposition": `inline; filename="${encodeURIComponent(doc.name)}"`,
         "Content-Length": String(data.length),
-        "Cache-Control": "public, max-age=86400, immutable",
+        "Cache-Control": "public, max-age=3600",
       },
     });
   } catch (error) {

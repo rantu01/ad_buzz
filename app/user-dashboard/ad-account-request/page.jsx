@@ -4,7 +4,7 @@
 // Data-loading effects follow the same pattern as the existing dashboard
 // pages: loading flags are set synchronously, then resolved asynchronously.
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/app/Component/Auth/AuthProvider";
@@ -90,8 +90,32 @@ function SkeletonRequestCard() {
   );
 }
 
-function RequestCard({ request, onOpen }) {
+// Renders a platform's configured logo with a graceful initial-letter fallback
+// when no logo is configured or the image fails to load.
+function PlatformLogo({ platform, size = "h-6 w-6", className = "" }) {
+  const [broken, setBroken] = useState(false);
+  const logoSrc = platform?.logo ? `/api/admin/platforms/${encodeURIComponent(String(platform.id))}/logo` : null;
+  if (!logoSrc || broken) {
+    return (
+      <div className={`flex items-center justify-center rounded-md border border-slate-200 bg-slate-50 text-[10px] font-medium text-slate-500 ${size} ${className}`}>
+        {(platform?.name || "").charAt(0).toUpperCase() || "?"}
+      </div>
+    );
+  }
+  return (
+    <img
+      src={logoSrc}
+      alt=""
+      className={`rounded-md object-cover border border-slate-200 bg-slate-50 ${size} ${className}`}
+      aria-hidden="true"
+      onError={() => setBroken(true)}
+    />
+  );
+}
+
+function RequestCard({ request, onOpen, platformById }) {
   const links = websiteLinksForRequest(request);
+  const plat = platformById?.[request.platformId] || { id: request.platformId, name: request.platform };
   return (
     <article
       onClick={() => onOpen(request)}
@@ -99,7 +123,10 @@ function RequestCard({ request, onOpen }) {
     >
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0 flex-1">
-          <p className="text-[11px] font-mono text-slate-400">{request.platform}</p>
+          <div className="flex items-center gap-1.5">
+            <PlatformLogo platform={plat} size="h-4 w-4" className="shrink-0" />
+            <p className="text-[11px] font-mono text-slate-400 truncate max-w-[130px]">{request.platform}</p>
+          </div>
           <p className="mt-0.5 truncate text-[13px] font-medium text-slate-900" title={request.adAccountName}>
             {request.adAccountName}
           </p>
@@ -179,6 +206,18 @@ export default function AdAccountRequestPage() {
       setPlatformsLoading(false);
     }
   }, [user]);
+
+  const platformById = useMemo(() => {
+    const map = {};
+    for (const p of platforms) map[p.id] = p;
+    return map;
+  }, [platforms]);
+
+  const platformByName = useMemo(() => {
+    const map = {};
+    for (const p of platforms) map[p.name] = p;
+    return map;
+  }, [platforms]);
 
   const loadProductTypes = useCallback(async () => {
     if (!user?.uid) return;
@@ -503,9 +542,17 @@ export default function AdAccountRequestPage() {
           <div className="flex flex-col sm:flex-row items-start sm:items-center gap-2 w-full">
             <label htmlFor="aar-platform" className="text-[10px] font-medium text-slate-600 shrink-0">Select platform</label>
             <div className="relative w-full sm:w-[122px]">
-              <span className="pointer-events-none absolute left-2 top-1/2 flex h-[14px] w-[14px] -translate-y-1/2 items-center justify-center rounded-full bg-[#0866FF] text-[8px] font-bold text-white" aria-hidden="true">
-                {(form.platform || "M").charAt(0).toUpperCase()}
-              </span>
+              {form.platform && (
+                <span className="absolute left-2 top-1/2 -translate-y-1/2 shrink-0" aria-hidden="true">
+                  {platformByName[form.platform] ? (
+                    <PlatformLogo platform={platformByName[form.platform]} size="h-[14px] w-[14px]" />
+                  ) : (
+                    <div className="flex h-[14px] w-[14px] items-center justify-center rounded-full bg-[#0866FF] text-[8px] font-bold text-white">
+                      {form.platform.charAt(0).toUpperCase()}
+                    </div>
+                  )}
+                </span>
+              )}
               <select
                 id="aar-platform"
                 name="platform"
@@ -752,7 +799,7 @@ export default function AdAccountRequestPage() {
                 Array.from({ length: 5 }).map((_, i) => <SkeletonRequestCard key={i} />)
               ) : (
                 requests.map((request) => (
-                  <RequestCard key={String(request._id)} request={request} onOpen={openDetails} />
+                  <RequestCard key={String(request._id)} request={request} onOpen={openDetails} platformById={platformById} />
                 ))
               )}
             </div>
@@ -770,7 +817,16 @@ export default function AdAccountRequestPage() {
                 <tbody className="divide-y divide-slate-100">
                   {requests.map((request) => (
                     <tr key={String(request._id)} className="hover:bg-slate-50/70">
-                      <td className="whitespace-nowrap px-3 sm:px-4 py-2.5 sm:py-3 font-medium text-slate-800">{request.platform}</td>
+                      <td className="px-3 sm:px-4 py-2.5 sm:py-3 font-medium text-slate-800">
+                        <div className="flex items-center gap-2">
+                          <PlatformLogo
+                            platform={platformById[request.platformId] || { id: request.platformId, name: request.platform }}
+                            size="h-5 w-5"
+                            className="shrink-0"
+                          />
+                          <span className="truncate max-w-[140px]">{request.platform}</span>
+                        </div>
+                      </td>
                       <td className="px-3 sm:px-4 py-2.5 sm:py-3 text-slate-700">{request.adAccountName}</td>
                       <td className="whitespace-nowrap px-3 sm:px-4 py-2.5 sm:py-3 text-slate-700">${Number(request.monthlyBudget || 0).toFixed(2)}</td>
                       <td className="whitespace-nowrap px-3 sm:px-4 py-2.5 sm:py-3 text-slate-700">{request.productType || "—"}</td>
@@ -833,7 +889,20 @@ export default function AdAccountRequestPage() {
               </div>
 
               <dl className="grid grid-cols-1 gap-x-4 gap-y-3 sm:grid-cols-2">
-                {[["Platform", selected.platform],
+                {[
+                  [
+                    "Platform",
+                    <div className="flex items-center gap-2">
+                      <PlatformLogo
+                        platform={
+                          platformById[selected?.platformId] || { id: selected?.platformId, name: selected?.platform }
+                        }
+                        size="h-5 w-5"
+                        className="shrink-0"
+                      />
+                      {selected.platform || "—"}
+                    </div>,
+                  ],
                   ["Ad Account Name", selected.adAccountName],
                   ["Monthly Budget", `$${Number(selected.monthlyBudget || 0).toFixed(2)}`],
                   ["Product Type", selected.productType],
