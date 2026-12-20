@@ -1,985 +1,2156 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useAuth } from "@/app/Component/Auth/AuthProvider";
-import { Calendar, Search, Loader2, Mail, Folder, Layout, Plus, Menu, X, Shield, LogOut, FileText, ArrowUpDown, Eye, EyeOff } from "lucide-react";
+/* eslint-disable react-hooks/set-state-in-effect */
+// React Query owns server state; the small effects below only debounce the
+// search box and reset pagination when a filter changes (same pattern as the
+// other dashboard pages).
+
+import { useEffect, useRef, useState } from "react";
+import { useQuery, useQueryClient, keepPreviousData } from "@tanstack/react-query";
 import Swal from "sweetalert2";
-import { formatDate } from "@/lib/dateFormat";
+import {
+  AlertCircle,
+  BadgeCheck,
+  CheckCircle2,
+  ChevronRight,
+  Copy,
+  Eye,
+  FileImage,
+  Hourglass,
+  Inbox,
+  Info,
+  Landmark,
+  Loader2,
+  Plus,
+  RefreshCw,
+  RotateCcw,
+  Search,
+  Wallet,
+  X,
+  XCircle,
+} from "lucide-react";
+import { useAuth } from "@/app/Component/Auth/AuthProvider";
+import ModalFrame from "@/app/Component/ModalFrame";
+import Pagination from "@/app/Component/Pagination";
+import RefundProofModal from "@/app/Component/RefundProofModal";
+import useSSE from "@/app/Component/Hooks/useSSE";
+import { authJson } from "@/lib/authFetch";
+import { formatDate, formatDateTime, formatTime } from "@/lib/dateFormat";
+import {
+  MAX_REFUND_REASON_LENGTH,
+  REFUND_REASON_OPTIONS,
+  REFUND_STATUS_LABELS,
+  REFUND_TYPES,
+  REFUND_TYPE_LABELS,
+  expandRefundStatusFilter,
+  parseRefundAmount,
+  roundMoney,
+  toCents,
+} from "@/lib/refundConstants";
 
-const PAGE_SIZE = 20;
+const PAGE_SIZE = 10;
+const PENDING_STATUSES = new Set(expandRefundStatusFilter("pending") || []);
 
-// Local formatMoney function (separate from any imports to avoid conflicts)
-function formatMoney(val) {
-  const n = Number(val || 0);
+const STATUS_TABS = [
+  { key: "all", label: "All" },
+  { key: "pending", label: "Pending" },
+  { key: "approved", label: "Approved" },
+  { key: "rejected", label: "Rejected" },
+];
+
+const STATUS_STYLES = {
+  pending: "bg-amber-50 text-amber-700 ring-amber-200",
+  under_review: "bg-sky-50 text-sky-700 ring-sky-200",
+  in_review: "bg-sky-50 text-sky-700 ring-sky-200",
+  approved: "bg-emerald-50 text-emerald-700 ring-emerald-200",
+  rejected: "bg-rose-50 text-rose-700 ring-rose-200",
+};
+
+const STATUS_DOTS = {
+  pending: "bg-amber-500",
+  under_review: "bg-sky-500",
+  in_review: "bg-sky-500",
+  approved: "bg-emerald-500",
+  rejected: "bg-rose-500",
+};
+
+const FILTER_HEADINGS = {
+  all: "All refund requests",
+  pending: "Pending refund requests",
+  approved: "Approved refund requests",
+  rejected: "Rejected refund requests",
+};
+
+function formatMoney(value) {
+  const n = Number(value || 0);
   if (!Number.isFinite(n)) return "0.00";
   return n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 
-function SkeletonCard() {
-  return (
-    <article className="p-4 rounded-xl bg-slate-50/50 shadow-sm sm:p-5 lg:p-6">
-      <div className="h-6 w-28 rounded bg-slate-200" />
-      <div className="h-4 w-16 rounded bg-slate-200" />
-      <div className="h-3 w-16 rounded bg-slate-200" />
-    </article>
-  );
+function formatBytes(bytes) {
+  const value = Number(bytes || 0);
+  if (!Number.isFinite(value) || value <= 0) return "";
+  if (value < 1024) return `${value} B`;
+  if (value < 1024 * 1024) return `${(value / 1024).toFixed(1)} KB`;
+  return `${(value / (1024 * 1024)).toFixed(2)} MB`;
 }
 
-function SkeletonRow() {
-  return (
-    <tr className="animate-pulse">
-      <td className="px-4 py-3 sm:px-6 sm:py-3.5"><div className="h-3 w-24 rounded bg-slate-200" /></td>
-      <td className="px-4 py-3 sm:px-6 sm:py-3.5"><div className="h-3 w-32 rounded bg-slate-200" /></td>
-      <td className="px-4 py-3 sm:px-6 sm:py-3.5"><div className="h-3 w-16 rounded bg-slate-200" /></td>
-      <td className="px-4 py-3 text-right sm:px-6 sm:py-3.5"><div className="ml-auto h-4 w-16 rounded bg-slate-200" /></td>
-      <td className="px-4 py-3 text-right sm:px-6 sm:py-3.5"><div className="ml-auto h-4 w-16 rounded bg-slate-200" /></td>
-      <td className="px-4 py-3 sm:px-6 sm:py-3.5"><div className="h-3 w-24 rounded bg-slate-200" /></td>
-      <td className="px-4 py-3 sm:px-6 sm:py-3.5"><div className="h-3 w-16 rounded bg-slate-200" /></td>
-    </tr>
-  );
+function isPendingStatus(status) {
+  return PENDING_STATUSES.has(status);
 }
 
-function StatusBadge({ status }) {
-  const statusMap = {
-    pending: { bg: "bg-orange-100", text: "orange-600", label: "Pending" },
-    in_review: { bg: "bg-orange-100", text: "orange-600", label: "In Review" },
-    approved: { bg: "bg-emerald-100", text: "emerald-600", label: "Refunded" },
-    rejected: { bg: "bg-red-100", text: "red-600", label: "Rejected" },
-    completed: { bg: "bg-emerald-100", text: "emerald-600", label: "Completed" },
-    processing: { bg: "bg-orange-100", text: "orange-600", label: "Processing" },
+function statusLabel(status, fallback) {
+  return REFUND_STATUS_LABELS[status] || fallback || status || "Unknown";
+}
+
+function createIdempotencyKey() {
+  try {
+    if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+      return crypto.randomUUID();
+    }
+  } catch {
+    /* fall through to timestamp-based key */
+  }
+  return `refund-${Date.now()}-${Math.random().toString(36).slice(2, 12)}`;
+}
+
+function maskTail(value) {
+  const text = String(value || "").trim();
+  if (!text) return "";
+  if (text.length <= 4) return text;
+  return `••••${text.slice(-4)}`;
+}
+
+function describeUserAccount(account) {
+  const isMobile =
+    account?.type === "mobile-banking" || Boolean(account?.walletName && !account?.bankName);
+  const name = isMobile
+    ? account?.walletName || account?.bankName || "Mobile banking"
+    : account?.bankName || account?.walletName || "Bank account";
+  const number = isMobile
+    ? account?.walletNo || account?.accountNumber || ""
+    : account?.accountNumber || account?.walletNo || "";
+  return {
+    id: String(account?._id ?? ""),
+    isMobile,
+    kindLabel: isMobile ? "Mobile Banking" : "Bank Account",
+    name,
+    holder: account?.accountName || "",
+    number: String(number || ""),
+    branch: account?.branch || "",
+    referenceId: account?.referenceId || "",
   };
+}
 
-  const s = statusMap[status] || { bg: "bg-slate-100", text: "slate-600", label: status || "Unknown" };
+function destinationName(destination) {
+  if (!destination) return "";
+  return destination.walletName || destination.bankName || destination.accountName || "";
+}
+
+function destinationSubtitle(destination) {
+  if (!destination) return "";
+  const parts = [];
+  if (destination.accountName) parts.push(destination.accountName);
+  const number = destination.walletNo || destination.accountNumber;
+  if (number) parts.push(number);
+  if (destination.branch) parts.push(destination.branch);
+  return parts.join(" · ");
+}
+
+function refundDestinationLabel(refund) {
+  const destination = refund?.destination || refund?.bankDetails;
+  if (destination && destinationName(destination)) return destinationName(destination);
+  if (refund?.type === REFUND_TYPES.ONE_DEPOSIT) {
+    return refund?.depositDetails?.paymentMethod || "Deposit refund";
+  }
+  return refund?.paymentMethod || "—";
+}
+
+function StatusBadge({ status, label }) {
+  const tone = STATUS_STYLES[status] || "bg-slate-100 text-slate-600 ring-slate-200";
+  const dot = STATUS_DOTS[status] || "bg-slate-400";
   return (
-    <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-semibold ${s.bg} text-${s.text}`}>
-      {s.label}
+    <span
+      className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-semibold ring-1 ring-inset ${tone}`}
+    >
+      <span className={`h-1.5 w-1.5 rounded-full ${dot}`} aria-hidden="true" />
+      {label || statusLabel(status)}
     </span>
   );
 }
 
-export default function RefundsPage() {
-  const { user, loading: authLoading } = useAuth();
-  const queryClient = useQueryClient();
-  const uid = user?.uid;
+function TypeBadge({ type, label }) {
+  const isDeposit = type === REFUND_TYPES.ONE_DEPOSIT;
+  return (
+    <span
+      className={`inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-semibold ring-1 ring-inset ${
+        isDeposit
+          ? "bg-violet-50 text-violet-700 ring-violet-200"
+          : "bg-orange-50 text-orange-700 ring-orange-200"
+      }`}
+    >
+      {label || REFUND_TYPE_LABELS[type] || type || "Refund"}
+    </span>
+  );
+}
 
-  const [page, setPage] = useState(1);
-  const [modalOpen, setModalOpen] = useState(false);
-  const [modalType, setModalType] = useState("wallet_balance"); // "wallet_balance" | "one_deposit"
-  const [form, setForm] = useState({
-    amount: "",
-    reason: "refund_dropdown_1",
-    sendToBank: null,
-    accountHolderName: "",
-    accountNumber: "",
-    branchName: "",
-    note: "",
-    selectedDeposit: null,
-    type: "wallet_balance", // "wallet_balance" | "one_deposit"
-  });
-  const [formSubmitting, setFormSubmitting] = useState(false);
+function StatCard({ label, value, hint, icon: Icon, tone = "slate", loading = false, prominent = false }) {
+  const tones = {
+    slate: { chip: "bg-slate-100 text-slate-600", value: "text-slate-900" },
+    orange: { chip: "bg-orange-100 text-orange-600", value: "text-orange-600" },
+    amber: { chip: "bg-amber-100 text-amber-600", value: "text-amber-600" },
+    emerald: { chip: "bg-emerald-100 text-emerald-600", value: "text-emerald-600" },
+  };
+  const palette = tones[tone] || tones.slate;
+  return (
+    <article
+      className={`min-w-0 rounded-2xl border p-3.5 shadow-sm sm:p-4 lg:p-5 ${
+        prominent
+          ? "border-orange-200 bg-gradient-to-br from-orange-50 via-white to-rose-50 ring-1 ring-orange-100"
+          : "border-orange-100/80 bg-white"
+      }`}
+    >
+      <div className="flex items-start justify-between gap-2">
+        <div className="min-w-0">
+          <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 sm:text-xs">
+            {label}
+          </p>
+          {loading ? (
+            <div className="mt-2 h-7 w-24 animate-pulse rounded bg-slate-200" aria-hidden="true" />
+          ) : (
+            <p className={`mt-1.5 text-2xl font-bold tabular-nums tracking-tight sm:text-[28px] ${palette.value}`}>
+              {value}
+            </p>
+          )}
+        </div>
+        <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${palette.chip}`} aria-hidden="true">
+          <Icon size={18} />
+        </span>
+      </div>
+      {loading ? (
+        <div className="mt-2 h-4 w-32 animate-pulse rounded bg-slate-100" aria-hidden="true" />
+      ) : (
+        <p className="mt-2 text-xs text-slate-500">{hint}</p>
+      )}
+    </article>
+  );
+}
+
+function DetailField({ label, children, mono = false }) {
+  const empty = children === undefined || children === null || children === "";
+  return (
+    <div className="min-w-0">
+      <dt className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">{label}</dt>
+      <dd
+        className={`mt-0.5 break-words text-[13px] text-slate-800 ${
+          mono ? "font-mono text-xs text-slate-600" : ""
+        }`}
+      >
+        {empty ? "—" : children}
+      </dd>
+    </div>
+  );
+}
+
+function FieldError({ id, message }) {
+  if (!message) return null;
+  return (
+    <p id={id} role="alert" className="mt-1 flex items-start gap-1 text-[11px] font-medium text-rose-600">
+      <AlertCircle size={12} className="mt-0.5 shrink-0" aria-hidden="true" />
+      <span>{message}</span>
+    </p>
+  );
+}
+
+const inputClass = (hasError) =>
+  `min-h-[42px] w-full rounded-xl border bg-white px-3 py-2 text-sm text-slate-800 outline-none transition placeholder:text-slate-400 focus:border-orange-500 focus:ring-2 focus:ring-orange-500/15 ${
+    hasError ? "border-rose-300" : "border-slate-200 hover:border-slate-300"
+  }`;
+
+// ---------------------------------------------------------------------------
+// Request a Refund modal
+// ---------------------------------------------------------------------------
+
+function RequestRefundModal({
+  user,
+  summary,
+  onClose,
+  onSubmitted,
+  bankAccountsQuery,
+  depositsQuery,
+  claimedDepositIds,
+}) {
+  const [activeTab, setActiveTab] = useState(REFUND_TYPES.WALLET_BALANCE);
+  const [amountInput, setAmountInput] = useState("");
+  const [reasonChoice, setReasonChoice] = useState("");
+  const [otherReason, setOtherReason] = useState("");
+  const [bankAccountId, setBankAccountId] = useState("");
+  const [selectedDepositId, setSelectedDepositId] = useState("");
+  const [fieldErrors, setFieldErrors] = useState({});
   const [formError, setFormError] = useState("");
-  const [reviewStep, setReviewStep] = useState(false);
-  const [selectedRefund, setSelectedRefund] = useState(null);
+  const [submitting, setSubmitting] = useState(false);
+  // One key per modal session: retries replay the same request instead of
+  // creating a duplicate claim, while reopening the modal starts fresh.
+  const [idempotencyKey] = useState(createIdempotencyKey);
+  const submitLockRef = useRef(false);
 
-  const [toolbarState, setToolbarState] = useState({
-    filterTab: "all",
-    search: "",
-    dateFrom: "",
-    dateTo: "",
-  });
+  const availableRefundAmount = summary ? roundMoney(summary.availableRefundAmount ?? 0) : 0;
+  const walletBalance = summary ? roundMoney(summary.walletBalance ?? 0) : 0;
+  const pendingRefundAmount = summary ? roundMoney(summary.pendingRefundAmount ?? 0) : 0;
 
-  // Load user dashboard data
-  const dashboardQuery = useQuery({
-    queryKey: ["user", "dashboard", uid],
-    queryFn: async () => {
-      if (!uid) return null;
-      const res = await fetch(`/api/user/dashboard?uid=${encodeURIComponent(uid)}`);
-      const data = await res.json();
-      if (!data.success) throw new Error("Failed to load dashboard");
-      return data.dashboard;
-    },
-    enabled: Boolean(uid),
-  });
+  const accounts = (bankAccountsQuery?.data || []).map(describeUserAccount);
+  const selectedAccount = accounts.find((account) => account.id === bankAccountId) || null;
 
-  // Load bank accounts for refund modal
-  const bankAccountsQuery = useQuery({
-    queryKey: ["user", "bank-accounts", uid],
-    queryFn: async () => {
-      if (!uid) return [];
-      const res = await fetch(`/api/user/bank-accounts?uid=${encodeURIComponent(uid)}`);
-      const data = await res.json();
-      if (data.success) return data.accounts || [];
-      return [];
-    },
-    enabled: Boolean(uid),
-  });
+  const eligibleDeposits = (depositsQuery?.data || [])
+    .map((deposit) => {
+      const id = String(deposit._id ?? "");
+      return {
+        ...deposit,
+        id,
+        refundable: roundMoney(deposit.creditedUSD ?? deposit.amount ?? 0),
+        alreadyClaimed: claimedDepositIds?.has(id) || false,
+      };
+    })
+    .filter((deposit) => deposit.status === "approved" && deposit.refundable > 0);
+  const selectedDeposit =
+    eligibleDeposits.find((deposit) => deposit.id === selectedDepositId) || null;
 
-  // Load user's deposits for one deposit refund tab
-  const depositsQuery = useQuery({
-    queryKey: ["user", "deposits", uid],
-    queryFn: async () => {
-      if (!uid) return [];
-      const res = await fetch(`/api/user/deposit?uid=${encodeURIComponent(uid)}`);
-      const data = await res.json();
-      if (data.success) return data.deposits || [];
-      return [];
-    },
-    enabled: Boolean(uid),
-  });
-
-  // Load refund summary
-  const summaryQuery = useQuery({
-    queryKey: ["user", "refunds-summary", uid],
-    queryFn: async () => {
-      if (!uid) return null;
-      const res = await fetch(`/api/user/refunds/summary?uid=${encodeURIComponent(uid)}`);
-      const data = await res.json();
-      if (!res.ok || !data.success) throw new Error(data.message || "Failed to load refund summary");
-      return data;
-    },
-    enabled: Boolean(uid),
-  });
-
-  // Load refund history from the refunds collection
-  const refundsQuery = useQuery({
-    queryKey: ["user", "refunds-list", uid, page, toolbarState.filterTab, toolbarState.search],
-    queryFn: async () => {
-      if (!uid) return { logs: [], total: 0, page, totalPages: 1 };
-      const params = new URLSearchParams({
-        uid,
-        page: String(page),
-        limit: String(PAGE_SIZE),
-      });
-      if (toolbarState.filterTab && toolbarState.filterTab !== "all") {
-        params.set("status", toolbarState.filterTab);
-      }
-      if (toolbarState.search) {
-        params.set("search", toolbarState.search);
-      }
-      const res = await fetch(`/api/user/refunds?${params}`);
-      const data = await res.json();
-      if (!res.ok || !data.success) throw new Error(data.message || "Failed to load refunds");
-      return data;
-    },
-    enabled: Boolean(uid),
-    refetchInterval: false,
-  });
-
-  useEffect(() => {
-    // Sync summary and refunds on mount
-  }, [summaryQuery.data, refundsQuery.data]);
-
-  const dashboard = dashboardQuery.data;
-  const availableBalance = dashboard ? dashboard.availableBalance : 0;
-  const isLoading = dashboardQuery.isLoading || summaryQuery.isLoading || refundsQuery.isLoading;
-
-  // Summary data from API
-  const summary = summaryQuery.data || {};
-  const pending = summary.pending || 0;
-  const approved = summary.approved || 0;
-  const rejected = summary.rejected || 0;
-  const totalRefunds = summary.totalRefunds || 0;
-  const availableToRefund = summary.availableBalance || availableBalance;
-  const totalPendingAmount = summary.totalPendingAmount || 0;
-  const totalSentToBank = summary.totalSentToBank || 0;
-  const totalBackToWallet = summary.totalBackToWallet || 0;
-
-  const fmt = (v) => `$${formatMoney(v)}`;
-
-  // Open modal
-  const openModal = (type) => {
-    setModalType(type);
-    setModalOpen(true);
-    let initialReason = "";
-    if (type === "wallet_balance") {
-      initialReason = "refund_dropdown_1";
-    } else if (type === "one_deposit") {
-      initialReason = "Refund for deposit";
-    }
-    setForm({
-      amount: "",
-      reason: initialReason,
-      sendToBank: null,
-      accountHolderName: "",
-      accountNumber: "",
-      branchName: "",
-      note: "",
-      selectedDeposit: null,
-      type: type,
+  const clearFieldError = (key) => {
+    setFieldErrors((prev) => {
+      if (!(key in prev)) return prev;
+      const next = { ...prev };
+      delete next[key];
+      return next;
     });
+  };
+
+  const switchTab = (nextTab) => {
+    if (submitting || nextTab === activeTab) return;
+    if (!Object.values(REFUND_TYPES).includes(nextTab)) return;
+    setActiveTab(nextTab);
+    setSelectedDepositId("");
+    setAmountInput("");
+    setFieldErrors({});
     setFormError("");
-    setReviewStep(false);
-    setSelectedRefund(null);
   };
 
-  // Close modal
-  const closeModal = () => {
-    setModalOpen(false);
+  const handleTabKeyDown = (event) => {
+    if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+    event.preventDefault();
+    const nextTab =
+      activeTab === REFUND_TYPES.WALLET_BALANCE
+        ? REFUND_TYPES.ONE_DEPOSIT
+        : REFUND_TYPES.WALLET_BALANCE;
+    switchTab(nextTab);
+    window.setTimeout(() => {
+      document
+        .getElementById(
+          nextTab === REFUND_TYPES.WALLET_BALANCE ? "refund-tab-wallet" : "refund-tab-deposit"
+        )
+        ?.focus();
+    }, 0);
   };
 
-  // Handle form input changes
-  const handleInputChange = (e) => {
-    const { name, value } = e.target;
-    setForm((prev) => ({ ...prev, [name]: value }));
-  };
-
-  // Set reason from dropdown
-  const setReason = (reason) => {
-    setForm((prev) => ({ ...prev, reason }));
-  };
-
-  // Validate form
-  const validateForm = () => {
-    let errors = [];
-
-    if (!form.amount || Number(form.amount) <= 0) {
-      errors.push("Amount is required and must be greater than 0");
-    }
-
-    if (form.type === "wallet_balance") {
-      if (!form.sendToBank) {
-        errors.push("Please select a bank account");
-      }
-      if (!form.accountHolderName) {
-        errors.push("Account holder name is required");
-      }
-      if (!form.accountNumber) {
-        errors.push("Account number is required");
-      }
-    }
-
-    if (form.reason?.trim().length === 0) {
-      errors.push("Reason is required");
-    }
-
-    setFormError(errors.join(". "));
-    return errors.length === 0;
-  };
-
-  // Submit refund request
-  const submitRefundRequest = async () => {
-    setFormSubmitting(true);
+  const handleAmountChange = (value) => {
+    setAmountInput(value);
+    clearFieldError("amount");
     setFormError("");
+  };
+
+  const handleMaxAmount = () => {
+    if (availableRefundAmount <= 0) return;
+    handleAmountChange(availableRefundAmount.toFixed(2));
+  };
+
+  const handleReasonChange = (value) => {
+    setReasonChoice(value);
+    clearFieldError("reason");
+    if (value !== "other") clearFieldError("otherReason");
+    setFormError("");
+  };
+
+  const handleDepositChange = (value) => {
+    setSelectedDepositId(value);
+    const deposit = eligibleDeposits.find((item) => item.id === value);
+    setAmountInput(deposit ? deposit.refundable.toFixed(2) : "");
+    clearFieldError("depositId");
+    clearFieldError("amount");
+    setFormError("");
+  };
+
+  const validate = () => {
+    const errors = {};
+    const availableCents = toCents(availableRefundAmount);
+
+    if (activeTab === REFUND_TYPES.WALLET_BALANCE) {
+      const check = parseRefundAmount(amountInput);
+      if (!check.ok) {
+        errors.amount = check.message;
+      } else if (check.cents > availableCents) {
+        errors.amount = `Amount exceeds your available refund amount of $${formatMoney(availableRefundAmount)}.`;
+      }
+      if (!bankAccountId) {
+        errors.bankAccountId = "Please select a refund destination account.";
+      }
+    } else {
+      if (!selectedDepositId) {
+        errors.depositId = "Please select an approved deposit to refund.";
+      } else if (!selectedDeposit) {
+        errors.depositId = "The selected deposit is no longer eligible for a refund.";
+      } else if (selectedDeposit.alreadyClaimed) {
+        errors.depositId = "A refund request for this deposit already exists.";
+      } else {
+        const check = parseRefundAmount(amountInput);
+        if (!check.ok) {
+          errors.amount = check.message;
+        } else if (check.cents !== toCents(selectedDeposit.refundable)) {
+          errors.amount = "The refund amount must match the selected deposit's refundable amount.";
+        } else if (check.cents > availableCents) {
+          errors.amount = `This deposit refund of $${formatMoney(selectedDeposit.refundable)} exceeds your available refund amount of $${formatMoney(availableRefundAmount)}.`;
+        }
+      }
+    }
+
+    if (!reasonChoice) {
+      errors.reason = "Please select a reason for this refund.";
+    } else if (reasonChoice === "other") {
+      const text = otherReason.trim();
+      if (!text) {
+        errors.otherReason = "Please describe the reason for this refund.";
+      } else if (text.length > MAX_REFUND_REASON_LENGTH) {
+        errors.otherReason = `Reason must be ${MAX_REFUND_REASON_LENGTH} characters or fewer.`;
+      }
+    }
+
+    return errors;
+  };
+
+  const handleSubmit = async (event) => {
+    event.preventDefault();
+    if (submitLockRef.current || submitting) return;
+
+    if (!summary) {
+      setFormError("Your refund summary is not available yet. Please close this dialog and try again.");
+      return;
+    }
+
+    const errors = validate();
+    if (Object.keys(errors).length > 0) {
+      setFieldErrors(errors);
+      setFormError("Please review the highlighted fields before submitting.");
+      const focusOrder = [
+        ["amount", "refund-amount-input"],
+        ["depositId", "refund-deposit-select"],
+        ["bankAccountId", "refund-bank-account"],
+        ["reason", "refund-reason"],
+        ["otherReason", "refund-other-reason"],
+      ];
+      const first = focusOrder.find(([key]) => errors[key]);
+      if (first) {
+        window.setTimeout(() => document.getElementById(first[1])?.focus(), 50);
+      }
+      return;
+    }
+
+    submitLockRef.current = true;
+    setSubmitting(true);
+    setFormError("");
+
+    const reason = reasonChoice === "other" ? otherReason.trim() : reasonChoice;
+    const payload = {
+      type: activeTab,
+      amount: amountInput.trim(),
+      reason,
+      idempotencyKey,
+      bankAccountId: bankAccountId || null,
+      ...(activeTab === REFUND_TYPES.ONE_DEPOSIT ? { depositId: selectedDepositId } : {}),
+    };
 
     try {
-      const amount = Number(form.amount);
-      if (!amount || amount <= 0) {
-        setFormError("Amount is required and must be greater than 0");
-        setFormSubmitting(false);
-        return;
+      const { ok, data, status } = await authJson(
+        "/api/user/refunds",
+        { method: "POST", body: JSON.stringify(payload) },
+        user
+      );
+      if (!ok || !data?.success) {
+        const error = new Error(data?.message || "Failed to submit the refund request.");
+        error.status = status;
+        error.code = data?.code;
+        throw error;
       }
 
-      // For wallet_balance type, validate against available balance
-      if (form.type === "wallet_balance") {
-        if (!form.sendToBank) {
-          setFormError("Please select a bank account");
-          setFormSubmitting(false);
-          return;
-        }
-        if (!form.accountHolderName) {
-          setFormError("Account holder name is required");
-          setFormSubmitting(false);
-          return;
-        }
-        if (!form.accountNumber) {
-          setFormError("Account number is required");
-          setFormSubmitting(false);
-          return;
-        }
-        if (amount > availableToRefund) {
-          setFormError(`Refund amount exceeds available balance of ${fmt(availableToRefund)}`);
-          setFormSubmitting(false);
-          return;
-        }
-      }
+      const refund = data.refund || {};
+      const replayed = Boolean(data.replayed);
+      const requestId = refund.requestId || "";
+      const amountLabel = `$${formatMoney(refund.amount ?? amountInput)}`;
 
-      // For one_deposit type, validate deposit
-      if (form.type === "one_deposit") {
-        if (!form.selectedDeposit) {
-          setFormError("Please select a deposit transaction");
-          setFormSubmitting(false);
-          return;
-        }
-        // Could add additional validation for deposit refund eligibility
-      }
+      // Parent closes this modal, refreshes data and shows the inline notice.
+      onSubmitted({ refund, replayed });
 
-      const res = await fetch(`/api/user/refunds`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          uid: user?.uid,
-          email: user?.email,
-          amount: form.amount,
-          type: form.type,
-          bankAccountId: form.sendToBank || null,
-          depositId: form.selectedDeposit || null,
-          reason: form.reason,
-        }),
+      await Swal.fire({
+        icon: "success",
+        title: replayed ? "Request already submitted" : "Refund request submitted",
+        text: `${replayed ? "We found your existing refund request." : "Your refund request was submitted successfully."}${
+          requestId ? ` Request ID: ${requestId}.` : ""
+        } Amount: ${amountLabel}. Status: Pending review.`,
+        confirmButtonColor: "#ea580c",
       });
-
-      const data = await res.json();
-      if (!res.ok || !data.success) throw new Error(data.message || "Failed to submit refund request");
-
-      Swal.fire("Request submitted", "Your refund request has been submitted for review.", "success");
-      closeModal();
-      queryClient.invalidateQueries({ queryKey: ["user", "refunds-list"] });
-      queryClient.invalidateQueries({ queryKey: ["user", "refunds-summary"] });
-    } catch (err) {
-      Swal.fire("Error", err.message || "Failed to submit refund request", "error");
-    } finally {
-      setFormSubmitting(false);
+    } catch (error) {
+      submitLockRef.current = false;
+      setSubmitting(false);
+      setFormError(error?.message || "Failed to submit the refund request. Please try again.");
     }
   };
 
-  // Open review step
-  const openReviewStep = (refund) => {
-    setSelectedRefund(refund);
-    setReviewStep(true);
+  const requestClose = () => {
+    if (submitting) return;
+    onClose();
   };
 
-  // Complete review (submit final)
-  const completeReview = async () => {
-    if (!selectedRefund) return;
-    setReviewStep(false);
-    setSelectedRefund(null);
-    Swal.fire("Under review", "Your refund request is now under review by the admin team.", "info");
-  };
-
-  // Cancel review
-  const cancelReview = () => {
-    setReviewStep(false);
-    setSelectedRefund(null);
-  };
-
-  if (authLoading) {
-    return <div className="py-10 font-medium text-slate-600">Loading refunds...</div>;
-  }
-
-  if (!user) {
-    return null;
-  }
+  const walletTab = activeTab === REFUND_TYPES.WALLET_BALANCE;
+  const amountError = fieldErrors.amount || "";
+  const depositExceedsAvailable =
+    !walletTab &&
+    selectedDeposit &&
+    toCents(selectedDeposit.refundable) > toCents(availableRefundAmount);
 
   return (
-    <div className="min-w-0 space-y-5 sm:space-y-6">
-      {/* Summary Cards */}
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4 lg:gap-5">
-        <Card className="orange-card">
-          <div className="p-4">
-            <div className="flex items-start justify-between">
-              <div>
-                <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">Available to refund</p>
-                <p className="mt-1 text-2xl font-bold text-slate-900">{fmt(availableToRefund)}</p>
-              </div>
-              <div className="h-6 w-6 rounded-lg bg-orange-50 flex items-center justify-center">
-                <Plus className="h-4 w-4 text-orange-600" />
-              </div>
-            </div>
-            <p className="mt-2 text-xs text-slate-500">Current wallet balance available for refunds</p>
-          </div>
-        </Card>
+    <ModalFrame
+      onClose={requestClose}
+      closeDisabled={submitting}
+      labelledBy="request-refund-title"
+      className="max-w-2xl"
+      initialFocusSelector="#refund-amount-input"
+    >
+      <header className="flex items-center justify-between gap-3 border-b border-slate-100 px-5 py-4">
+        <div className="min-w-0">
+          <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-orange-600">
+            Refund Request
+          </p>
+          <h2 id="request-refund-title" className="mt-0.5 text-lg font-bold text-slate-900">
+            Request a Refund
+          </h2>
+          <p className="mt-0.5 text-xs text-slate-500">
+            Submit a claim for review. Your wallet balance is only deducted after admin approval.
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={requestClose}
+          disabled={submitting}
+          aria-label="Close refund request dialog"
+          className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-500 transition hover:bg-slate-50 hover:text-slate-800 disabled:opacity-50"
+        >
+          <X size={16} aria-hidden="true" />
+        </button>
+      </header>
 
-        <Card className="orange-card">
-          <div className="p-4">
-            <div className="flex items-start justify-between">
-              <div>
-                <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">In review</p>
-                <p className="mt-1 text-2xl font-bold text-orange-600">{fmt(totalPendingAmount)}</p>
-                <p className="mt-1 text-xs text-slate-500">{pending} requests</p>
-              </div>
-              <div className="h-6 w-6 rounded-lg bg-orange-50 flex items-center justify-center">
-                <Clock className="h-4 w-4 text-orange-600" />
-              </div>
-            </div>
-            <p className="mt-2 text-xs text-slate-500">Total amount pending review</p>
-          </div>
-        </Card>
-
-        <Card className="orange-card">
-          <div className="p-4">
-            <div className="flex items-start justify-between">
-              <div>
-                <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">Sent to your bank</p>
-                <p className="mt-1 text-2xl font-bold text-emerald-600">{fmt(totalSentToBank)}</p>
-                <p className="mt-1 text-xs text-slate-500">{approved} processed</p>
-              </div>
-              <div className="h-6 w-6 rounded-lg bg-emerald-50 flex items-center justify-center">
-                <ArrowUpDown className="h-4 w-4 text-emerald-600" />
-              </div>
-            </div>
-            <p className="mt-2 text-xs text-slate-500">Total amount sent to bank accounts</p>
-          </div>
-        </Card>
-
-        <Card className="orange-card">
-          <div className="p-4">
-            <div className="flex items-start justify-between">
-              <div>
-                <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">Back to your wallet</p>
-                <p className="mt-1 text-2xl font-bold text-emerald-600">{fmt(totalBackToWallet)}</p>
-                <p className="mt-1 text-xs text-slate-500">${rejected > 0 ? `${rejected} rejected` : "N/A"}</p>
-              </div>
-              <div className="h-6 w-6 rounded-lg bg-emerald-50 flex items-center justify-center">
-                <Check className="h-4 w-4 text-emerald-600" />
-              </div>
-            </div>
-            <p className="mt-2 text-xs text-slate-500">Total amount returned to users' wallets</p>
-          </div>
-        </Card>
-      </div>
-
-      {/* Toolbar */}
-      <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
-        <div className="flex flex-col sm:flex-row gap-4 sm:gap-6">
-          {/* Filter Tabs: All, Refunded, Rejected */}
-          <div className="flex flex-wrap gap-2">
-            <button
-              key="all"
-              onClick={() => setToolbarState((t) => ({ ...t, filterTab: "all" }))}
-              className={`rounded-xl border border-slate-200 bg-${toolbarState.filterTab === "all" ? "orange-50" : "white"} px-4 py-2 text-sm font-medium text-slate-600 transition-colors hover:bg-slate-50 ${toolbarState.filterTab === "all" ? "text-orange-600" : ""} ${toolbarState.filterTab === "all" ? "border-orange-200" : ""}`}
-            >
-              All <span className={toolbarState.filterTab === "all" ? "text-orange-600" : "text-slate-400"}>({totalRefunds})</span>
-            </button>
-            <button
-              key="refunded"
-              onClick={() => setToolbarState((t) => ({ ...t, filterTab: "approved" }))}
-              className={`rounded-xl border border-slate-200 bg-${toolbarState.filterTab === "approved" ? "orange-50" : "white"} px-4 py-2 text-sm font-medium text-slate-600 transition-colors hover:bg-slate-50 ${toolbarState.filterTab === "approved" ? "text-orange-600" : ""} ${toolbarState.filterTab === "approved" ? "border-orange-200" : ""}`}
-            >
-              Refunded <span className={toolbarState.filterTab === "approved" ? "text-orange-600" : "text-slate-400"}>({approved})</span>
-            </button>
-            <button
-              key="rejected"
-              onClick={() => setToolbarState((t) => ({ ...t, filterTab: "rejected" }))}
-              className={`rounded-xl border border-slate-200 bg-${toolbarState.filterTab === "rejected" ? "orange-50" : "white"} px-4 py-2 text-sm font-medium text-slate-600 transition-colors hover:bg-slate-50 ${toolbarState.filterTab === "rejected" ? "text-orange-600" : ""} ${toolbarState.filterTab === "rejected" ? "border-orange-200" : ""}`}
-            >
-              Rejected <span className={toolbarState.filterTab === "rejected" ? "text-orange-600" : "text-slate-400"}>({rejected})</span>
-            </button>
-          </div>
-
-          {/* Search field: Reference, Bank, Account */}
-          <div className="flex items-center gap-2 w-full sm:w-auto">
-            <Search className="h-4 w-4 text-slate-400" />
-            <input
-              type="text"
-              placeholder="Search Reference, Bank, Account"
-              value={toolbarState.search}
-              onChange={(e) => setToolbarState((t) => ({ ...t, search: e.target.value }))}
-              className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-orange-500/30 focus:border-orange-500 sm:px-4"
-            />
-          </div>
-
-          {/* Date filter: All time */}
-          <div className="flex items-center gap-2 sm:mr-6">
-            <Calendar className="h-4 w-4 text-slate-400" />
-            <span className="text-sm text-slate-500">All time</span>
-            <button
-              type="button"
-              onClick={() => setToolbarState((t) => ({ ...t, dateFrom: "", dateTo: "" }))}
-              className="ml-2 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-200"
-            >
-              Clear
-            </button>
-          </div>
-
-          {/* Advanced filter, Column settings, Export */}
-          <div className="flex items-center gap-2 sm:mr-6">
-            <Layout className="h-4 w-4 text-slate-400" />
-            <span className="text-sm text-slate-500">Advanced filter</span>
-          </div>
-
-          <div className="flex items-center gap-2 sm:mr-6">
-            <Layout className="h-4 w-4 text-slate-400" />
-            <span className="text-sm text-slate-500">Column settings</span>
-          </div>
-
-          <div className="flex items-center gap-2">
-            <FileText className="h-4 w-4 text-slate-400" />
-            <button
-              type="button"
-              onClick={() => Swal.fire("Exported", "Refund history exported successfully.", "success")}
-              className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-200"
-            >
-              Export
-            </button>
-          </div>
-
-          {/* Request a refund button */}
-          <button
-            type="button"
-            onClick={() => openModal("wallet_balance")}
-            className="flex items-center gap-2 rounded-xl bg-gradient-to-r from-orange-600 to-rose-600 px-4 py-1.5 text-sm font-semibold text-white shadow-sm hover:from-orange-700 hover:to-rose-700 transition"
+      <form onSubmit={handleSubmit} noValidate className="flex min-h-0 flex-1 flex-col">
+        <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-5 py-4 sm:px-6">
+          {/* Accessible tabs */}
+          <div
+            role="tablist"
+            aria-label="Refund type"
+            onKeyDown={handleTabKeyDown}
+            className="grid grid-cols-2 gap-1 rounded-xl bg-slate-100 p-1"
           >
-            <Plus className="h-3.5 w-3.5" />
-            Request a refund
-          </button>
-        </div>
-      </div>
-
-      {/* Refund History Table */}
-      <div className="rounded-2xl border border-slate-200 bg-white shadow-sm sm:rounded-3xl">
-        {isLoading ? (
-          <div className="p-8 text-center">
-            <Loader2 className="mx-auto mb-3 h-8 w-8 animate-spin" />
-            <span className="text-slate-500">Loading refund history...</span>
+            {[
+              { key: REFUND_TYPES.WALLET_BALANCE, label: "Wallet Balance", id: "refund-tab-wallet" },
+              { key: REFUND_TYPES.ONE_DEPOSIT, label: "One Deposit", id: "refund-tab-deposit" },
+            ].map((tab) => {
+              const active = activeTab === tab.key;
+              return (
+                <button
+                  key={tab.key}
+                  id={tab.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  aria-controls={active ? "refund-tab-panel" : undefined}
+                  tabIndex={active ? 0 : -1}
+                  onClick={() => switchTab(tab.key)}
+                  className={`min-h-[40px] rounded-lg px-3 py-2 text-xs font-semibold transition sm:text-sm ${
+                    active
+                      ? "bg-white text-orange-600 shadow-sm ring-1 ring-orange-200"
+                      : "text-slate-600 hover:text-slate-900"
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              );
+            })}
           </div>
-        ) : totalRefunds === 0 ? (
-          <div className="p-8 text-center text-slate-500">
-            <p className="text-sm font-medium">No refunds found</p>
-            <p className="mt-1">Try adjusting your filters or request a new refund.</p>
-          </div>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[820px] border-collapse text-sm">
-              <thead>
-                <tr className="border-b border-slate-200 bg-slate-50">
-                  <th className="px-4 py-2.5 text-[10px] font-semibold uppercase tracking-wider text-slate-600">Request ID</th>
-                  <th className="px-4 py-2.5 text-[10px] font-semibold uppercase tracking-wider text-slate-600">Request Date</th>
-                  <th className="px-4 py-2.5 text-[10px] font-semibold uppercase tracking-wider text-slate-600">Type</th>
-                  <th className="px-4 py-2.5 text-right text-[10px] font-semibold uppercase tracking-wider text-slate-600">Amount</th>
-                  <th className="px-4 py-2.5 text-[10px] font-semibold uppercase tracking-wider text-slate-600">Refund To</th>
-                  <th className="px-4 py-2.5 text-[10px] font-semibold uppercase tracking-wider text-slate-600">Reason</th>
-                  <th className="px-4 py-2.5 text-[10px] font-semibold uppercase tracking-wider text-slate-600">Status</th>
-                  <th className="px-4 py-2.5 text-[10px] font-semibold uppercase tracking-wider text-slate-600">Action</th>
-                </tr>
-              </thead>
-              <tbody>
-                {(refundsQuery.data?.logs || []).map((refund) => {
-                  const amount = Number(refund.amount || 0);
-                  const isPositive = amount >= 0;
-                  const typeLabel = refund.type === "wallet_balance" ? "To wallet" : "To bank";
-                  const status = refund.status || "pending";
 
-                  return (
-                    <tr key={refund._id} className="transition hover:bg-slate-50/60">
-                      <td className="px-4 py-3 whitespace-nowrap font-medium text-slate-700">
-                        {refund._id?.substring(0, 8) || "—"}
-                      </td>
-                      <td className="px-4 py-3 text-xs text-slate-500">
-                        {refund.createdAt ? formatDate(refund.createdAt) : "—"}
-                      </td>
-                      <td className="px-4 py-3">
-                        <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-semibold ${refund.type === "wallet_balance" ? "bg-orange-100 text-orange-600" : "bg-emerald-100 text-emerald-600"}`}>
-                          {typeLabel}
-                        </span>
-                      </td>
-                      <td className={`px-4 py-3 text-right font-bold tabular-nums ${isPositive ? "text-emerald-600" : "text-red-600"}`}>
-                        {isPositive ? "+" : "-"}${formatMoney(Math.abs(amount))}
-                      </td>
-                      <td className="px-4 py-3 text-slate-700">
-                        {refund.type === "wallet_balance" && refund.bankAccountId
-                          ? "Bank Account"
-                          : refund.type === "one_deposit" && refund.depositId
-                            ? "Deposit"
-                            : "—"}
-                      </td>
-                      <td className="px-4 py-3 text-sm text-slate-500">
-                        {refund.reason || "—"}
-                      </td>
-                      <td className="px-4 py-3">
-                        <StatusBadge status={status} />
-                      </td>
-                      <td className="px-4 py-3">
-                        <div className="flex gap-1.5">
-                          <Menu className="h-4 w-4 text-slate-400 cursor-pointer" onClick={() => openReviewStep(refund)} />
-                          {status !== "rejected" && status !== "approved" && (
-                            <X className="h-4 w-4 text-red-400 cursor-pointer" onClick={() => Swal.fire("Rejected", "This refund request will be marked as rejected.", "warning")} />
-                          )}
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </div>
+          <div
+            id="refund-tab-panel"
+            role="tabpanel"
+            aria-labelledby={walletTab ? "refund-tab-wallet" : "refund-tab-deposit"}
+            className="space-y-4"
+          >
+            {walletTab ? (
+              <>
+                <div className="rounded-xl border border-orange-100 bg-orange-50/60 px-3.5 py-3 text-xs text-slate-600">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span>
+                      Wallet balance:{" "}
+                      <strong className="font-semibold tabular-nums text-slate-800">
+                        ${formatMoney(walletBalance)}
+                      </strong>
+                      <span className="mx-1.5 text-slate-300">−</span>
+                      Pending claims:{" "}
+                      <strong className="font-semibold tabular-nums text-slate-800">
+                        ${formatMoney(pendingRefundAmount)}
+                      </strong>
+                    </span>
+                    <span className="inline-flex items-center gap-1 rounded-full bg-white px-2.5 py-1 text-[11px] font-bold text-orange-700 ring-1 ring-orange-200">
+                      Available: ${formatMoney(availableRefundAmount)}
+                    </span>
+                  </div>
+                </div>
 
-      {/* Pagination */}
-      {refundsQuery.data && totalRefunds > PAGE_SIZE && (
-        <div className="flex justify-between items-center px-4 py-3 sm:px-6 lg:px-8">
-          <p className="text-xs text-slate-500">Showing {((page - 1) * PAGE_SIZE + 1)}-{Math.min(page * PAGE_SIZE, totalRefunds)} of {totalRefunds} refunds</p>
-          <div className="flex items-center gap-1">
-            <button
-              onClick={() => setPage((p) => Math.max(1, p - 1))}
-              disabled={page <= 1}
-              className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-45"
-            >
-              <svg className="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
-                <path d="M15 18l-6-6L7 8" />
-              </svg>
-              <span className="hidden sm:inline">Previous</span>
-            </button>
-            <button
-              onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-              disabled={page >= totalPages}
-              className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 transition:hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-45"
-            >
-              <svg className="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
-                <path d="M9 18l6-6 6,6" />
-              </svg>
-              <span className="hidden sm:inline">Next</span>
-            </button>
-          </div>
-        </div>
-      )}
+                {availableRefundAmount <= 0 ? (
+                  <div className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-800">
+                    <Info size={14} className="mt-0.5 shrink-0" aria-hidden="true" />
+                    <p>
+                      You have no available refund amount right now. Pending refund claims hold
+                      wallet funds until an admin reviews them.
+                    </p>
+                  </div>
+                ) : null}
 
-      {/* Request a Refund Modal */}
-      <div className="fixed inset-0 z-40 hidden items-center justify-center overflow-y-auto bg-black/40 sm:p-4 lg:p-8">
-        {modalOpen && (
-          <div className="bg-white rounded-3xl border border-slate-200 w-full max-w-md sm:max-w-2xl max-h-[90%] shadow-2xl overflow-y-auto">
-            {/* Modal Header */}
-            <div className="flex items-center justify-between border-b border-slate-200 p-5">
-              <h2 className="text-xl font-bold text-slate-900">
-                {modalType === "wallet_balance" ? "Request a Refund" : "Refund Against Deposit"}
-              </h2>
-              <button
-                type="button"
-                onClick={() => closeModal()}
-                className="text-slate-400 hover:text-slate-600"
-              >
-                <X className="h-5 w-5" />
-              </button>
-            </div>
-
-            {/* Modal Tabs */}
-            <div className="border-b border-slate-200 p-5 mb-6">
-              <button
-                type="button"
-                onClick={() => setModalType("wallet_balance")}
-                className={`text-sm font-medium transition-colors ${
-                  modalType === "wallet_balance" ? "text-orange-600 border-b-2 border-orange-600" : "text-slate-500 hover:text-slate-700 border-b-2 border-transparent"
-                }`}
-              >
-                Wallet balance
-              </button>
-              <button
-                type="button"
-                onClick={() => setModalType("one_deposit")}
-                className={`text-sm font-medium transition-colors ${
-                  modalType === "one_deposit" ? "text-orange-600 border-b-2 border-orange-600" : "text-slate-500 hover:text-slate-700 border-b-2 border-transparent"
-                }`}
-              >
-                One deposit
-              </button>
-            </div>
-
-            {/* Wallet Balance Tab */}
-            {modalType === "wallet_balance" && (
-              <div className="p-6 space-y-5">
                 <div>
-                  <label htmlFor="refund-amount" className="block text-sm font-medium text-slate-700 mb-1.5">
-                    Amount *
-                    <span className="text-slate-400">(Maximum: {fmt(availableToRefund)})</span>
-                  </label>
-                  <div className="flex items-center gap-2">
-                    <input
-                      id="refund-amount"
-                      type="number"
-                      step="0.01"
-                      min="0.01"
-                      value={form.amount}
-                      onChange={(e) => handleInputChange(e)}
-                      name="amount"
-                      className="flex-1 rounded-xl border border-slate-200 px-4 py-3 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-orange-500/30 focus:border-orange-500"
-                      aria-describedby="amount-hint"
-                    />
+                  <div className="mb-1 flex items-center justify-between gap-2">
+                    <label htmlFor="refund-amount-input" className="text-xs font-semibold text-slate-700">
+                      Refund amount <span className="text-rose-500">*</span>
+                    </label>
                     <button
                       type="button"
-                      onClick={() => {
-                        setForm((prev) => ({ ...prev, amount: String(availableToRefund) }));
-                      }}
-                      className="rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-50 transition"
+                      onClick={handleMaxAmount}
+                      disabled={availableRefundAmount <= 0 || submitting}
+                      className="rounded-lg border border-orange-200 bg-white px-2.5 py-1 text-[11px] font-bold text-orange-700 transition hover:bg-orange-50 disabled:cursor-not-allowed disabled:opacity-50"
                     >
-                      Max
+                      Use max (${formatMoney(availableRefundAmount)})
                     </button>
                   </div>
-                  <p id="amount-hint" className="mt-1.5 text-xs text-slate-500">
-                    Minimum: <span className="font-semibold text-slate-700">0.01</span>
-                  </p>
-                </div>
-
-                <div>
-                  <label htmlFor="refund-reason" className="block text-sm font-medium text-slate-700 mb-1.5">
-                    Reason *
-                  </label>
-                  <select
-                    id="refund-reason"
-                    value={form.reason}
-                    onChange={(e) => setReason(e.target.value)}
-                    name="reason"
-                    className="w-full rounded-xl border border-slate-200 px-4 py-3 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-orange-500/30 focus:border-orange-500"
-                  >
-                    <option value="refund_dropdown_1">Select a reason</option>
-                    <option value="service_not_satisfactory">Service not satisfactory</option>
-                    <option value="duplicate_payment">Duplicate payment</option>
-                    <option value="cancel_subscription">Cancel subscription</option>
-                    <option value="other">Other</option>
-                  </select>
-                </div>
-
-                <div>
-                  <label htmlFor="refund-account-holder" className="block text-sm font-medium text-slate-700 mb-1.5">
-                    Account holder name *
-                  </label>
-                  <input
-                    id="refund-account-holder"
-                    type="text"
-                    value={form.accountHolderName}
-                    onChange={(e) => handleInputChange(e)}
-                    name="accountHolderName"
-                    className="w-full rounded-xl border border-slate-200 px-4 py-3 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-orange-500/30 focus:border-orange-500"
-                    placeholder="John Doe"
-                    required
-                  />
-                </div>
-
-                <div>
-                  <label htmlFor="refund-account-number" className="block text-sm font-medium text-slate-700 mb-1.5">
-                    Account number *
-                  </label>
-                  <input
-                    id="refund-account-number"
-                    type="text"
-                    value={form.accountNumber}
-                    onChange={(e) => handleInputChange(e)}
-                    name="accountNumber"
-                    className="w-full rounded-xl border border-slate-200 px-4 py-3 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-orange-500/30 focus:border-orange-500"
-                    placeholder="1234567890"
-                    required
-                  />
-                </div>
-
-                {form.type === "wallet_balance" && (
-                  <div>
-                    <label htmlFor="refund-branch" className="block text-sm font-medium text-slate-700 mb-1.5">
-                      Branch name (optional)
-                    </label>
+                  <div className="relative">
+                    <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm font-semibold text-slate-400">
+                      $
+                    </span>
                     <input
-                      id="refund-branch"
+                      id="refund-amount-input"
+                      name="amount"
                       type="text"
-                      value={form.branchName}
-                      onChange={(e) => handleInputChange(e)}
-                      name="branchName"
-                      className="w-full rounded-xl border border-slate-200 px-4 py-3 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-orange-500/30 focus:border-orange-500"
-                      placeholder="Branch name"
+                      inputMode="decimal"
+                      autoComplete="off"
+                      placeholder="0.00"
+                      value={amountInput}
+                      onChange={(event) => handleAmountChange(event.target.value)}
+                      disabled={submitting}
+                      aria-invalid={Boolean(amountError)}
+                      aria-describedby={`refund-amount-hint${amountError ? " refund-amount-error" : ""}`}
+                      className={`${inputClass(Boolean(amountError))} pl-7 font-semibold tabular-nums`}
                     />
                   </div>
-                )}
-
-                {form.type === "wallet_balance" && (
-                  <div>
-                    <label htmlFor="refund-note" className="block text-sm font-medium text-slate-700 mb-1.5">
-                      Note (optional)
-                    </label>
-                    <textarea
-                      id="refund-note"
-                      rows={3}
-                      value={form.note}
-                      onChange={(e) => handleInputChange(e)}
-                      name="note"
-                      className="w-full rounded-xl border border-slate-200 px-4 py-3 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-orange-500/30 focus:border-orange-500 resize-y"
-                      placeholder="Add a note for the refund (optional)"
-                    /></div>
-                  )}
-
-                {/* Bank Account Selection */}
-                <div>
-                  <p className="text-sm font-medium text-slate-700">Send to</p>
-                  <select
-                    onChange={(e) => {
-                      const account = bankAccountsQuery.data?.find((a) => a._id === e.target.value) || null;
-                      if (account) {
-                        setForm((prev) => ({
-                          ...prev,
-                          sendToBank: account._id,
-                          accountHolderName: account.accountName || "",
-                          accountNumber: account.accountNumber || "",
-                          branchName: account.branch || "",
-                        }));
-                      } else {
-                        setForm((prev) => ({
-                          ...prev,
-                          sendToBank: null,
-                          accountHolderName: "",
-                          accountNumber: "",
-                          branchName: "",
-                        }));
-                      }
-                    }}
-                    className="w-full rounded-xl border border-slate-200 px-4 py-3 text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-orange-500/30 focus:border-orange-500"
-                  >
-                    <option value="">Select bank account</option>
-                    {bankAccountsQuery.data?.map((account) => (
-                      <option
-                        key={account._id}
-                        value={account._id}
-                      >
-                        {account.bankName} — {account.accountName || "—"}
-                      </option>
-                    ))}
-                  </select>
+                  <p id="refund-amount-hint" className="mt-1 text-[11px] text-slate-500">
+                    Enter a positive amount with up to 2 decimal places. Minimum $0.01.
+                  </p>
+                  <FieldError id="refund-amount-error" message={amountError} />
                 </div>
-              </div>
-            )}
+              </>
+            ) : (
+              <>
+                <div className="rounded-xl border border-violet-100 bg-violet-50/60 px-3.5 py-3 text-xs text-slate-600">
+                  Select an approved deposit. The refund amount is fixed to that deposit&apos;s
+                  credited amount.
+                </div>
 
-            {/* One Deposit Tab */}
-            {modalType === "one_deposit" && (
-              <div className="p-6 space-y-5">
-                <p className="text-sm font-medium text-slate-700">Select a deposit to refund</p>
-
-                {depositsQuery.isLoading ? (
-                  <div className="h-6 w-28 animate-pulse rounded bg-slate-200" />
-                ) : depositsQuery.data?.length === 0 ? (
-                  <p className="text-slate-500">No deposits found. Make a deposit first.</p>
+                {depositsQuery?.isLoading ? (
+                  <div className="flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-3 text-xs text-slate-500" role="status">
+                    <Loader2 size={14} className="animate-spin" aria-hidden="true" />
+                    Loading your deposits…
+                  </div>
+                ) : depositsQuery?.isError ? (
+                  <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs text-red-700">
+                    <span className="flex items-center gap-1.5">
+                      <AlertCircle size={14} className="shrink-0" aria-hidden="true" />
+                      {depositsQuery.error?.message || "Failed to load your deposits."}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => depositsQuery.refetch?.()}
+                      className="rounded-lg border border-red-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-red-700 transition hover:bg-red-100"
+                    >
+                      Retry
+                    </button>
+                  </div>
+                ) : eligibleDeposits.length === 0 ? (
+                  <div className="flex items-start gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-3 text-xs text-slate-600">
+                    <Info size={14} className="mt-0.5 shrink-0 text-slate-400" aria-hidden="true" />
+                    <p>No approved deposits are available to refund yet.</p>
+                  </div>
                 ) : (
-                  <select
-                    className="w-full rounded-xl border border-slate-200 px-4 py-3 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-orange-500/30 focus:border-orange-500"
-                  >
-                    <option value="">Select a deposit</option>
-                    {depositsQuery.data?.map((deposit) => (
-                      <option
-                        key={deposit._id}
-                        value={deposit._id}
-                      >
-                        {deposit.transactionRef || "No reference"} — ${formatMoney(deposit.creditedUSD || deposit.amount)} USD
-                      </option>
-                    ))}
-                  </select>
-                )}
-
-                {form.type === "one_deposit" && form.selectedDeposit && (
-                  <div className="mt-4 p-4 rounded-xl bg-slate-50 border border-slate-200">
-                    <h3 className="mb-2 text-sm font-bold text-slate-900">Deposit Details</h3>
-                    <div className="space-y-2 text-sm text-slate-600">
-                      <div>
-                        <span className="font-medium">Transaction Ref:</span> {form.selectedDeposit ? "—" : "—"}
-                      </div>
-                      <div>
-                        <span className="font-medium">Amount:</span> ${formatMoney(depositsQuery.data?.find((d) => d._id === form.selectedDeposit)?.creditedUSD || 0)} USD
-                      </div>
-                      <div>
-                        <span className="font-medium">Status:</span> {depositsQuery.data?.find((d) => d._id === form.selectedDeposit)?.status || "—"}
-                      </div>
-                    </div>
+                  <div>
+                    <label htmlFor="refund-deposit-select" className="mb-1 block text-xs font-semibold text-slate-700">
+                      Select deposit <span className="text-rose-500">*</span>
+                    </label>
+                    <select
+                      id="refund-deposit-select"
+                      value={selectedDepositId}
+                      onChange={(event) => handleDepositChange(event.target.value)}
+                      disabled={submitting}
+                      aria-invalid={Boolean(fieldErrors.depositId)}
+                      aria-describedby={fieldErrors.depositId ? "refund-deposit-error" : undefined}
+                      className={inputClass(Boolean(fieldErrors.depositId))}
+                    >
+                      <option value="">Select an approved deposit</option>
+                      {eligibleDeposits.map((deposit) => (
+                        <option key={deposit.id} value={deposit.id} disabled={deposit.alreadyClaimed}>
+                          {deposit.transactionRef || "No transaction ID"} — $
+                          {formatMoney(deposit.refundable)}
+                          {deposit.alreadyClaimed ? " (already requested)" : ""}
+                        </option>
+                      ))}
+                    </select>
+                    <FieldError id="refund-deposit-error" message={fieldErrors.depositId} />
                   </div>
                 )}
 
-                <div>
-                  <label htmlFor="deposit-amount" className="block text-sm font-medium text-slate-700 mb-1.5">
-                    Refund amount
-                  </label>
-                  <input
-                    id="deposit-amount"
-                    type="number"
-                    step="0.01"
-                    min="0.01"
-                    value={form.amount}
-                    onChange={(e) => handleInputChange(e)}
-                    name="amount"
-                    className="w-full rounded-xl border border-slate-200 px-4 py-3 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-orange-500/30 focus:border-orange-500"
-                    readonly
-                  />
-                  <p className="mt-1.5 text-xs text-slate-500">Amount is fixed based on the selected deposit</p>
-                </div>
+                {selectedDeposit ? (
+                  <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5">
+                    <h3 className="text-xs font-semibold text-slate-800">Selected deposit</h3>
+                    <dl className="mt-2.5 grid grid-cols-2 gap-x-3 gap-y-2.5 sm:grid-cols-3">
+                      <DetailField label="Transaction ID" mono>
+                        {selectedDeposit.transactionRef}
+                      </DetailField>
+                      <DetailField label="Payment method">
+                        {selectedDeposit.paymentMethod}
+                      </DetailField>
+                      <DetailField label="Account">{selectedDeposit.account}</DetailField>
+                      <DetailField label="Deposit amount">
+                        ${formatMoney(selectedDeposit.amount)}
+                      </DetailField>
+                      <DetailField label="Refundable amount">
+                        <span className="font-semibold text-slate-900">
+                          ${formatMoney(selectedDeposit.refundable)}
+                        </span>
+                      </DetailField>
+                      <DetailField label="Approved">
+                        {formatDateTime(selectedDeposit.approvedAt || selectedDeposit.createdAt)}
+                      </DetailField>
+                    </dl>
+                  </div>
+                ) : null}
 
                 <div>
-                  <label htmlFor="deposit-reason" className="block text-sm font-medium text-slate-700 mb-1.5">
-                    Reason *
+                  <label htmlFor="refund-amount-input" className="mb-1 block text-xs font-semibold text-slate-700">
+                    Refund amount (fixed by deposit)
                   </label>
-                  <select
-                    id="deposit-reason"
-                    value={form.reason}
-                    onChange={(e) => setReason(e.target.value)}
-                    name="reason"
-                    className="w-full rounded-xl border border-slate-200 px-4 py-3 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-orange-500/30 focus:border-orange-500"
-                  >
-                    <option value="refund_dropdown_1">Select a reason</option>
-                    <option value="service_not_satisfactory">Service not satisfactory</option>
-                    <option value="duplicate_payment">Duplicate payment</option>
-                    <option value="cancel_subscription">Cancel subscription</option>
-                    <option value="other">Other</option>
-                  </select>
+                  <div className="relative">
+                    <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm font-semibold text-slate-400">
+                      $
+                    </span>
+                    <input
+                      id="refund-amount-input"
+                      name="amount"
+                      type="text"
+                      readOnly
+                      value={amountInput}
+                      placeholder="Select a deposit to set the amount"
+                      aria-readonly="true"
+                      aria-invalid={Boolean(amountError) || depositExceedsAvailable}
+                      aria-describedby={`refund-amount-hint${amountError ? " refund-amount-error" : ""}`}
+                      className={`${inputClass(Boolean(amountError) || depositExceedsAvailable)} cursor-default bg-slate-50 pl-7 font-semibold tabular-nums`}
+                    />
+                  </div>
+                  <p id="refund-amount-hint" className="mt-1 text-[11px] text-slate-500">
+                    Available refund amount: ${formatMoney(availableRefundAmount)}.
+                  </p>
+                  {depositExceedsAvailable && !amountError ? (
+                    <p role="alert" className="mt-1 flex items-start gap-1 text-[11px] font-medium text-rose-600">
+                      <AlertCircle size={12} className="mt-0.5 shrink-0" aria-hidden="true" />
+                      This deposit&apos;s refundable amount exceeds your available refund amount of $
+                      {formatMoney(availableRefundAmount)}.
+                    </p>
+                  ) : null}
+                  <FieldError id="refund-amount-error" message={amountError} />
                 </div>
-              </div>
+              </>
             )}
 
-            {/* Modal Footer */}
-            <div className="border-t border-slate-200 p-6">
+            {/* Reason */}
+            <div>
+              <label htmlFor="refund-reason" className="mb-1 block text-xs font-semibold text-slate-700">
+                Reason for refund <span className="text-rose-500">*</span>
+              </label>
+              <select
+                id="refund-reason"
+                value={reasonChoice}
+                onChange={(event) => handleReasonChange(event.target.value)}
+                disabled={submitting}
+                aria-invalid={Boolean(fieldErrors.reason)}
+                aria-describedby={fieldErrors.reason ? "refund-reason-error" : undefined}
+                className={inputClass(Boolean(fieldErrors.reason))}
+              >
+                <option value="">Select a reason</option>
+                {REFUND_REASON_OPTIONS.map((option) => (
+                  <option key={option.value} value={option.value}>
+                    {option.label}
+                  </option>
+                ))}
+              </select>
+              <FieldError id="refund-reason-error" message={fieldErrors.reason} />
+            </div>
+
+            {reasonChoice === "other" ? (
+              <div>
+                <label htmlFor="refund-other-reason" className="mb-1 block text-xs font-semibold text-slate-700">
+                  Describe the reason <span className="text-rose-500">*</span>
+                </label>
+                <textarea
+                  id="refund-other-reason"
+                  rows={3}
+                  maxLength={MAX_REFUND_REASON_LENGTH}
+                  value={otherReason}
+                  onChange={(event) => {
+                    setOtherReason(event.target.value);
+                    clearFieldError("otherReason");
+                    setFormError("");
+                  }}
+                  disabled={submitting}
+                  placeholder="Tell us why you are requesting this refund"
+                  aria-invalid={Boolean(fieldErrors.otherReason)}
+                  aria-describedby={fieldErrors.otherReason ? "refund-other-reason-error" : undefined}
+                  className={`${inputClass(Boolean(fieldErrors.otherReason))} resize-y`}
+                />
+                <div className="mt-1 flex items-center justify-between gap-2 text-[11px] text-slate-400">
+                  <span>This will be shared with the admin reviewing your request.</span>
+                  <span className="tabular-nums">
+                    {otherReason.trim().length}/{MAX_REFUND_REASON_LENGTH}
+                  </span>
+                </div>
+                <FieldError id="refund-other-reason-error" message={fieldErrors.otherReason} />
+              </div>
+            ) : null}
+
+            {/* Destination account */}
+            <div>
+              <label htmlFor="refund-bank-account" className="mb-1 block text-xs font-semibold text-slate-700">
+                Refund destination account{" "}
+                {walletTab ? <span className="text-rose-500">*</span> : <span className="font-normal text-slate-400">(optional)</span>}
+              </label>
+              {bankAccountsQuery?.isLoading ? (
+                <div className="flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-3 text-xs text-slate-500" role="status">
+                  <Loader2 size={14} className="animate-spin" aria-hidden="true" />
+                  Loading your bank accounts…
+                </div>
+              ) : bankAccountsQuery?.isError ? (
+                <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs text-red-700">
+                  <span className="flex items-center gap-1.5">
+                    <AlertCircle size={14} className="shrink-0" aria-hidden="true" />
+                    {bankAccountsQuery.error?.message || "Failed to load your bank accounts."}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => bankAccountsQuery.refetch?.()}
+                    className="rounded-lg border border-red-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-red-700 transition hover:bg-red-100"
+                  >
+                    Retry
+                  </button>
+                </div>
+              ) : accounts.length === 0 ? (
+                <div className="flex items-start gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-3 text-xs text-slate-600">
+                  <Landmark size={14} className="mt-0.5 shrink-0 text-slate-400" aria-hidden="true" />
+                  <p>
+                    No bank or mobile banking accounts are linked to your profile yet. Please contact
+                    support to add a refund destination account.
+                  </p>
+                </div>
+              ) : (
+                <>
+                  <select
+                    id="refund-bank-account"
+                    value={bankAccountId}
+                    onChange={(event) => {
+                      setBankAccountId(event.target.value);
+                      clearFieldError("bankAccountId");
+                      setFormError("");
+                    }}
+                    disabled={submitting}
+                    aria-invalid={Boolean(fieldErrors.bankAccountId)}
+                    aria-describedby={`refund-bank-hint${fieldErrors.bankAccountId ? " refund-bank-error" : ""}`}
+                    className={inputClass(Boolean(fieldErrors.bankAccountId))}
+                  >
+                    <option value="">
+                      {walletTab
+                        ? "Select a bank / mobile banking account"
+                        : "No destination account (optional)"}
+                    </option>
+                    {accounts.map((account) => (
+                      <option key={account.id} value={account.id}>
+                        {account.name}
+                        {account.holder ? ` — ${account.holder}` : ""}
+                        {account.number ? ` (${maskTail(account.number)})` : ""} · {account.kindLabel}
+                      </option>
+                    ))}
+                  </select>
+                  <p id="refund-bank-hint" className="mt-1 text-[11px] text-slate-500">
+                    The admin will send the approved refund to this account.
+                  </p>
+                  <FieldError id="refund-bank-error" message={fieldErrors.bankAccountId} />
+
+                  {selectedAccount ? (
+                    <div className="mt-2.5 rounded-xl border border-slate-200 bg-slate-50/70 p-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="min-w-0">
+                          <p className="truncate text-sm font-semibold text-slate-900">
+                            {selectedAccount.name}
+                          </p>
+                          <p className="text-xs text-slate-500">
+                            {[selectedAccount.holder, selectedAccount.number]
+                              .filter(Boolean)
+                              .join(" · ") || "—"}
+                          </p>
+                        </div>
+                        <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-white px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wide text-slate-600 ring-1 ring-slate-200">
+                          {selectedAccount.isMobile ? (
+                            <Wallet size={11} aria-hidden="true" />
+                          ) : (
+                            <Landmark size={11} aria-hidden="true" />
+                          )}
+                          {selectedAccount.kindLabel}
+                        </span>
+                      </div>
+                      {selectedAccount.branch || selectedAccount.referenceId ? (
+                        <p className="mt-1.5 text-[11px] text-slate-500">
+                          {[
+                            selectedAccount.branch && `Branch: ${selectedAccount.branch}`,
+                            selectedAccount.referenceId && `Reference: ${selectedAccount.referenceId}`,
+                          ]
+                            .filter(Boolean)
+                            .join(" · ")}
+                        </p>
+                      ) : null}
+                    </div>
+                  ) : null}
+                </>
+              )}
+            </div>
+          </div>
+        </div>
+
+        <footer className="border-t border-slate-100 px-5 py-4 sm:px-6">
+          {formError ? (
+            <div
+              role="alert"
+              className="mb-3 flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-medium text-rose-700"
+            >
+              <AlertCircle size={14} className="mt-0.5 shrink-0" aria-hidden="true" />
+              <span className="break-words">{formError}</span>
+            </div>
+          ) : null}
+          <div className="flex flex-col-reverse gap-2 sm:flex-row sm:items-center sm:justify-between">
+            <p className="text-[11px] text-slate-500">
+              Your wallet balance is not deducted when you submit.
+            </p>
+            <div className="flex items-center justify-end gap-2">
               <button
                 type="button"
-                onClick={() => closeModal()}
-                className="flex-1 rounded-xl border border-slate-200 px-4 py-3 text-sm font-medium text-slate-600 hover:bg-slate-50 transition mr-3"
+                onClick={requestClose}
+                disabled={submitting}
+                className="inline-flex min-h-[42px] flex-1 items-center justify-center rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 disabled:opacity-50 sm:flex-initial"
               >
                 Cancel
               </button>
               <button
-                type="button"
-                onClick={() => {
-                  if (validateForm()) {
-                    // Show review step first
-                    setReviewStep(true);
-                  }
-                }}
-                className="flex-1 rounded-xl bg-gradient-to-r from-orange-600 to-rose-600 px-4 py-3 text-sm font-semibold text-white shadow-md hover:from-orange-700 hover:to-rose-700 transition"
+                type="submit"
+                disabled={submitting || !summary}
+                className="inline-flex min-h-[42px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-orange-600 to-rose-600 px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:from-orange-700 hover:to-rose-700 disabled:cursor-not-allowed disabled:opacity-60 sm:flex-initial"
               >
-                {reviewStep ? "Submit" : "Review"}
+                {submitting ? (
+                  <>
+                    <Loader2 size={15} className="animate-spin" aria-hidden="true" />
+                    Submitting…
+                  </>
+                ) : (
+                  "Submit Refund Request"
+                )}
               </button>
             </div>
+          </div>
+        </footer>
+      </form>
+    </ModalFrame>
+  );
+}
 
-            {/* Review Step */}
-            {reviewStep && selectedRefund && (
-              <div className="p-6 rounded-2xl border border-slate-200 bg-slate-50 mt-6">
-                <h3 className="mb-4 text font-bold text-slate-900">Review Refund Request</h3>
-                <div className="space-y-3 text-sm text-slate-600">
-                  <div>
-                    <span className="font-medium">Amount:</span> {fmt(form.amount)}
-                  </div>
-                  <div>
-                    <span className="font-medium">Type:</span> {form.type === "wallet_balance" ? "To wallet" : "To deposit"}
-                  </div>
-                  <div>
-                    <span className="font-medium">Reason:</span> {form.reason}
-                  </div>
-                  {form.type === "wallet_balance" && (
-                    <div>
-                      <span className="font-medium">Refund To:</span> {form.accountHolderName || "—"}
-                    </div>
-                  )}
-                  <div>
-                    <span className="font-medium">Status:</span> Pending review
-                  </div>
-                </div>
-                <div className="flex justify-end mt-6 gap-3">
-                  <button
-                    type="button"
-                    onClick={() => cancelReview()}
-                    className="rounded-xl border border-slate-200 px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-50 transition"
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => completeReview()}
-                    className="rounded-xl bg-gradient-to-r from-orange-600 to-rose-600 px-4 py-2 text-sm font-semibold text-white shadow-md hover:from-orange-700 hover:to-rose-700 transition"
-                  >
-                    Submit
-                  </button>
+// ---------------------------------------------------------------------------
+// Refund details modal (client)
+// ---------------------------------------------------------------------------
+
+function RefundDetailsModal({ initialRefund, user, onClose, onViewProof }) {
+  const [refund, setRefund] = useState(initialRefund);
+  const [refreshing, setRefreshing] = useState(true);
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const { ok, data } = await authJson(
+          `/api/user/refunds/${encodeURIComponent(initialRefund._id)}`,
+          {},
+          user
+        );
+        if (!cancelled && ok && data?.success && data.refund) {
+          setRefund(data.refund);
+        }
+      } catch {
+        /* keep the row data already on screen */
+      } finally {
+        if (!cancelled) setRefreshing(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [initialRefund._id, user]);
+
+  const pending = isPendingStatus(refund.status);
+  const approved = refund.status === "approved";
+  const rejected = refund.status === "rejected";
+  const destination = refund.destination || refund.bankDetails;
+  const deposit = refund.depositDetails;
+  const proof = refund.proof;
+  const hasProof = Boolean(proof?.available || refund.hasProof);
+
+  return (
+    <ModalFrame onClose={onClose} labelledBy="refund-detail-title" className="max-w-2xl">
+      <header className="flex items-center justify-between gap-3 border-b border-slate-100 px-5 py-4">
+        <div className="min-w-0">
+          <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-orange-600">
+            Refund Request
+          </p>
+          <h2 id="refund-detail-title" className="mt-0.5 truncate text-base font-semibold text-slate-900">
+            {refund.requestId || "Refund details"}
+          </h2>
+          <p className="mt-0.5 flex flex-wrap items-center gap-2 text-xs text-slate-500">
+            <span>Submitted {formatDateTime(refund.submittedAt || refund.createdAt) || "—"}</span>
+            {refreshing ? (
+              <span className="inline-flex items-center gap-1 text-slate-400">
+                <Loader2 size={11} className="animate-spin" aria-hidden="true" /> Updating…
+              </span>
+            ) : null}
+          </p>
+        </div>
+        <div className="flex shrink-0 items-center gap-2">
+          <StatusBadge status={refund.status} label={refund.statusLabel} />
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close refund details"
+            className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-500 transition hover:bg-slate-50 hover:text-slate-800"
+          >
+            <X size={16} aria-hidden="true" />
+          </button>
+        </div>
+      </header>
+
+      <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-5 py-4">
+        {pending ? (
+          <div className="flex items-start gap-2.5 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-3 text-xs text-amber-800">
+            <Hourglass size={15} className="mt-0.5 shrink-0" aria-hidden="true" />
+            <p>
+              <span className="font-semibold">Awaiting admin review.</span> Your wallet balance has
+              not been deducted. ${formatMoney(refund.amount)} is held against your available
+              refund amount until this request is reviewed.
+            </p>
+          </div>
+        ) : approved ? (
+          <div className="flex items-start gap-2.5 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-3 text-xs text-emerald-800">
+            <BadgeCheck size={15} className="mt-0.5 shrink-0" aria-hidden="true" />
+            <p>
+              <span className="font-semibold">Refund approved.</span> $
+              {formatMoney(refund.amount)} was deducted from your wallet balance
+              {refund.approvedAt ? ` on ${formatDateTime(refund.approvedAt)}` : ""}.
+            </p>
+          </div>
+        ) : rejected ? (
+          <div className="flex items-start gap-2.5 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-3 text-xs text-rose-800">
+            <XCircle size={15} className="mt-0.5 shrink-0" aria-hidden="true" />
+            <p>
+              <span className="font-semibold">Refund rejected.</span> No amount was deducted from
+              your wallet balance and the held amount has been released.
+            </p>
+          </div>
+        ) : null}
+
+        <section aria-label="Refund summary" className="rounded-xl border border-slate-200 bg-white p-3.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">Amount</p>
+              <p className="mt-0.5 text-2xl font-bold tabular-nums text-slate-900">
+                ${formatMoney(refund.amount)}
+              </p>
+            </div>
+            <TypeBadge type={refund.type} label={refund.typeLabel} />
+          </div>
+          <dl className="mt-3.5 grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-3">
+            <DetailField label="Request ID" mono>
+              {refund.requestId}
+            </DetailField>
+            <DetailField label="Submitted">
+              {formatDateTime(refund.submittedAt || refund.createdAt)}
+            </DetailField>
+            <DetailField label="Last updated">{formatDateTime(refund.updatedAt)}</DetailField>
+            <DetailField label="Reason">{refund.reasonLabel || refund.reason}</DetailField>
+            {refund.approvedAt ? (
+              <DetailField label="Approved at">{formatDateTime(refund.approvedAt)}</DetailField>
+            ) : null}
+            {refund.rejectedAt ? (
+              <DetailField label="Rejected at">{formatDateTime(refund.rejectedAt)}</DetailField>
+            ) : null}
+            {!refund.approvedAt && !refund.rejectedAt && refund.reviewedAt ? (
+              <DetailField label="Reviewed at">{formatDateTime(refund.reviewedAt)}</DetailField>
+            ) : null}
+            {refund.approverName || refund.approverEmail ? (
+              <DetailField label="Reviewed by">
+                {[refund.approverName, refund.approverEmail].filter(Boolean).join(" · ")}
+              </DetailField>
+            ) : null}
+          </dl>
+        </section>
+
+        {rejected && refund.rejectionReason ? (
+          <section aria-label="Rejection reason" className="rounded-xl border border-rose-200 bg-rose-50/70 p-3.5">
+            <h3 className="text-[10px] font-semibold uppercase tracking-wide text-rose-500">
+              Reason for rejection
+            </h3>
+            <p className="mt-1 whitespace-pre-wrap break-words text-[13px] text-rose-900">
+              {refund.rejectionReason}
+            </p>
+          </section>
+        ) : null}
+
+        {refund.adminNote ? (
+          <section aria-label="Admin note" className="rounded-xl border border-sky-200 bg-sky-50/70 p-3.5">
+            <h3 className="text-[10px] font-semibold uppercase tracking-wide text-sky-600">
+              Admin note
+            </h3>
+            <p className="mt-1 whitespace-pre-wrap break-words text-[13px] text-slate-700">
+              {refund.adminNote}
+            </p>
+          </section>
+        ) : null}
+
+        {destination ? (
+          <section aria-label="Refund destination" className="rounded-xl border border-slate-200 bg-white p-3.5">
+            <h3 className="flex items-center gap-1.5 text-xs font-semibold text-slate-800">
+              <Landmark size={13} className="text-slate-400" aria-hidden="true" />
+              Refund destination
+            </h3>
+            <dl className="mt-2.5 grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-3">
+              <DetailField label="Account type">
+                {destination.paymentMethodType === "mobile-banking" || destination.walletName
+                  ? "Mobile Banking"
+                  : "Bank Account"}
+              </DetailField>
+              <DetailField label={destination.walletName ? "Wallet name" : "Bank name"}>
+                {destination.walletName || destination.bankName}
+              </DetailField>
+              <DetailField label="Account holder">{destination.accountName}</DetailField>
+              <DetailField label={destination.walletNo ? "Wallet number" : "Account number"} mono>
+                {destination.walletNo || destination.accountNumber}
+              </DetailField>
+              <DetailField label="Branch">{destination.branch}</DetailField>
+              <DetailField label="Reference">{destination.referenceId}</DetailField>
+            </dl>
+          </section>
+        ) : null}
+
+        {deposit ? (
+          <section aria-label="Deposit details" className="rounded-xl border border-slate-200 bg-white p-3.5">
+            <h3 className="text-xs font-semibold text-slate-800">Deposit details</h3>
+            <dl className="mt-2.5 grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-3">
+              <DetailField label="Transaction ID" mono>
+                {deposit.transactionRef}
+              </DetailField>
+              <DetailField label="Payment method">{deposit.paymentMethod}</DetailField>
+              <DetailField label="Account">{deposit.account}</DetailField>
+              <DetailField label="Deposit amount">${formatMoney(deposit.amount)}</DetailField>
+              <DetailField label="Credited (USD)">
+                {deposit.creditedUSD != null ? `$${formatMoney(deposit.creditedUSD)}` : "—"}
+              </DetailField>
+              <DetailField label="Approved at">{formatDateTime(deposit.approvedAt)}</DetailField>
+            </dl>
+          </section>
+        ) : null}
+
+        {hasProof ? (
+          <section aria-label="Payment proof" className="rounded-xl border border-emerald-200 bg-emerald-50/60 p-3.5">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex min-w-0 items-start gap-2.5">
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white text-emerald-600 ring-1 ring-emerald-200">
+                  <FileImage size={16} aria-hidden="true" />
+                </span>
+                <div className="min-w-0">
+                  <h3 className="text-xs font-semibold text-slate-800">Payment proof</h3>
+                  <p className="mt-0.5 truncate text-[11px] text-slate-500">
+                    {proof?.name || "payment-proof"}
+                    {proof?.size ? ` · ${formatBytes(proof.size)}` : ""}
+                  </p>
+                  {proof?.uploadedAt ? (
+                    <p className="text-[11px] text-slate-400">
+                      Uploaded {formatDateTime(proof.uploadedAt)}
+                      {proof?.uploadedByName ? ` by ${proof.uploadedByName}` : ""}
+                    </p>
+                  ) : null}
                 </div>
               </div>
-            )}
+              <button
+                type="button"
+                onClick={() => onViewProof(refund)}
+                className="inline-flex min-h-[38px] shrink-0 items-center justify-center gap-1.5 rounded-xl border border-emerald-200 bg-white px-3.5 py-1.5 text-xs font-semibold text-emerald-700 shadow-sm transition hover:bg-emerald-50"
+              >
+                <Eye size={13} aria-hidden="true" />
+                View Payment Proof
+              </button>
+            </div>
+          </section>
+        ) : null}
+      </div>
+
+      <footer className="flex flex-wrap items-center justify-end gap-2 border-t border-slate-100 px-5 py-3.5">
+        <button
+          type="button"
+          onClick={onClose}
+          className="inline-flex min-h-[40px] items-center justify-center rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-700 transition hover:bg-slate-50"
+        >
+          Close
+        </button>
+        {hasProof ? (
+          <button
+            type="button"
+            onClick={() => onViewProof(refund)}
+            className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-orange-600 to-rose-600 px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:from-orange-700 hover:to-rose-700"
+          >
+            <FileImage size={14} aria-hidden="true" />
+            View Payment Proof
+          </button>
+        ) : null}
+      </footer>
+    </ModalFrame>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Loading skeleton
+// ---------------------------------------------------------------------------
+
+function RefundListSkeleton() {
+  return (
+    <div role="status" aria-label="Loading refund requests">
+      <div className="divide-y divide-slate-100 md:hidden">
+        {Array.from({ length: 3 }).map((_, i) => (
+          <div key={i} className="animate-pulse space-y-2.5 p-3.5">
+            <div className="flex items-start justify-between gap-2">
+              <div className="space-y-1.5">
+                <div className="h-4 w-28 rounded bg-slate-200" />
+                <div className="h-3 w-36 rounded bg-slate-100" />
+              </div>
+              <div className="h-6 w-20 rounded-full bg-slate-100" />
+            </div>
+            <div className="grid grid-cols-3 gap-2 rounded-xl bg-slate-50 px-2.5 py-2">
+              {Array.from({ length: 3 }).map((_, j) => (
+                <div key={j} className="h-8 rounded bg-slate-100" />
+              ))}
+            </div>
+            <div className="h-8 w-28 rounded-lg bg-slate-100" />
           </div>
-        )}
+        ))}
+      </div>
+      <div className="hidden md:block">
+        <table className="w-full min-w-[920px] border-collapse">
+          <thead className="border-b border-slate-200 bg-slate-50/90">
+            <tr>
+              {["Request ID", "Submitted", "Type", "Amount", "Refund To", "Reason", "Status", "Action"].map(
+                (heading) => (
+                  <th
+                    key={heading}
+                    scope="col"
+                    className="whitespace-nowrap px-4 py-3 text-left text-[11px] font-semibold uppercase tracking-wider text-slate-500"
+                  >
+                    {heading}
+                  </th>
+                )
+              )}
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-slate-100">
+            {Array.from({ length: 4 }).map((_, i) => (
+              <tr key={i} className="animate-pulse">
+                {Array.from({ length: 8 }).map((_, j) => (
+                  <td key={j} className="px-4 py-3.5">
+                    <div className={`h-4 rounded bg-slate-100 ${j === 0 ? "w-24" : j === 1 ? "w-20" : "w-16"}`} />
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
       </div>
     </div>
   );
 }
 
-// Card component
-function Card({ className, children }) {
+// ---------------------------------------------------------------------------
+// Page
+// ---------------------------------------------------------------------------
+
+export default function RefundsPage() {
+  const { user, loading: authLoading } = useAuth();
+  const uid = user?.uid;
+  const queryClient = useQueryClient();
+  const seenRefundNotificationsRef = useRef(new Set());
+
+  const [page, setPage] = useState(1);
+  const [statusFilter, setStatusFilter] = useState("all");
+  const [typeFilter, setTypeFilter] = useState("");
+  const [searchInput, setSearchInput] = useState("");
+  const [search, setSearch] = useState("");
+
+  const [notice, setNotice] = useState("");
+  const [requestOpen, setRequestOpen] = useState(false);
+  const [detailRefund, setDetailRefund] = useState(null);
+  const [proofRefund, setProofRefund] = useState(null);
+
+  // --- Queries -------------------------------------------------------------
+  const summaryQuery = useQuery({
+    queryKey: ["user", "refunds", "summary", uid],
+    queryFn: async () => {
+      const { ok, data } = await authJson("/api/user/refunds/summary", {}, user);
+      if (!ok || !data?.success) throw new Error(data?.message || "Failed to load refund summary.");
+      return data;
+    },
+    enabled: Boolean(uid),
+    refetchOnWindowFocus: true,
+  });
+
+  const listQuery = useQuery({
+    queryKey: [
+      "user",
+      "refunds",
+      "list",
+      uid,
+      { page, status: statusFilter, type: typeFilter, search },
+    ],
+    queryFn: async () => {
+      const params = new URLSearchParams({ page: String(page), limit: String(PAGE_SIZE) });
+      if (statusFilter && statusFilter !== "all") params.set("status", statusFilter);
+      if (typeFilter) params.set("type", typeFilter);
+      if (search) params.set("search", search);
+      const { ok, data } = await authJson(`/api/user/refunds?${params.toString()}`, {}, user);
+      if (!ok || !data?.success) throw new Error(data?.message || "Failed to load refund history.");
+      return data;
+    },
+    enabled: Boolean(uid),
+    placeholderData: keepPreviousData,
+    refetchOnWindowFocus: true,
+  });
+
+  const bankAccountsQuery = useQuery({
+    queryKey: ["user", "bank-accounts", uid],
+    queryFn: async () => {
+      const { ok, data } = await authJson(
+        `/api/user/bank-accounts?uid=${encodeURIComponent(uid)}`,
+        {},
+        user
+      );
+      if (!ok || !data?.success) throw new Error(data?.message || "Failed to load bank accounts.");
+      return data.accounts || [];
+    },
+    enabled: Boolean(uid),
+    staleTime: 30000,
+  });
+
+  const depositsQuery = useQuery({
+    queryKey: ["user", "deposits", "refund-options", uid],
+    queryFn: async () => {
+      const { ok, data } = await authJson(
+        `/api/user/deposit?uid=${encodeURIComponent(uid)}`,
+        {},
+        user
+      );
+      if (!ok || !data?.success) throw new Error(data?.message || "Failed to load deposits.");
+      return data.deposits || [];
+    },
+    enabled: Boolean(uid),
+    staleTime: 30000,
+  });
+
+  // One-deposit claims already pending/approved: used to mark deposits as
+  // already requested in the modal (the server still enforces uniqueness).
+  const depositClaimsQuery = useQuery({
+    queryKey: ["user", "refunds", "deposit-claims", uid],
+    queryFn: async () => {
+      const { ok, data } = await authJson("/api/user/refunds?type=one_deposit&limit=100", {}, user);
+      if (!ok || !data?.success) return [];
+      return data.refunds || [];
+    },
+    enabled: Boolean(uid),
+    staleTime: 15000,
+  });
+
+  useSSE({
+    uid,
+    onEvent: (type, data) => {
+      if (type !== "notify") return;
+      const notification = data?.notification;
+      if (
+        notification?.refType !== "deposit" ||
+        !String(notification.type || "").startsWith("deposit_refund_")
+      ) {
+        return;
+      }
+
+      queryClient.invalidateQueries({ queryKey: ["user", "refunds"] });
+      const notificationId = notification?._id ? String(notification._id) : null;
+      if (
+        !notificationId ||
+        notification.read ||
+        seenRefundNotificationsRef.current.has(notificationId)
+      ) {
+        return;
+      }
+      seenRefundNotificationsRef.current.add(notificationId);
+      Swal.fire({
+        toast: true,
+        position: "top-end",
+        icon: "info",
+        title: notification.title || "Refund status updated",
+        text: notification.body || "",
+        timer: 6000,
+        timerProgressBar: true,
+        showConfirmButton: false,
+      });
+    },
+    onReconnect: () => queryClient.invalidateQueries({ queryKey: ["user", "refunds"] }),
+  });
+
+  const claimedDepositIds = new Set(
+    (depositClaimsQuery.data || [])
+      .filter(
+        (claim) =>
+          claim.type === REFUND_TYPES.ONE_DEPOSIT &&
+          claim.depositId &&
+          (isPendingStatus(claim.status) || claim.status === "approved")
+      )
+      .map((claim) => String(claim.depositId))
+  );
+
+  // --- Derived state -------------------------------------------------------
+  const summary = summaryQuery.data || null;
+  const summaryError = summaryQuery.isError
+    ? summaryQuery.error?.message || "Failed to load refund summary."
+    : "";
+  const refunds = listQuery.data?.refunds || [];
+  const total = Number(listQuery.data?.total || 0);
+  const totalPages = Math.max(1, Number(listQuery.data?.totalPages || 1));
+  const safePage = Math.min(Math.max(1, page), totalPages);
+  const rangeStart = total === 0 ? 0 : (safePage - 1) * PAGE_SIZE + 1;
+  const rangeEnd = Math.min(safePage * PAGE_SIZE, total);
+  const listError = listQuery.isError
+    ? listQuery.error?.message || "Failed to load refund history."
+    : "";
+  const refreshing = summaryQuery.isFetching || listQuery.isFetching;
+  const hasActiveFilters = Boolean(search || typeFilter);
+
+  const counts = {
+    all: Number(summary?.total || 0),
+    pending: Number(summary?.pending || 0),
+    approved: Number(summary?.approved || 0),
+    rejected: Number(summary?.rejected || 0),
+  };
+
+  // --- Effects -------------------------------------------------------------
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setSearch(searchInput.trim());
+    }, 300);
+    return () => window.clearTimeout(timer);
+  }, [searchInput]);
+
+  useEffect(() => {
+    setPage(1);
+  }, [search, statusFilter, typeFilter]);
+
+  useEffect(() => {
+    if (page > totalPages) setPage(totalPages);
+  }, [page, totalPages]);
+
+  // --- Handlers ------------------------------------------------------------
+  const handleRefresh = async () => {
+    setNotice("");
+    await Promise.allSettled([summaryQuery.refetch(), listQuery.refetch()]);
+  };
+
+  const openRequestModal = () => {
+    if (!summary) return;
+    setNotice("");
+    setRequestOpen(true);
+  };
+
+  const handleSubmitted = ({ refund, replayed }) => {
+    setRequestOpen(false);
+    const idPart = refund?.requestId ? ` ${refund.requestId}` : "";
+    setNotice(
+      replayed
+        ? `Refund request${idPart} was already submitted.`
+        : `Refund request${idPart} submitted successfully and is pending review.`
+    );
+    queryClient.invalidateQueries({ queryKey: ["user", "refunds"] });
+  };
+
+  const clearFilters = () => {
+    setSearchInput("");
+    setSearch("");
+    setTypeFilter("");
+  };
+
+  const copyText = async (text, label) => {
+    if (!text) return;
+    try {
+      await navigator.clipboard.writeText(String(text));
+      Swal.fire({
+        toast: true,
+        position: "top-end",
+        icon: "success",
+        title: `${label} copied`,
+        timer: 1400,
+        showConfirmButton: false,
+      });
+    } catch {
+      Swal.fire({
+        toast: true,
+        position: "top-end",
+        icon: "error",
+        title: `Could not copy ${label}`,
+        timer: 1400,
+        showConfirmButton: false,
+      });
+    }
+  };
+
+  const openDetails = (refund) => {
+    setDetailRefund(refund);
+  };
+
+  if (authLoading) {
+    return (
+      <div className="min-w-0 space-y-5 sm:space-y-6" role="status" aria-label="Loading refunds">
+        <div className="animate-pulse space-y-2">
+          <div className="h-3 w-20 rounded bg-slate-200" />
+          <div className="h-7 w-40 rounded bg-slate-200" />
+          <div className="h-4 w-72 max-w-full rounded bg-slate-200" />
+        </div>
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+          {Array.from({ length: 4 }).map((_, i) => (
+            <div key={i} className="h-28 animate-pulse rounded-2xl border border-orange-100 bg-white" />
+          ))}
+        </div>
+      </div>
+    );
+  }
+
+  if (!user) {
+    return (
+      <div className="rounded-2xl border border-orange-100 bg-white p-8 text-center text-sm text-slate-600">
+        Please sign in to view your refunds.
+      </div>
+    );
+  }
+
   return (
-    <div className={`rounded-2xl border border-slate-200 bg-white p-4 shadow-sm ${className || ""}`}>
-      {children}
+    <div className="min-w-0 space-y-5 sm:space-y-6">
+      {/* Header */}
+      <header className="flex flex-wrap items-start justify-between gap-3 sm:gap-4">
+        <div className="min-w-0">
+          <p className="text-xs font-semibold uppercase tracking-[0.2em] text-secondary-700">
+            Wallet
+          </p>
+          <h1 className="mt-0.5 text-xl font-bold tracking-tight text-slate-900 sm:text-2xl">
+            Refunds
+          </h1>
+          <p className="mt-0.5 text-xs text-slate-500 sm:text-sm">
+            Request a refund from your wallet balance or an approved deposit, and track every request.
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={handleRefresh}
+            disabled={refreshing}
+            aria-label="Refresh refunds"
+            className="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl border border-orange-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 shadow-sm transition hover:border-orange-300 hover:bg-orange-50 disabled:opacity-60 sm:text-sm"
+          >
+            <RefreshCw size={14} className={refreshing ? "animate-spin" : ""} aria-hidden="true" />
+            {refreshing ? "Refreshing…" : "Refresh"}
+          </button>
+          <button
+            type="button"
+            onClick={openRequestModal}
+            disabled={!summary || summaryQuery.isLoading}
+            title={!summary ? "Loading your available refund amount…" : undefined}
+            className="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-orange-600 to-rose-600 px-4 py-2 text-xs font-semibold text-white shadow-sm transition hover:from-orange-700 hover:to-rose-700 disabled:cursor-not-allowed disabled:opacity-60 sm:text-sm"
+          >
+            <Plus size={15} aria-hidden="true" />
+            Request a Refund
+          </button>
+        </div>
+      </header>
+
+      {/* Success notice */}
+      {notice ? (
+        <div
+          role="status"
+          className="flex items-start justify-between gap-3 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800"
+        >
+          <span className="flex min-w-0 items-start gap-2">
+            <CheckCircle2 size={16} className="mt-0.5 shrink-0" aria-hidden="true" />
+            <span className="break-words">{notice}</span>
+          </span>
+          <button
+            type="button"
+            onClick={() => setNotice("")}
+            aria-label="Dismiss notification"
+            className="shrink-0 rounded-lg p-1 text-emerald-600 transition hover:bg-emerald-100"
+          >
+            <X size={14} aria-hidden="true" />
+          </button>
+        </div>
+      ) : null}
+
+      {summaryError ? (
+        <div
+          role="alert"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700"
+        >
+          <span className="flex min-w-0 items-center gap-2">
+            <AlertCircle size={16} className="shrink-0" aria-hidden="true" />
+            <span className="break-words">{summaryError}</span>
+          </span>
+          <button
+            type="button"
+            onClick={() => summaryQuery.refetch()}
+            className="shrink-0 rounded-lg border border-red-200 bg-white px-3 py-1.5 text-xs font-semibold text-red-700 transition hover:bg-red-100"
+          >
+            Retry
+          </button>
+        </div>
+      ) : null}
+
+      {/* Summary cards */}
+      <section aria-label="Refund summary" className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4 lg:gap-4">
+        <StatCard
+          label="Current Wallet Balance"
+          icon={Wallet}
+          tone="slate"
+          loading={summaryQuery.isLoading}
+          value={summary ? `$${formatMoney(summary.walletBalance)}` : "—"}
+          hint="Available balance in your wallet"
+        />
+        <StatCard
+          label="Available Refund Amount"
+          icon={CheckCircle2}
+          tone="orange"
+          prominent
+          loading={summaryQuery.isLoading}
+          value={summary ? `$${formatMoney(summary.availableRefundAmount)}` : "—"}
+          hint="Wallet balance minus pending refund claims"
+        />
+        <StatCard
+          label="Pending Refund Amount"
+          icon={Hourglass}
+          tone="amber"
+          loading={summaryQuery.isLoading}
+          value={summary ? `$${formatMoney(summary.pendingRefundAmount)}` : "—"}
+          hint={
+            summary
+              ? `${counts.pending} pending request${counts.pending === 1 ? "" : "s"} under review`
+              : "Pending refund claims"
+          }
+        />
+        <StatCard
+          label="Approved Refund Amount"
+          icon={BadgeCheck}
+          tone="emerald"
+          loading={summaryQuery.isLoading}
+          value={summary ? `$${formatMoney(summary.approvedAmount)}` : "—"}
+          hint={
+            summary
+              ? `${counts.approved} approved refund${counts.approved === 1 ? "" : "s"}`
+              : "Approved refunds"
+          }
+        />
+      </section>
+
+      {/* Status tabs */}
+      <div
+        role="group"
+        aria-label="Filter refunds by status"
+        className="flex gap-1.5 overflow-x-auto rounded-2xl border border-orange-100/80 bg-white p-1.5 shadow-sm sm:gap-2"
+      >
+        {STATUS_TABS.map((tab) => {
+          const active = statusFilter === tab.key;
+          const count = counts[tab.key] ?? 0;
+          return (
+            <button
+              key={tab.key}
+              type="button"
+              aria-pressed={active}
+              onClick={() => setStatusFilter(tab.key)}
+              className={`flex min-h-[40px] flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-xl px-3 py-2 text-xs font-semibold transition-colors sm:px-4 sm:text-sm ${
+                active
+                  ? "bg-gradient-to-r from-orange-600 to-rose-600 text-white shadow-sm"
+                  : "text-slate-600 hover:bg-orange-50/70 hover:text-slate-900"
+              }`}
+            >
+              {tab.label}
+              <span
+                className={`min-w-[24px] rounded-full px-1.5 py-0.5 text-center text-[11px] font-bold tabular-nums ${
+                  active
+                    ? "bg-white/20 text-white"
+                    : tab.key === "pending" && count > 0
+                      ? "bg-amber-100 text-amber-700"
+                      : "bg-slate-100 text-slate-500"
+                }`}
+              >
+                {summaryQuery.isLoading ? "…" : count.toLocaleString()}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Filters */}
+      <section
+        aria-label="Search and filters"
+        className="rounded-2xl border border-orange-100/80 bg-white p-3.5 shadow-sm sm:p-4"
+      >
+        <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
+          <div className="relative min-w-0 flex-1 sm:min-w-[240px]">
+            <Search
+              size={16}
+              className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
+              aria-hidden="true"
+            />
+            <input
+              type="search"
+              value={searchInput}
+              onChange={(event) => setSearchInput(event.target.value)}
+              placeholder="Search by request ID, reason, bank or account…"
+              aria-label="Search refund requests"
+              className="w-full rounded-xl border border-slate-200 bg-white py-2.5 pl-9 pr-9 text-sm text-slate-800 outline-none transition placeholder:text-slate-400 hover:border-slate-300 focus:border-orange-500 focus:ring-2 focus:ring-orange-500/15"
+            />
+            {searchInput ? (
+              <button
+                type="button"
+                onClick={() => setSearchInput("")}
+                aria-label="Clear search"
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-lg p-1 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
+              >
+                <X size={14} aria-hidden="true" />
+              </button>
+            ) : null}
+          </div>
+
+          <div className="w-full sm:w-auto">
+            <label htmlFor="refund-filter-type" className="sr-only">
+              Refund type
+            </label>
+            <select
+              id="refund-filter-type"
+              value={typeFilter}
+              onChange={(event) => setTypeFilter(event.target.value)}
+              className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm font-medium text-slate-700 outline-none transition hover:border-slate-300 focus:border-orange-500 focus:ring-2 focus:ring-orange-500/15 sm:w-auto"
+            >
+              <option value="">All refund types</option>
+              <option value={REFUND_TYPES.WALLET_BALANCE}>Wallet Balance</option>
+              <option value={REFUND_TYPES.ONE_DEPOSIT}>One Deposit</option>
+            </select>
+          </div>
+
+          {hasActiveFilters ? (
+            <button
+              type="button"
+              onClick={clearFilters}
+              className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-semibold text-slate-600 transition hover:bg-orange-50 hover:text-slate-900"
+            >
+              <RotateCcw size={13} aria-hidden="true" /> Clear filters
+            </button>
+          ) : null}
+        </div>
+      </section>
+
+      {/* Refund history */}
+      <section
+        aria-label="Refund requests"
+        aria-busy={listQuery.isLoading || listQuery.isFetching}
+        className="overflow-hidden rounded-2xl border border-orange-100/80 bg-white shadow-sm"
+      >
+        <header className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 bg-slate-50/60 px-4 py-3 sm:px-5">
+          <div className="min-w-0">
+            <h2 className="text-sm font-semibold text-slate-900 sm:text-base">
+              {FILTER_HEADINGS[statusFilter] || "Refund requests"}
+            </h2>
+            <p className="mt-0.5 text-xs tabular-nums text-slate-500">
+              {listQuery.isLoading
+                ? "Loading…"
+                : total > 0
+                  ? `Showing ${rangeStart}–${rangeEnd} of ${total.toLocaleString()} request${total === 1 ? "" : "s"}`
+                  : "Nothing to show"}
+            </p>
+          </div>
+          {listQuery.isFetching && !listQuery.isLoading ? (
+            <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-orange-600">
+              <Loader2 size={13} className="animate-spin" aria-hidden="true" /> Updating…
+            </span>
+          ) : null}
+        </header>
+
+        {listQuery.isLoading ? (
+          <RefundListSkeleton />
+        ) : listQuery.isError && refunds.length === 0 ? (
+          <div className="px-5 py-14 text-center" role="alert">
+            <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-red-50 text-red-500">
+              <AlertCircle size={22} aria-hidden="true" />
+            </span>
+            <p className="mt-3 text-sm font-semibold text-slate-800">We couldn&apos;t load your refunds</p>
+            <p className="mt-1 text-xs text-slate-500">{listError}</p>
+            <button
+              type="button"
+              onClick={() => listQuery.refetch()}
+              className="mt-4 rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-700 transition hover:border-slate-300 hover:bg-slate-50"
+            >
+              Try again
+            </button>
+          </div>
+        ) : refunds.length === 0 ? (
+          <div className="px-6 py-12 text-center sm:py-14">
+            {hasActiveFilters || statusFilter !== "all" ? (
+              <>
+                <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-slate-100 text-slate-400">
+                  <Search size={22} aria-hidden="true" />
+                </span>
+                <h3 className="mt-3 text-sm font-semibold text-slate-800">
+                  No refund requests match your filters
+                </h3>
+                <p className="mt-1 text-xs text-slate-500">
+                  Try a different search term, type, or status.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    clearFilters();
+                    setStatusFilter("all");
+                  }}
+                  className="mt-4 rounded-xl border border-orange-200 bg-white px-4 py-2 text-xs font-semibold text-slate-700 transition hover:border-orange-300 hover:bg-orange-50"
+                >
+                  Clear filters
+                </button>
+              </>
+            ) : (
+              <>
+                <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-orange-50 text-orange-500">
+                  <Inbox size={22} aria-hidden="true" />
+                </span>
+                <h3 className="mt-3 text-sm font-semibold text-slate-800">No refund requests yet</h3>
+                <p className="mt-1 text-xs text-slate-500">
+                  When you request a refund, it will appear here with its live review status.
+                </p>
+                <button
+                  type="button"
+                  onClick={openRequestModal}
+                  disabled={!summary}
+                  className="mt-4 inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-orange-600 to-rose-600 px-4 py-2 text-xs font-semibold text-white shadow-sm transition hover:from-orange-700 hover:to-rose-700 disabled:opacity-60"
+                >
+                  <Plus size={14} aria-hidden="true" /> Request a Refund
+                </button>
+              </>
+            )}
+          </div>
+        ) : (
+          <>
+            {listError ? (
+              <div
+                role="alert"
+                className="flex flex-wrap items-center justify-between gap-2 border-b border-red-100 bg-red-50/80 px-4 py-2.5 text-xs text-red-700 sm:px-5"
+              >
+                <span className="flex min-w-0 items-center gap-2">
+                  <AlertCircle size={14} className="shrink-0" aria-hidden="true" />
+                  <span className="break-words">{listError}</span>
+                </span>
+                <button
+                  type="button"
+                  onClick={() => listQuery.refetch()}
+                  className="shrink-0 rounded-lg border border-red-200 bg-white px-3 py-1.5 text-xs font-semibold text-red-700 transition hover:bg-red-100"
+                >
+                  Retry
+                </button>
+              </div>
+            ) : null}
+
+            {/* Mobile cards */}
+            <div className="divide-y divide-slate-100 md:hidden">
+              {refunds.map((refund) => {
+                const pending = isPendingStatus(refund.status);
+                return (
+                  <article
+                    key={refund._id}
+                    onClick={() => openDetails(refund)}
+                    className={`cursor-pointer space-y-2.5 p-3.5 transition-colors hover:bg-orange-50/30 ${
+                      pending ? "border-l-4 border-l-orange-400 bg-orange-50/30" : "border-l-4 border-l-transparent"
+                    }`}
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <p className="font-mono text-xs font-semibold text-slate-800">
+                            {refund.requestId || "—"}
+                          </p>
+                          <TypeBadge type={refund.type} label={refund.typeLabel} />
+                        </div>
+                        <p className="mt-1 text-[11px] tabular-nums text-slate-400">
+                          {formatDate(refund.submittedAt || refund.createdAt) || "—"} ·{" "}
+                          {formatTime(refund.submittedAt || refund.createdAt)}
+                        </p>
+                      </div>
+                      <StatusBadge status={refund.status} label={refund.statusLabel} />
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-2 rounded-xl bg-slate-50/80 px-2.5 py-2 text-[11px]">
+                      <div className="min-w-0">
+                        <span className="block text-[10px] uppercase tracking-wide text-slate-400">Amount</span>
+                        <span className="block truncate font-bold tabular-nums text-slate-900">
+                          ${formatMoney(refund.amount)}
+                        </span>
+                      </div>
+                      <div className="min-w-0">
+                        <span className="block text-[10px] uppercase tracking-wide text-slate-400">Refund to</span>
+                        <span className="block truncate text-slate-700" title={refundDestinationLabel(refund)}>
+                          {refundDestinationLabel(refund)}
+                        </span>
+                      </div>
+                    </div>
+
+                    {refund.reasonLabel || refund.reason ? (
+                      <p className="line-clamp-2 break-words text-xs text-slate-600">
+                        {refund.reasonLabel || refund.reason}
+                      </p>
+                    ) : null}
+
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-2.5">
+                      <button
+                        type="button"
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          openDetails(refund);
+                        }}
+                        className="inline-flex min-h-[34px] items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[11px] font-semibold text-slate-600 shadow-sm transition hover:border-orange-300 hover:text-orange-700"
+                      >
+                        Details <ChevronRight size={13} aria-hidden="true" />
+                      </button>
+                      {refund.hasProof || refund.proof?.available ? (
+                        <button
+                          type="button"
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            setProofRefund(refund);
+                          }}
+                          className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg border border-emerald-200 bg-white px-2.5 py-1.5 text-[11px] font-semibold text-emerald-700 shadow-sm transition hover:bg-emerald-50"
+                        >
+                          <Eye size={13} aria-hidden="true" /> Payment Proof
+                        </button>
+                      ) : null}
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+
+            {/* Desktop table */}
+            <div className="hidden overflow-x-auto md:block">
+              <table className="w-full min-w-[960px] border-collapse text-left">
+                <caption className="sr-only">Your refund requests and their review status</caption>
+                <thead className="border-b border-slate-200 bg-slate-50/90">
+                  <tr>
+                    {["Request ID", "Submitted", "Type", "Amount", "Refund To", "Reason", "Status", "Action"].map(
+                      (heading, index) => (
+                        <th
+                          key={heading}
+                          scope="col"
+                          className={`whitespace-nowrap px-4 py-3 text-[11px] font-semibold uppercase tracking-wider text-slate-500 ${
+                            index === 3 ? "text-right" : ""
+                          } ${index === 7 ? "text-right" : ""}`}
+                        >
+                          {heading}
+                        </th>
+                      )
+                    )}
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {refunds.map((refund) => {
+                    const pending = isPendingStatus(refund.status);
+                    const destination = refund.destination || refund.bankDetails;
+                    return (
+                      <tr
+                        key={refund._id}
+                        onClick={() => openDetails(refund)}
+                        className={`cursor-pointer transition-colors ${
+                          pending
+                            ? "bg-orange-50/30 hover:bg-orange-50/60"
+                            : "hover:bg-slate-50/70"
+                        }`}
+                      >
+                        <td
+                          className={`whitespace-nowrap border-l-4 px-4 py-3 align-top ${
+                            pending ? "border-l-orange-400" : "border-l-transparent"
+                          }`}
+                        >
+                          <div className="flex items-center gap-1">
+                            <span className="font-mono text-xs font-semibold text-slate-800">
+                              {refund.requestId || "—"}
+                            </span>
+                            {refund.requestId ? (
+                              <button
+                                type="button"
+                                onClick={(event) => {
+                                  event.stopPropagation();
+                                  copyText(refund.requestId, "Request ID");
+                                }}
+                                aria-label={`Copy request ID ${refund.requestId}`}
+                                title="Copy request ID"
+                                className="rounded p-1 text-slate-400 transition hover:bg-slate-100 hover:text-orange-600"
+                              >
+                                <Copy size={12} aria-hidden="true" />
+                              </button>
+                            ) : null}
+                          </div>
+                        </td>
+                        <td className="whitespace-nowrap px-4 py-3 align-top">
+                          <div className="text-[13px] font-medium tabular-nums text-slate-700">
+                            {formatDate(refund.submittedAt || refund.createdAt) || "—"}
+                          </div>
+                          <div className="text-[11px] tabular-nums text-slate-400">
+                            {formatTime(refund.submittedAt || refund.createdAt)}
+                          </div>
+                        </td>
+                        <td className="whitespace-nowrap px-4 py-3 align-top">
+                          <TypeBadge type={refund.type} label={refund.typeLabel} />
+                        </td>
+                        <td className="whitespace-nowrap px-4 py-3 text-right align-top">
+                          <span className="text-[13px] font-bold tabular-nums text-slate-900">
+                            ${formatMoney(refund.amount)}
+                          </span>
+                        </td>
+                        <td className="max-w-[180px] px-4 py-3 align-top">
+                          <div className="truncate text-[13px] font-medium text-slate-700" title={refundDestinationLabel(refund)}>
+                            {refundDestinationLabel(refund)}
+                          </div>
+                          {destination ? (
+                            <div
+                              className="mt-0.5 truncate text-[11px] text-slate-400"
+                              title={destinationSubtitle(destination)}
+                            >
+                              {destinationSubtitle(destination) || "—"}
+                            </div>
+                          ) : refund.depositDetails?.transactionRef ? (
+                            <div className="mt-0.5 truncate font-mono text-[11px] text-slate-400">
+                              {refund.depositDetails.transactionRef}
+                            </div>
+                          ) : null}
+                        </td>
+                        <td className="max-w-[200px] px-4 py-3 align-top">
+                          <p className="line-clamp-2 break-words text-xs text-slate-600" title={refund.reasonLabel || refund.reason || ""}>
+                            {refund.reasonLabel || refund.reason || "—"}
+                          </p>
+                        </td>
+                        <td className="whitespace-nowrap px-4 py-3 align-top">
+                          <StatusBadge status={refund.status} label={refund.statusLabel} />
+                        </td>
+                        <td className="whitespace-nowrap px-4 py-3 text-right align-top">
+                          <div className="flex items-center justify-end gap-1.5">
+                            {refund.hasProof || refund.proof?.available ? (
+                              <button
+                                type="button"
+                                onClick={(event) => {
+                                  event.stopPropagation();
+                                  setProofRefund(refund);
+                                }}
+                                aria-label={`View payment proof for ${refund.requestId || "refund"}`}
+                                title="View payment proof"
+                                className="inline-flex h-[34px] w-[34px] items-center justify-center rounded-lg border border-emerald-200 bg-white text-emerald-700 shadow-sm transition hover:bg-emerald-50"
+                              >
+                                <Eye size={14} aria-hidden="true" />
+                              </button>
+                            ) : null}
+                            <button
+                              type="button"
+                              onClick={(event) => {
+                                event.stopPropagation();
+                                openDetails(refund);
+                              }}
+                              aria-label={`View details for ${refund.requestId || "refund"}`}
+                              title="View details"
+                              className="inline-flex h-[34px] w-[34px] items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-500 shadow-sm transition hover:border-orange-300 hover:text-orange-700"
+                            >
+                              <ChevronRight size={15} aria-hidden="true" />
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </>
+        )}
+      </section>
+
+      <Pagination page={safePage} totalPages={totalPages} onPageChange={(next) => setPage(next)} />
+
+      {/* Modals */}
+      {requestOpen ? (
+        <RequestRefundModal
+          user={user}
+          summary={summary}
+          onClose={() => setRequestOpen(false)}
+          onSubmitted={handleSubmitted}
+          bankAccountsQuery={bankAccountsQuery}
+          depositsQuery={depositsQuery}
+          claimedDepositIds={claimedDepositIds}
+        />
+      ) : null}
+
+      {detailRefund ? (
+        <RefundDetailsModal
+          initialRefund={detailRefund}
+          user={user}
+          onClose={() => setDetailRefund(null)}
+          onViewProof={(refund) => setProofRefund(refund)}
+        />
+      ) : null}
+
+      {proofRefund ? (
+        <RefundProofModal
+          refundId={proofRefund._id}
+          requestId={proofRefund.requestId}
+          proof={proofRefund.proof}
+          endpoint={`/api/user/refunds/${encodeURIComponent(proofRefund._id)}/proof`}
+          user={user}
+          onClose={() => setProofRefund(null)}
+        />
+      ) : null}
     </div>
   );
 }

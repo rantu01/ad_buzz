@@ -22,6 +22,7 @@ export default function AdminPlatformsPage() {
   const [editing, setEditing] = useState(null);
   const dialogRef = useRef(null);
   const nameRef = useRef(null);
+  const logoUrl = useCallback((id) => `/api/admin/platforms/${encodeURIComponent(String(id))}/logo`, []);
   const enabledCount = platforms.filter((platform) => platform.status === "active").length;
   const disabledCount = platforms.length - enabledCount;
 
@@ -48,24 +49,72 @@ export default function AdminPlatformsPage() {
       nameRef.current?.focus();
     }
   }, [editing]);
+  useEffect(() => {
+    return () => {
+      if (editing?.logoPreview) {
+        URL.revokeObjectURL(editing.logoPreview);
+      }
+    };
+  }, [editing?.logoPreview]);
 
   const closeEditor = () => {
     dialogRef.current?.close();
     setEditing(null);
   };
 
+  const handleLogoChange = useCallback(
+    (event) => {
+      const MAX_LOGO_BYTES = 2 * 1024 * 1024;
+      const LOGO_TYPES = ["image/jpeg", "image/png", "image/webp", "image/gif"];
+      const file = event.target.files?.[0] ?? null;
+      setEditing((current) => {
+        if (!current) return current;
+        if (current.logoPreview) {
+          URL.revokeObjectURL(current.logoPreview);
+        }
+        if (!file) {
+          return { ...current, logoFile: null, logoPreview: null, removeLogo: false };
+        }
+        if (!LOGO_TYPES.includes(file.type)) {
+          Swal.fire({
+            title: "Invalid logo type",
+            text: "Please upload a JPG, PNG, WEBP or GIF image.",
+            icon: "error",
+            timer: 1500,
+            showConfirmButton: false,
+          });
+          return { ...current, logoFile: null, logoPreview: null };
+        }
+        if (file.size > MAX_LOGO_BYTES) {
+          Swal.fire({
+            title: "Logo too large",
+            text: "Logo image must be 2 MB or smaller.",
+            icon: "error",
+            timer: 1500,
+            showConfirmButton: false,
+          });
+          return { ...current, logoFile: null, logoPreview: null };
+        }
+        return { ...current, logoFile: file, logoPreview: URL.createObjectURL(file) };
+      });
+    },
+    []
+  );
+
   const savePlatform = async (event) => {
     event.preventDefault();
     if (!editing || saving) return;
     setSaving(true);
     setError("");
+    const formData = new FormData();
+    formData.append("name", editing.name.trim());
+    formData.append("status", editing.status);
+    if (editing.id) formData.append("id", editing.id);
+    if (editing.removeLogo) formData.append("removeLogo", "true");
+    if (editing.logoFile) formData.append("file", editing.logoFile);
     const { ok, data } = await authJson("/api/admin/platforms", {
       method: editing.id ? "PUT" : "POST",
-      body: JSON.stringify({
-        ...(editing.id ? { id: editing.id } : {}),
-        name: editing.name.trim(),
-        status: editing.status,
-      }),
+      body: formData,
     }, user).catch((requestError) => ({ ok: false, data: { message: requestError.message } }));
 
     if (!ok || !data.success) {
@@ -118,7 +167,7 @@ export default function AdminPlatformsPage() {
         </div>
         <button
           type="button"
-          onClick={() => setEditing({ name: "", status: "active" })}
+          onClick={() => setEditing({ name: "", status: "active", logo: null, logoUrl: null, logoFile: null, logoPreview: null, removeLogo: false })}
           className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-amber-500 px-3 py-2 text-xs font-semibold text-white transition hover:bg-amber-600 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-700 sm:px-4 sm:py-2.5"
         >
           <Plus size={14} aria-hidden="true" /> Add platform
@@ -182,18 +231,28 @@ export default function AdminPlatformsPage() {
             platforms.map((platform) => (
               <article key={platform.id} className="p-3.5 space-y-2">
                 <div className="flex items-start justify-between gap-2">
-                  <div className="min-w-0">
-                    <p className="truncate text-[13px] font-semibold text-slate-900" title={platform.name}>
-                      {platform.name}
-                    </p>
+                  <div className="flex items-center gap-2">
+                    {platform.logo && (
+                      <img
+                        src={logoUrl(platform.id)}
+                        alt=""
+                        className="h-7 w-7 rounded-md object-cover border border-slate-200 bg-slate-50"
+                        aria-hidden="true"
+                      />
+                    )}
+                    <div className="min-w-0">
+                      <p className="truncate text-[13px] font-semibold text-slate-900" title={platform.name}>
+                        {platform.name}
+                      </p>
                     <span className={`mt-0.5 inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold ${platform.status === "active" ? "bg-emerald-50 text-emerald-700" : "bg-slate-100 text-slate-600"}`}>
                       {platform.status === "active" ? "Enabled" : "Disabled"}
                     </span>
                   </div>
-                  <div className="flex shrink-0 items-center gap-1">
+                </div>
+                <div className="flex shrink-0 items-center gap-1">
                     <button
                       type="button"
-                      onClick={() => setEditing({ id: platform.id, name: platform.name, status: platform.status })}
+                      onClick={() => setEditing({ id: platform.id, name: platform.name, status: platform.status, logo: platform.logo || null, logoUrl: platform.logo ? logoUrl(platform.id) : null, logoFile: null, logoPreview: null, removeLogo: false })}
                       className="min-h-[36px] shrink-0 rounded-lg border border-slate-200 px-2.5 py-1.5 text-[11px] font-semibold text-slate-700 hover:bg-slate-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-700"
                     >
                       <Pencil size={12} className="mr-1" aria-hidden="true" /> Edit
@@ -245,7 +304,19 @@ export default function AdminPlatformsPage() {
               ) : (
                 platforms.map((platform) => (
                   <tr key={platform.id}>
-                    <td className="px-4 sm:px-5 py-3.5 sm:py-4 font-medium text-slate-800">{platform.name}</td>
+                    <td className="px-4 sm:px-5 py-3.5 sm:py-4">
+                      <div className="flex items-center gap-2">
+                        {platform.logo && (
+                          <img
+                            src={logoUrl(platform.id)}
+                            alt=""
+                            className="h-6 w-6 rounded-md object-cover border border-slate-200 bg-slate-50"
+                            aria-hidden="true"
+                          />
+                        )}
+                        <span className="font-medium text-slate-800">{platform.name}</span>
+                      </div>
+                    </td>
                     <td className="px-4 sm:px-5 py-3.5 sm:py-4">
                       <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${platform.status === "active" ? "bg-emerald-50 text-emerald-700" : "bg-slate-100 text-slate-600"}`}>
                         {platform.status === "active" ? "Enabled" : "Disabled"}
@@ -255,7 +326,7 @@ export default function AdminPlatformsPage() {
                       <div className="flex justify-end gap-2">
                         <button
                           type="button"
-                          onClick={() => setEditing({ id: platform.id, name: platform.name, status: platform.status })}
+                          onClick={() => setEditing({ id: platform.id, name: platform.name, status: platform.status, logo: platform.logo || null, logoUrl: platform.logo ? logoUrl(platform.id) : null, logoFile: null, logoPreview: null, removeLogo: false })}
                           className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-slate-200 px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-700"
                         >
                           <Pencil size={14} aria-hidden="true" /> Edit
@@ -314,6 +385,48 @@ export default function AdminPlatformsPage() {
                 <option value="active">Enabled</option>
                 <option value="inactive">Disabled</option>
               </select>
+            </div>
+            <div>
+              <label htmlFor="platform-logo" className="mb-1.5 block text-sm font-medium text-slate-700">Platform logo</label>
+              <input
+                id="platform-logo"
+                type="file"
+                accept="image/jpeg, image/png, image/webp, image/gif"
+                onChange={handleLogoChange}
+                className="block w-full text-sm text-slate-700 file:mr-3 file:rounded-xl file:border-0 file:bg-slate-100 file:px-3 file:py-2 file:text-sm file:font-medium file:text-slate-700 hover:file:bg-slate-200"
+              />
+              {editing.logoPreview || editing.logoUrl ? (
+                <div className="mt-2 flex flex-col sm:flex-row sm:items-center gap-3">
+                  <img
+                    src={editing.logoPreview || editing.logoUrl}
+                    alt="Logo preview"
+                    className="h-16 w-16 rounded-xl object-cover border border-slate-200 bg-slate-50"
+                  />
+                  <div className="min-w-0">
+                    <p className="text-xs text-slate-500 truncate" title={editing.logoFile ? editing.logoFile.name : "Current logo"}>
+                      {editing.logoFile ? editing.logoFile.name : "Current logo"}
+                    </p>
+                    {editing.logo && !editing.logoFile && !editing.logoPreview ? (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setEditing((current) => ({
+                            ...current,
+                            removeLogo: true,
+                            logo: null,
+                            logoUrl: null,
+                            logoPreview: null,
+                          }))
+                        }
+                        className="mt-1 text-[11px] font-semibold text-rose-600 underline hover:text-rose-700"
+                      >
+                        Remove logo
+                      </button>
+                    ) : null}
+                  </div>
+                </div>
+              ) : null}
+              <p className="mt-1 text-xs text-slate-400">JPG, PNG, WEBP or GIF. Max 2 MB.</p>
             </div>
             <div className="flex justify-end gap-2 border-t border-slate-100 pt-4">
               <button type="button" onClick={closeEditor} className="min-h-[44px] rounded-xl border border-slate-200 px-4 text-sm font-semibold text-slate-700 hover:bg-slate-50">Cancel</button>

@@ -55,7 +55,7 @@ const NAV_STRUCTURE = [
     icon: ShieldCheck,
     children: [
       { label: "Deposits Verifications", href: "/admin/deposits", key: "deposits", icon: DollarSign },
-      { label: "Refund Verifications", href: "/admin/refund-verifications", icon: History },
+      { label: "Refund Verifications", href: "/admin/refund-verifications", key: "refund-verifications", gateKey: "deposits", icon: History },
     ],
   },
   {

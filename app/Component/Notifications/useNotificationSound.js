@@ -3,6 +3,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 const PREF_KEY = "ab_notif_sound";
+const PLAYED_KEY = "ab_notif_played";
+const MAX_PLAYED_IDS = 100;
+const playedSoundIds = new Set();
 
 // Root cause of silent customer notifications: browsers start an
 // AudioContext in the "suspended" state until the user interacts with the
@@ -79,6 +82,42 @@ function chime() {
   }
 }
 
+function claimNotificationSound(id) {
+  if (playedSoundIds.has(id)) return false;
+  try {
+    const stored = JSON.parse(window.localStorage.getItem(PLAYED_KEY) || "[]");
+    const ids = Array.isArray(stored) ? stored.filter((value) => typeof value === "string") : [];
+    if (ids.includes(id)) {
+      playedSoundIds.add(id);
+      return false;
+    }
+    window.localStorage.setItem(
+      PLAYED_KEY,
+      JSON.stringify([...ids.slice(-(MAX_PLAYED_IDS - 1)), id])
+    );
+  } catch {
+    // Keep in-memory deduplication if browser storage is unavailable.
+  }
+  playedSoundIds.add(id);
+  return true;
+}
+
+function playClaimedNotification(id, soundOnRef) {
+  const playOnce = () => {
+    if (soundOnRef.current && claimNotificationSound(id)) playNotificationChime();
+  };
+  try {
+    const locks = typeof navigator === "undefined" ? null : navigator.locks;
+    if (locks?.request) {
+      locks.request(`ab-notification-sound:${id}`, playOnce).catch(playOnce);
+      return;
+    }
+  } catch {
+    // Fall through to the local-storage claim.
+  }
+  playOnce();
+}
+
 // Short two-tone chime via WebAudio (no asset file needed). Safe to call
 // anywhere; no-ops on the server or when audio is unavailable. If the
 // context is still locked by the autoplay policy, the chime is queued and
@@ -110,6 +149,8 @@ export function useNotificationSound() {
     try {
       const raw = window.localStorage.getItem(PREF_KEY);
       const on = raw === null ? true : raw === "1";
+      // Sync the persisted browser preference after hydration.
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setSoundOn(on);
       soundOnRef.current = on;
     } catch { /* default stays on */ }
@@ -148,7 +189,7 @@ export function useNotificationSound() {
     seenRef.current.add(id);
     if (notification?.read) return;
     if (!soundOnRef.current) return;
-    playNotificationChime();
+    playClaimedNotification(id, soundOnRef);
   }, []);
 
   return { soundOn, toggleSound, playFor };

@@ -51,6 +51,9 @@ test("isCustomerAllowedNotification permits only Deposit, Ticket Update, Notice,
   assert.equal(isCustomerAllowedNotification({ refType: "deposit", type: "deposit_pending" }), true);
   assert.equal(isCustomerAllowedNotification({ refType: "deposit", type: "deposit_approved" }), true);
   assert.equal(isCustomerAllowedNotification({ refType: "deposit", type: "deposit_rejected" }), true);
+  assert.equal(isCustomerAllowedNotification({ refType: "deposit", type: "deposit_refund_requested" }), true);
+  assert.equal(isCustomerAllowedNotification({ refType: "deposit", type: "deposit_refund_approved" }), true);
+  assert.equal(isCustomerAllowedNotification({ refType: "deposit", type: "deposit_refund_rejected" }), true);
   assert.equal(isCustomerAllowedNotification({ refType: "ticket", type: "ticket_reply" }), true);
   assert.equal(isCustomerAllowedNotification({ refType: "ticket", type: "ticket_stage" }), true);
   assert.equal(isCustomerAllowedNotification({ refType: "notice", type: "notice" }), true);

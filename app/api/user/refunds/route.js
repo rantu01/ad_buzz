@@ -1,96 +1,96 @@
 import { NextResponse } from "next/server";
-import { createRefundRequest, getRefundsByUid, countRefundsByUid, countRefundsByStatus, getRecentRefunds } from "@/lib/refundModel";
-import { getUserByUid } from "@/lib/userModel";
-import { getBankAccountsByUid } from "@/lib/bankAccountModel";
-import { getDepositsByUid } from "@/lib/depositModel";
-import { formatDate } from "@/lib/dateFormat";
+import { requireCustomer } from "@/lib/apiAuth";
+import {
+  createRefundClaim,
+  getUserRefundSummary,
+  getUserRefunds,
+} from "@/lib/refundModel";
+import { notifyRefundClaim } from "@/lib/refundNotifications";
 
+function authError(auth) {
+  return NextResponse.json(
+    { success: false, message: auth.message, code: auth.code },
+    { status: auth.status }
+  );
+}
+
+function errorResponse(error, fallbackMessage) {
+  const status = Number.isInteger(error?.status) ? error.status : 500;
+  if (status >= 500) {
+    console.error("[user/refunds] request failed:", error?.message || error);
+  }
+  return NextResponse.json(
+    {
+      success: false,
+      message: error?.message || fallbackMessage,
+      ...(error?.code ? { code: error.code } : {}),
+    },
+    { status }
+  );
+}
+
+// Customer refund history. Identity always comes from the verified token, so
+// a customer can only ever read their own claims.
 export async function GET(request) {
   try {
+    const auth = await requireCustomer(request);
+    if (!auth.ok) return authError(auth);
+
     const { searchParams } = new URL(request.url);
-    const uid = searchParams.get("uid");
-    const status = searchParams.get("status");
-    const type = searchParams.get("type");
-    const search = searchParams.get("search");
 
-    if (!uid) {
-      return NextResponse.json({ success: false, message: "UID required" }, { status: 400 });
-    }
-
-    // If summary is requested
     if (searchParams.has("summary")) {
-      const { pending, approved, rejected, total } = await countRefundsByStatus(uid);
-      return NextResponse.json({ success: true, pending, approved, rejected, total });
+      const summary = await getUserRefundSummary(auth.uid, { user: auth.user });
+      return NextResponse.json({ success: true, ...summary });
     }
 
-    const refunds = await getRefundsByUid(uid, { status, type, search });
-    return NextResponse.json({ success: true, refunds });
+    const result = await getUserRefunds(auth.uid, {
+      status: searchParams.get("status"),
+      type: searchParams.get("type"),
+      search: searchParams.get("search"),
+      dateFrom: searchParams.get("dateFrom"),
+      dateTo: searchParams.get("dateTo"),
+      page: searchParams.get("page"),
+      limit: searchParams.get("limit"),
+    });
+
+    return NextResponse.json({ success: true, ...result });
   } catch (error) {
-    return NextResponse.json({ success: false, message: error.message || "Failed to fetch refunds" }, { status: 500 });
+    return errorResponse(error, "Failed to fetch refunds");
   }
 }
 
 export async function POST(request) {
   try {
-    const body = await request.json();
-    const { uid, email, amount, type, bankAccountId, depositId, reason } = body;
+    const auth = await requireCustomer(request);
+    if (!auth.ok) return authError(auth);
 
-    if (!uid || !email || !amount || !type) {
-      return NextResponse.json({ success: false, message: "Missing required fields: uid, email, amount, type" }, { status: 400 });
+    const body = await request.json().catch(() => null);
+    if (!body || typeof body !== "object") {
+      return NextResponse.json(
+        { success: false, message: "Invalid refund request payload." },
+        { status: 400 }
+      );
     }
 
-    // Validate amount is positive
-    const numericAmount = Number(amount);
-    if (!numericAmount || numericAmount <= 0) {
-      return NextResponse.json({ success: false, message: "Invalid amount" }, { status: 400 });
+    // Any client-supplied uid/email is ignored: the claim always belongs to
+    // the verified session user.
+    const result = await createRefundClaim({ uid: auth.uid, payload: body });
+    if (!result.replayed) {
+      await notifyRefundClaim({ refund: result.refund });
     }
 
-    // Check for duplicate refund requests (pending status)
-    const existingPending = await countRefundsByUid(uid, { status: "pending" });
-    if (existingPending > 0) {
-      return NextResponse.json({ success: false, message: "You already have a pending refund request. Please wait for it to be processed." }, { status: 400 });
-    }
-
-    // Validate based on type
-    if (type === "wallet_balance") {
-      // Verify amount doesn't exceed available balance
-      const user = await getUserByUid(uid);
-      if (!user) {
-        return NextResponse.json({ success: false, message: "User not found" }, { status: 404 });
-      }
-      if (numericAmount > (user.availableBalance || 0)) {
-        return NextResponse.json({ success: false, message: "Refund amount exceeds available wallet balance" }, { status: 400 });
-      }
-    } else if (type === "one_deposit") {
-      if (!depositId) {
-        return NextResponse.json({ success: false, message: "Deposit ID is required for one deposit refund" }, { status: 400 });
-      }
-      const deposit = await getDepositById(depositId);
-      if (!deposit) {
-        return NextResponse.json({ success: false, message: "Deposit not found" }, { status: 404 });
-      }
-      if (deposit.uid !== uid) {
-        return NextResponse.json({ success: false, message: "Deposit does not belong to this user" }, { status: 400 });
-      }
-      // Check if deposit can be refunded (status should be approved/credited)
-      if (deposit.status !== "approved") {
-        return NextResponse.json({ success: false, message: "Only approved deposits can be refunded" }, { status: 400 });
-      }
-    }
-
-    // Create the refund request
-    const refund = await createRefundRequest({
-      uid,
-      email,
-      amount,
-      type,
-      bankAccountId,
-      depositId,
-      reason,
-    });
-
-    return NextResponse.json({ success: true, refund });
+    return NextResponse.json(
+      {
+        success: true,
+        refund: result.refund,
+        replayed: result.replayed,
+        message: result.replayed
+          ? "This refund request was already submitted."
+          : "Refund request submitted successfully.",
+      },
+      { status: result.replayed ? 200 : 201 }
+    );
   } catch (error) {
-    return NextResponse.json({ success: false, message: error.message || "Failed to create refund request" }, { status: 500 });
+    return errorResponse(error, "Failed to create refund request");
   }
 }
