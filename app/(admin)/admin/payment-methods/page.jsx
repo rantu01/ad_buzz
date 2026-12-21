@@ -3,13 +3,15 @@
 import { useEffect, useState, useRef } from "react";
 import Swal from "sweetalert2";
 import { useAdmin } from "../components/AdminProvider";
-import { Plus, X, Trash2, Edit3, Users, Check, Building2, Smartphone, Search } from "lucide-react";
+import { Plus, X, Trash2, Edit3, Users, Check, Building2, Smartphone, Search, CreditCard } from "lucide-react";
 import Pagination from "@/app/Component/Pagination";
 
 const ITEMS_PER_PAGE = 20;
 
 const WALLET_OPTIONS = ["Nagad", "BKash", "Rocket", "Upay", "Cellfin"];
 const ACCOUNT_TYPE_OPTIONS = ["Personal", "Merchant"];
+const CRYPTO_NETWORK_OPTIONS = ["BSC (BEP20)", "TRX Tron (TRC20)", "ETH Ethereum (ERC20)", "POL Polygon POS"];
+const CRYPTO_CURRENCY_OPTIONS = ["USDT"];
 
 export default function PaymentMethodsPage() {
   const { profile } = useAdmin();
@@ -40,6 +42,9 @@ export default function PaymentMethodsPage() {
     accountType: "",
     paymentInstructions: "",
     walletLogo: "",
+    network: "",
+    currency: "",
+    address: "",
   });
 
   const activeColor = "#F48E2B";
@@ -63,7 +68,7 @@ export default function PaymentMethodsPage() {
       setMethods(methodsData.methods || []);
     } catch (err) {
       console.error(err);
-      setLoadError("Couldn’t load payment methods. Check your connection and try again.");
+      setLoadError("Couldn't load payment methods. Check your connection and try again.");
     } finally {
       inflightRef.current = null;
       setLoading(false);
@@ -106,6 +111,7 @@ export default function PaymentMethodsPage() {
       bankName: "", accountName: "", accountNumber: "", branch: "",
       referenceId: "", logo: "",
       walletName: "", walletNo: "", accountType: "", paymentInstructions: "", walletLogo: "",
+      network: "", currency: "", address: "",
     });
     setLogoFile(null);
     setLogoPreview(null);
@@ -121,6 +127,11 @@ export default function PaymentMethodsPage() {
         Swal.fire("Required", "Please fill in Wallet Name, Wallet No, and Account Type.", "warning");
         return;
       }
+    } else if (methodType === "crypto-wallet") {
+      if (!form.network || !form.currency || !form.address) {
+        Swal.fire("Required", "Please fill in Network, Currency, and Address.", "warning");
+        return;
+      }
     } else {
       if (!form.bankName.trim() || !form.accountName.trim() || !form.accountNumber.trim() || !form.branch.trim()) {
         Swal.fire("Required", "Please fill in all required fields.", "warning");
@@ -134,6 +145,8 @@ export default function PaymentMethodsPage() {
       if (logoFile) {
         const base64 = await toBase64(logoFile);
         if (methodType === "mobile-banking") {
+          payload.walletLogo = base64;
+        } else if (methodType === "crypto-wallet") {
           payload.walletLogo = base64;
         } else {
           payload.logo = base64;
@@ -194,7 +207,8 @@ export default function PaymentMethodsPage() {
 
   async function openEdit(method) {
     const isMobile = method.type === "mobile-banking";
-    setMethodType(isMobile ? "mobile-banking" : "bank");
+    const isCrypto = method.type === "crypto-wallet";
+    setMethodType(isMobile ? "mobile-banking" : isCrypto ? "crypto-wallet" : "bank");
 
     if (isMobile) {
       setForm({
@@ -202,6 +216,17 @@ export default function PaymentMethodsPage() {
         walletName: method.walletName || "",
         walletNo: method.walletNo || "",
         accountType: method.accountType || "",
+        paymentInstructions: method.paymentInstructions || "",
+        referenceId: method.referenceId || "",
+        walletLogo: method.walletLogo || "",
+      });
+      setLogoPreview(method.walletLogo || null);
+    } else if (isCrypto) {
+      setForm({
+        ...form,
+        network: method.network || "",
+        currency: method.currency || "",
+        address: method.address || "",
         paymentInstructions: method.paymentInstructions || "",
         referenceId: method.referenceId || "",
         walletLogo: method.walletLogo || "",
@@ -230,17 +255,35 @@ export default function PaymentMethodsPage() {
       const data = await res.json();
       if (!res.ok || !data.success) throw new Error(data.message || "Failed to load payment method.");
       const fullMethod = data.method;
-      const logo = fullMethod.type === "mobile-banking" ? fullMethod.walletLogo : fullMethod.logo;
+      const logo = fullMethod.type === "mobile-banking" ? fullMethod.walletLogo : fullMethod.type === "crypto-wallet" ? fullMethod.walletLogo : fullMethod.logo;
       setLogoPreview(logo || null);
-      setForm((current) => ({
-        ...current,
-        ...(fullMethod.type === "mobile-banking"
-          ? { walletLogo: fullMethod.walletLogo || "", paymentInstructions: fullMethod.paymentInstructions || "" }
-          : { logo: fullMethod.logo || "" }),
-      }));
+      setForm((current) => {
+        const base = { ...current };
+        if (fullMethod.type === "mobile-banking") {
+          return {
+            ...base,
+            walletLogo: fullMethod.walletLogo || "",
+            paymentInstructions: fullMethod.paymentInstructions || "",
+          };
+        }
+        if (fullMethod.type === "crypto-wallet") {
+          return {
+            ...base,
+            walletLogo: fullMethod.walletLogo || "",
+            network: fullMethod.network || "",
+            currency: fullMethod.currency || "",
+            address: fullMethod.address || "",
+            paymentInstructions: fullMethod.paymentInstructions || "",
+          };
+        }
+        return {
+          ...base,
+          logo: fullMethod.logo || "",
+        };
+      });
     } catch (err) {
       console.error(err);
-      Swal.fire("Error", "Couldn’t load the payment method details. Please try again.", "error");
+      Swal.fire("Error", "Couldn't load the payment method details. Please try again.", "error");
     }
   }
 
@@ -284,7 +327,7 @@ export default function PaymentMethodsPage() {
     <div>
       <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
         <div>
-          <h1 className="text-2xl font-semibold">Payment Methods</h1>
+          <h1 className="text-2xl font-semibold">Payment Gateways</h1>
           <p className="text-sm text-slate-500 mt-0.5">{methods.length} total methods</p>
         </div>
         <button onClick={() => { resetForm(); setShowAddModal(true); }}
@@ -364,6 +407,10 @@ export default function PaymentMethodsPage() {
                 className={`flex-1 flex items-center justify-center gap-2 rounded-xl border-2 px-4 py-3 text-sm font-medium transition ${methodType === "mobile-banking" ? "border-[#F48E2B] bg-orange-50 text-orange-700" : "border-slate-200 text-slate-600 hover:bg-slate-50"}`}>
                 <Smartphone size={18} /> Mobile Banking
               </button>
+              <button type="button" onClick={() => { if (!editing) setMethodType("crypto-wallet"); }}
+                className={`flex-1 flex items-center justify-center gap-2 rounded-xl border-2 px-4 py-3 text-sm font-medium transition ${methodType === "crypto-wallet" ? "border-[#F48E2B] bg-orange-50 text-orange-700" : "border-slate-200 text-slate-600 hover:bg-slate-50"}`}>
+                <CreditCard size={18} /> Crypto Wallet
+              </button>
             </div>
 
             <form onSubmit={handleSave} className="space-y-4">
@@ -386,6 +433,48 @@ export default function PaymentMethodsPage() {
                       {ACCOUNT_TYPE_OPTIONS.map((t) => <option key={t} value={t}>{t}</option>)}
                     </select>
                   </div>
+                  <div>
+                    <label className="mb-1.5 block text-sm font-medium text-slate-700">Payment Instructions</label>
+                    <textarea value={form.paymentInstructions} onChange={(e) => setForm((p) => ({ ...p, paymentInstructions: e.target.value }))} rows={3} placeholder="Optional instructions"
+                      className="w-full rounded-xl border border-slate-200 px-4 py-2.5 text-sm text-slate-900 placeholder-slate-400 outline-none focus:ring-2 focus:ring-secondary/30 focus:border-secondary" />
+                  </div>
+                  <InputField label="Reference ID" value={form.referenceId} onChange={(v) => setForm((p) => ({ ...p, referenceId: v }))} placeholder="Optional" />
+                  <div>
+                    <label className="mb-1.5 block text-sm font-medium text-slate-700">Wallet Logo</label>
+                    <input ref={fileInputRef} type="file" accept="image/*" onChange={(e) => {
+                      const file = e.target.files[0];
+                      if (!file) return;
+                      setLogoFile(file);
+                      setLogoPreview(URL.createObjectURL(file));
+                    }} className="w-full rounded-xl border border-slate-200 px-4 py-2.5 text-sm file:mr-3 file:py-1 file:px-3 file:rounded-lg file:border-0 file:bg-orange-50 file:text-orange-700 file:font-medium" />
+                    {logoPreview && (
+                      <div className="mt-2 flex items-center gap-3">
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img src={logoPreview} alt="Logo preview" className="h-10 w-auto rounded-lg border border-slate-200" />
+                        <button type="button" onClick={() => { setLogoFile(null); setLogoPreview(null); if (fileInputRef.current) fileInputRef.current.value = ""; setForm((p) => ({ ...p, walletLogo: "" })); }} className="text-xs text-red-600 underline hover:no-underline">Remove</button>
+                      </div>
+                    )}
+                  </div>
+                </>
+              ) : methodType === "crypto-wallet" ? (
+                <>
+                  <div>
+                    <label className="mb-1.5 block text-sm font-medium text-slate-700">Select Network *</label>
+                    <select value={form.network} onChange={(e) => setForm((p) => ({ ...p, network: e.target.value }))}
+                      className="w-full rounded-xl border border-slate-200 px-4 py-2.5 text-sm text-slate-900 outline-none focus:ring-2 focus:ring-secondary/30 focus:border-secondary">
+                      <option value="">Select network</option>
+                      {CRYPTO_NETWORK_OPTIONS.map((n) => <option key={n} value={n}>{n}</option>)}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="mb-1.5 block text-sm font-medium text-slate-700">Select Currency *</label>
+                    <select value={form.currency} onChange={(e) => setForm((p) => ({ ...p, currency: e.target.value }))}
+                      className="w-full rounded-xl border border-slate-200 px-4 py-2.5 text-sm text-slate-900 outline-none focus:ring-2 focus:ring-secondary/30 focus:border-secondary">
+                      <option value="">Select currency</option>
+                      {CRYPTO_CURRENCY_OPTIONS.map((c) => <option key={c} value={c}>{c}</option>)}
+                    </select>
+                  </div>
+                  <InputField label="Address *" value={form.address} onChange={(v) => setForm((p) => ({ ...p, address: v }))} placeholder="e.g. 0x1234abcd..." />
                   <div>
                     <label className="mb-1.5 block text-sm font-medium text-slate-700">Payment Instructions</label>
                     <textarea value={form.paymentInstructions} onChange={(e) => setForm((p) => ({ ...p, paymentInstructions: e.target.value }))} rows={3} placeholder="Optional instructions"
@@ -464,8 +553,9 @@ export default function PaymentMethodsPage() {
 
 function renderCard(method, openEdit, openAssign, handleDelete) {
   const isMobile = method.type === "mobile-banking";
-  const logo = isMobile ? method.walletLogo : method.logo;
-  const name = isMobile ? method.walletName : method.bankName;
+  const isCrypto = method.type === "crypto-wallet";
+  const logo = isMobile ? method.walletLogo : isCrypto ? method.walletLogo : method.logo;
+  const name = isMobile ? method.walletName : isCrypto ? `Crypto Wallet (${method.network})` : method.bankName;
 
   return (
     <div key={method._id} className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
@@ -500,6 +590,13 @@ function renderCard(method, openEdit, openAssign, handleDelete) {
           <>
             <Row label="Wallet No" value={method.walletNo} />
             <Row label="Account Type" value={method.accountType} />
+            {method.paymentInstructions && <Row label="Instructions" value={method.paymentInstructions} />}
+          </>
+        ) : isCrypto ? (
+          <>
+            <Row label="Network" value={method.network} />
+            <Row label="Currency" value={method.currency} />
+            <Row label="Address" value={method.address} />
             {method.paymentInstructions && <Row label="Instructions" value={method.paymentInstructions} />}
           </>
         ) : (

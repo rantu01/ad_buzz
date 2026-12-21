@@ -890,30 +890,33 @@ export default function AdAccountRequestPage() {
 
               <dl className="grid grid-cols-1 gap-x-4 gap-y-3 sm:grid-cols-2">
                 {[
-                  [
-                    "Platform",
-                    <div className="flex items-center gap-2">
-                      <PlatformLogo
-                        platform={
-                          platformById[selected?.platformId] || { id: selected?.platformId, name: selected?.platform }
-                        }
-                        size="h-5 w-5"
-                        className="shrink-0"
-                      />
-                      {selected.platform || "—"}
-                    </div>,
-                  ],
+                  ["Platform", selected.platform],
                   ["Ad Account Name", selected.adAccountName],
                   ["Monthly Budget", `$${Number(selected.monthlyBudget || 0).toFixed(2)}`],
                   ["Product Type", selected.productType],
                   ["Product", selected.product],
                   ["Business Manager ID", selected.businessManagerId],
-                ].map(([label, value]) => (
-                  <div key={label} className="border-b border-slate-100 pb-2">
-                    <dt className="text-[10px] sm:text-[11px] font-semibold uppercase tracking-wide text-slate-500">{label}</dt>
-                    <dd className="mt-1 break-words text-sm text-slate-800">{value || "—"}</dd>
-                  </div>
-                ))}
+                ].map(([label, value]) => {
+                  const isPlatform = label === "Platform";
+                  const plat = isPlatform
+                    ? platformById[selected?.platformId] || { id: selected?.platformId, name: selected?.platform }
+                    : null;
+                  return (
+                    <div key={label} className="border-b border-slate-100 pb-2">
+                      <dt className="text-[10px] sm:text-[11px] font-semibold uppercase tracking-wide text-slate-500">{label}</dt>
+                      <dd className="mt-1 break-words text-sm text-slate-800">
+                        {isPlatform ? (
+                          <div className="flex items-center gap-2">
+                            <PlatformLogo platform={plat} size="h-5 w-5" className="shrink-0" />
+                            {value || "—"}
+                          </div>
+                        ) : (
+                          value || "—"
+                        )}
+                      </dd>
+                    </div>
+                  );
+                })}
                 <div className="border-b border-slate-100 pb-2 sm:col-span-2">
                   <dt className="text-[10px] sm:text-[11px] font-semibold uppercase tracking-wide text-slate-500">Website / Page Links</dt>
                   <dd className="mt-1 space-y-1 break-all text-sm">

@@ -63,6 +63,13 @@ export async function POST(request) {
           { status: 400 }
         );
       }
+    } else if (type === "crypto-wallet") {
+      if (!body.network || !body.currency || !body.address) {
+        return NextResponse.json(
+          { success: false, message: "Network, Currency, and Address are required." },
+          { status: 400 }
+        );
+      }
     } else {
       if (!body.bankName || !body.accountName || !body.accountNumber || !body.branch) {
         return NextResponse.json(

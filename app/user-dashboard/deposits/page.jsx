@@ -560,18 +560,18 @@ function BankCard({ bank, isSelected, onSelect, activeColor }) {
       <div className="mb-5 space-y-2.5 border-t border-slate-100 pt-4">
         {isMobile ? (
           <>
-            <Row label="Wallet No" value={bank.walletNo} />
-            <Row label="Account Type" value={bank.accountType} />
-            {bank.paymentInstructions && <Row label="Instructions" value={bank.paymentInstructions} />}
+            <Row label="Wallet No" value={bank.walletNo} copyOnClick />
+            <Row label="Account Type" value={bank.accountType} copyOnClick />
+            {bank.paymentInstructions && <Row label="Instructions" value={bank.paymentInstructions} copyOnClick />}
           </>
         ) : (
           <>
-            <Row label="Account Name" value={bank.accountName} />
-            <Row label="Account Number" value={bank.accountNumber} />
-            <Row label="Branch" value={bank.branch} />
+            <Row label="Account Name" value={bank.accountName} copyOnClick />
+            <Row label="Account Number" value={bank.accountNumber} copyOnClick />
+            <Row label="Branch" value={bank.branch} copyOnClick />
           </>
         )}
-        {bank.referenceId && <Row label="Reference ID" value={bank.referenceId} highlight />}
+        {bank.referenceId && <Row label="Reference ID" value={bank.referenceId} highlight copyOnClick />}
       </div>
       <button onClick={onSelect} className={`flex w-full items-center justify-center gap-2 rounded-xl py-3 text-sm font-semibold text-white shadow-sm transition-all ${isSelected ? "bg-emerald-600 hover:bg-emerald-700" : "hover:opacity-90"}`} style={!isSelected ? { backgroundColor: activeColor } : {}}>
         {isSelected && <Check className="h-4 w-4" />}
@@ -581,7 +581,7 @@ function BankCard({ bank, isSelected, onSelect, activeColor }) {
   );
 }
 
-function Row({ label, value, highlight = false }) {
+function Row({ label, value, highlight = false, copyOnClick = false }) {
   const [copied, setCopied] = useState(false);
 
   async function handleCopy(e) {
@@ -601,34 +601,62 @@ function Row({ label, value, highlight = false }) {
         document.execCommand("copy");
         document.body.removeChild(ta);
       }
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1500);
+      if (copyOnClick) {
+        Swal.fire({
+          toast: true,
+          position: "top-end",
+          icon: "success",
+          title: "Copied to clipboard!",
+          timer: 1400,
+          showConfirmButton: false,
+        });
+      } else {
+        setCopied(true);
+        setTimeout(() => setCopied(false), 1500);
+      }
     } catch {
       Swal.fire("Error", "Failed to copy. Please copy manually.", "error");
     }
   }
 
+  const valueText = value == null ? "" : String(value);
+  const valueClassName = `font-medium break-all ${highlight ? "text-secondary" : "text-slate-900"}`;
+
   return (
     <div className="flex items-center justify-between gap-2 text-sm">
       <span className="shrink-0 text-slate-500">{label}:</span>
       <span className="flex min-w-0 items-center gap-1.5">
-        <span className={`font-medium break-all ${highlight ? "text-secondary" : "text-slate-900"}`} title={value == null ? "" : String(value)}>
-          {value}
-        </span>
-        <button
-          type="button"
-          onClick={handleCopy}
-          title={copied ? "Copied!" : `Copy ${label}`}
-          aria-label={`Copy ${label}`}
-          className={`flex shrink-0 items-center gap-1 rounded-md border px-1.5 py-1 text-[11px] font-medium transition-colors ${
-            copied
-              ? "border-emerald-200 bg-emerald-50 text-emerald-700"
-              : "border-slate-200 bg-slate-50 text-slate-500 hover:bg-slate-100 hover:text-slate-800"
-          }`}
-        >
-          {copied ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}
-          {copied ? "Copied" : "Copy"}
-        </button>
+        {copyOnClick ? (
+          <button
+            type="button"
+            onClick={handleCopy}
+            title={valueText}
+            className={`cursor-pointer text-left ${valueClassName}`}
+          >
+            {value}
+            <span className="sr-only"> — copy {label}</span>
+          </button>
+        ) : (
+          <>
+            <span className={valueClassName} title={valueText}>
+              {value}
+            </span>
+            <button
+              type="button"
+              onClick={handleCopy}
+              title={copied ? "Copied!" : `Copy ${label}`}
+              aria-label={`Copy ${label}`}
+              className={`flex shrink-0 items-center gap-1 rounded-md border px-1.5 py-1 text-[11px] font-medium transition-colors ${
+                copied
+                  ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+                  : "border-slate-200 bg-slate-50 text-slate-500 hover:bg-slate-100 hover:text-slate-800"
+              }`}
+            >
+              {copied ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}
+              {copied ? "Copied" : "Copy"}
+            </button>
+          </>
+        )}
       </span>
     </div>
   );
