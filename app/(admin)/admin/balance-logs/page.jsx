@@ -7,15 +7,16 @@ import { HighlightedName, HighlightedGroupNo } from "@/app/Component/UserIdentit
 
 const TYPE_LABELS = {
   ad_account_topup: "Ad Account Topup",
+  deposit: "Wallet Deposit",
+  withdrawal: "Wallet Withdraw",
   admin: "Manual Balance Push",
-  deposit: "Deposit",
 };
 
 const TYPE_FILTERS = [
   { value: "all", label: "All" },
   { value: "ad_account_topup", label: "Ad Account Topup" },
-  { value: "admin", label: "Manual Balance Push" },
-  // { value: "deposit", label: "Deposit" },
+  { value: "deposit", label: "Wallet Deposit" },
+  { value: "withdrawal", label: "Wallet Withdraw" },
 ];
 
 function getTypeLabel(type) {
@@ -24,8 +25,9 @@ function getTypeLabel(type) {
 
 function getTypeStyle(type) {
   if (type === "ad_account_topup") return "bg-blue-50 text-blue-700";
-  if (type === "admin") return "bg-amber-50 text-amber-700";
   if (type === "deposit") return "bg-emerald-50 text-emerald-700";
+  if (type === "withdrawal") return "bg-red-50 text-red-700";
+  if (type === "admin") return "bg-amber-50 text-amber-700";
   return "bg-slate-50 text-slate-700";
 }
 
@@ -41,9 +43,121 @@ function formatMoney(val) {
   return n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 
-function BalanceLogsSkeleton() {
+function formatCurrencyAmount(amount, metadata = {}) {
+  const absAmount = Math.abs(Number(amount || 0));
+  const isGlobal = metadata.currency === "USDT" || metadata.customerType === "global_client";
+  
+  if (isGlobal && metadata.amountUSDT) {
+    const usdtAmount = Number(metadata.amountUSDT);
+    const usdAmount = Number(amount);
+    return `${formatMoney(usdtAmount)} USDT (≈ $${formatMoney(usdAmount)} USD)`;
+  }
+  
+  if (metadata.amountBDT) {
+    const bdtAmount = Number(metadata.amountBDT);
+    const usdAmount = Number(amount);
+    return `$${formatMoney(usdAmount)} / ${formatMoney(bdtAmount)} BDT`;
+  }
+  
+  return `$${formatMoney(absAmount)}`;
+}
+
+/**
+ * Extract performer info from log description and metadata.
+ * The description field in the database already contains the properly formatted string.
+ * We parse it to extract name/role/email for the "Perform By" column.
+ */
+function getPerformerInfo(log) {
+  const { type, email, metadata = {}, description = "" } = log;
+  
+  // For ad_account_topup: metadata has performedByName, performedByEmail, performedByRole
+  if (type === "ad_account_topup") {
+    const name = metadata.performedByName || metadata.performedBy || "Support Executive";
+    const role = metadata.performedByRoleLabel || metadata.performedByRole || "Support Executive";
+    const emailAddr = metadata.performedByEmail || "";
+    return { name, role, email: emailAddr };
+  }
+  
+  // For deposit: metadata has approverUid, approverRole, approverEmail
+  if (type === "deposit") {
+    const name = metadata.approverName || metadata.callerName || "Admin";
+    const role = metadata.approverRole || metadata.callerRole || "Admin";
+    const emailAddr = metadata.approverEmail || metadata.callerEmail || "";
+    return { name, role, email: emailAddr };
+  }
+  
+  // For withdrawal: would have similar metadata structure
+  if (type === "withdrawal") {
+    const name = metadata.approverName || metadata.callerName || "Admin";
+    const role = metadata.approverRole || metadata.callerRole || "Admin";
+    const emailAddr = metadata.approverEmail || metadata.callerEmail || "";
+    return { name, role, email: emailAddr };
+  }
+  
+  // For admin: metadata has callerName, callerRole, callerEmail
+  if (type === "admin") {
+    const name = metadata.callerName || metadata.adjustedBy || "Admin";
+    const role = metadata.callerRole || "Admin";
+    const emailAddr = metadata.callerEmail || metadata.adjustedByEmail || "";
+    return { name, role, email: emailAddr };
+  }
+  
+  // Fallback: extract from description or use email
+  return { name: getUsername(email) || "Unknown", role: "User", email };
+}
+
+/**
+ * Use the stored description directly from the database.
+ * The description field already contains the properly formatted string with all details.
+ */
+function getDescription(log) {
+  const { description, type, metadata = {}, amount } = log;
+  
+  // If we have a stored description, use it (this is the original working approach)
+  if (description && description.trim()) {
+    return description;
+  }
+  
+  // Fallback: construct from metadata if description is missing (shouldn't happen for existing records)
+  const absAmount = Math.abs(Number(amount || 0));
+  const amountStr = formatCurrencyAmount(amount, metadata);
+  const isCredit = Number(amount || 0) > 0;
+  
+  if (type === "ad_account_topup") {
+    const accountName = metadata.accountName || metadata.accountIdentifier || "Unknown Account";
+    const performedBy = metadata.performedByName || metadata.performedBy || "Support Executive";
+    const performedByEmail = metadata.performedByEmail || "";
+    const performerLabel = performedByEmail ? `${performedBy} (${performedByEmail})` : performedBy;
+    return `${performerLabel} topped up $${formatMoney(metadata.topUpAmount || absAmount)} to ad account "${accountName}".`;
+  }
+  
+  if (type === "deposit") {
+    const userName = metadata.userName || getUsername(log.email) || "User";
+    const userId = metadata.userId || metadata.uid || "";
+    const userLabel = userId ? `${userName} (${userId})` : userName;
+    const approver = metadata.approverName || metadata.callerName || "System";
+    const approverEmail = metadata.approverEmail || metadata.callerEmail || "";
+    const approverLabel = approverEmail ? `${approver} (${approverEmail})` : approver;
+    return `${userLabel} deposited ${amountStr} into wallet. Approved by ${approverLabel}.`;
+  }
+  
+  if (type === "withdrawal") {
+    const userName = metadata.userName || getUsername(log.email) || "User";
+    const userId = metadata.userId || metadata.uid || "";
+    const userLabel = userId ? `${userName} (${userId})` : userName;
+    return `${userLabel} withdrew ${amountStr} from wallet.`;
+  }
+  
+  if (type === "admin") {
+    return "Manual balance adjustment";
+  }
+  
+  return "—";
+}
+
+function PortalActivityLogSkeleton() {
   return (
-    <div className="space-y-5 sm:space-y-6" aria-label="Loading balance logs">
+    <div className="space-y-5 sm:space-y-6" aria-label="Loading portal activity log">
       {/* Header skeleton */}
       <div className="flex flex-wrap items-center justify-between gap-3 sm:gap-4">
         <div className="min-w-0">
@@ -54,7 +168,7 @@ function BalanceLogsSkeleton() {
 
       {/* Filter tabs skeleton */}
       <div className="flex flex-wrap gap-2">
-        {Array.from({ length: 3 }).map((_, i) => (
+        {Array.from({ length: 4 }).map((_, i) => (
           <div key={i} className="h-9 px-4 rounded-lg bg-slate-200 animate-pulse" />
         ))}
       </div>
@@ -103,23 +217,19 @@ function BalanceLogsSkeleton() {
             <thead>
               <tr className="bg-slate-50 text-slate-400 text-xs font-bold uppercase tracking-wider border-b border-slate-200">
                 <th className="py-3 px-4">Date</th>
-                <th className="py-3 px-4">User</th>
-                <th className="py-3 px-4">Type</th>
-                <th className="py-3 px-4">Amount</th>
-                <th className="py-3 px-4">Balance Before</th>
-                <th className="py-3 px-4">Balance After</th>
-                <th className="py-3 px-4">Description</th>
+                <th className="py-3 px-4">Transaction Type</th>
+                <th className="py-3 px-4 text-right">Amount</th>
+                <th className="py-3 px-4">Perform By</th>
+                <th className="py-3 px-4 min-w-[300px]">Description</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
               {Array.from({ length: 5 }).map((_, i) => (
                 <tr key={i} className="animate-pulse">
                   <td className="py-3 px-4"><div className="h-4 w-24 bg-slate-200 rounded" /></td>
-                  <td className="py-3 px-4"><div className="h-4 w-28 bg-slate-200 rounded" /></td>
                   <td className="py-3 px-4"><div className="h-5 w-24 bg-slate-200 rounded-full" /></td>
                   <td className="py-3 px-4"><div className="h-4 w-20 bg-slate-200 rounded" /></td>
-                  <td className="py-3 px-4"><div className="h-4 w-20 bg-slate-200 rounded" /></td>
-                  <td className="py-3 px-4"><div className="h-4 w-24 bg-slate-200 rounded" /></td>
+                  <td className="py-3 px-4"><div className="h-4 w-28 bg-slate-200 rounded" /></td>
                   <td className="py-3 px-4"><div className="h-4 w-40 bg-slate-200 rounded" /></td>
                 </tr>
               ))}
@@ -141,7 +251,7 @@ function BalanceLogsSkeleton() {
   );
 }
 
-export default function AdminBalanceLogsPage() {
+export default function AdminPortalActivityLogPage() {
   const [logs, setLogs] = useState([]);
   const [loading, setLoading] = useState(true);
   const [filter, setFilter] = useState("all");
@@ -199,8 +309,8 @@ export default function AdminBalanceLogsPage() {
       {/* Page Header */}
       <div className="flex flex-wrap items-center justify-between gap-3 sm:gap-4">
         <div className="min-w-0">
-          <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900">Balance Logs</h1>
-          <p className="text-xs sm:text-sm text-slate-500 mt-0.5 sm:mt-1">Transaction history across all users</p>
+          <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900">Portal Activity Log</h1>
+          <p className="text-xs sm:text-sm text-slate-500 mt-0.5 sm:mt-1">All financial transactions across the portal</p>
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
@@ -214,7 +324,7 @@ export default function AdminBalanceLogsPage() {
             onClick={handleRefresh}
             disabled={loading}
             className="inline-flex items-center gap-1.5 sm:gap-2 rounded-xl border border-slate-200 bg-white px-3 py-1.5 sm:px-4 sm:py-2 text-xs font-semibold text-slate-700 shadow-sm transition hover:border-slate-300 hover:bg-slate-50 hover:text-slate-900 disabled:opacity-50"
-            aria-label="Refresh balance logs"
+            aria-label="Refresh portal activity log"
           >
             <RefreshCw size={14} className={loading ? "animate-spin" : ""} />
             {loading ? "Refreshing..." : "Refresh"}
@@ -230,9 +340,9 @@ export default function AdminBalanceLogsPage() {
             type="search"
             value={search}
             onChange={(e) => handleSearchChange(e.target.value)}
-            placeholder="Search user, description..."
+            placeholder="Search user, description, account..."
             className="w-full rounded-lg border border-slate-200 bg-white py-2 pl-9 pr-3 text-xs text-slate-800 outline-none placeholder:text-slate-400 focus:border-orange-500 focus:ring-2 focus:ring-orange-500/15"
-            aria-label="Search balance logs"
+            aria-label="Search portal activity log"
           />
           {search && (
             <button
@@ -266,18 +376,20 @@ export default function AdminBalanceLogsPage() {
 
       {/* Data Table / Cards */}
       {loading ? (
-        <BalanceLogsSkeleton />
+        <PortalActivityLogSkeleton />
       ) : (
         <div className="rounded-xl border border-slate-200 bg-white shadow-sm">
           {/* Mobile Compact Card View (< md) */}
           <div className="md:hidden divide-y divide-slate-100">
             {filteredLogs.length === 0 ? (
-              <div className="px-4 py-12 text-center text-sm text-slate-400">No balance logs found</div>
+              <div className="px-4 py-12 text-center text-sm text-slate-400">No activity logs found</div>
             ) : (
               filteredLogs.map((log, i) => {
                 const logId = log._id || i;
                 const amount = Math.abs(log.amount);
                 const isCredit = log.amount > 0;
+                const performer = getPerformerInfo(log);
+                const description = getDescription(log);
                 return (
                   <article key={logId} className="p-3.5 space-y-2.5">
                     {/* Header row: Date/Type on left, Amount on right */}
@@ -294,7 +406,6 @@ export default function AdminBalanceLogsPage() {
                           <div className="mt-0.5 flex items-center gap-1.5 text-[11px] text-slate-400">
                             <span>{formatDate(log.createdAt)}</span>
                             <span className="text-slate-300">{formatTime(log.createdAt)}</span>
-                            <HighlightedName name={getUsername(log.email)} className="text-[11px] leading-4 font-mono" />
                           </div>
                         </div>
                       </div>
@@ -308,29 +419,18 @@ export default function AdminBalanceLogsPage() {
                       </div>
                     </div>
 
-                    {/* Summary strip: Balance Before, Balance After, Type badge */}
-                    <div className="grid grid-cols-3 gap-2 rounded-lg bg-slate-50/80 px-2.5 py-2 text-[11px]">
-                      <div>
-                        <span className="block text-[10px] text-slate-400 uppercase tracking-wide">Before</span>
-                        <span className="font-semibold text-slate-900 tabular-nums">${formatMoney(log.balanceBefore)}</span>
-                      </div>
-                      <div>
-                        <span className="block text-[10px] text-slate-400 uppercase tracking-wide">After</span>
-                        <span className="font-semibold text-slate-900 tabular-nums">${formatMoney(log.balanceAfter)}</span>
-                      </div>
-                      <div className="text-right">
-                        <span className="block text-[10px] text-slate-400 uppercase tracking-wide">Type</span>
-                        <span className={`inline-flex items-center gap-1 font-medium px-1.5 py-0.5 rounded-full text-[10px] ${getTypeStyle(log.type)}`}>
-                          {getTypeLabel(log.type)}
-                        </span>
-                      </div>
+                    {/* Performer info */}
+                    <div className="flex items-center gap-2 text-[11px] text-slate-600">
+                      <span className="font-medium text-slate-900">{performer.name}</span>
+                      <span className="text-slate-400">({performer.role})</span>
+                      {performer.email && <span className="text-slate-400 font-mono">{performer.email}</span>}
                     </div>
 
-                    {/* Description */}
-                    {log.description && (
+                    {/* Description - use stored description directly from database */}
+                    {description && (
                       <div className="flex items-center justify-between gap-3">
                         <div className="flex-1 min-w-0">
-                          <p className="text-[12px] text-slate-600 break-words">{log.description}</p>
+                          <p className="text-[12px] text-slate-600 break-words">{description}</p>
                         </div>
                       </div>
                     )}
@@ -342,35 +442,35 @@ export default function AdminBalanceLogsPage() {
 
           {/* Tablet & Desktop Table View (md+) */}
           <div className="hidden md:block overflow-x-auto">
-            <table className="w-full min-w-[900px] border-collapse text-left">
+            <table className="w-full min-w-[1000px] border-collapse text-left">
               <thead>
                 <tr className="bg-slate-50 text-slate-400 text-xs font-bold uppercase tracking-wider border-b border-slate-200">
                   <th className="py-3 px-4 whitespace-nowrap">Date</th>
-                  <th className="py-3 px-4 whitespace-nowrap">User</th>
-                  <th className="py-3 px-4 whitespace-nowrap">Type</th>
+                  <th className="py-3 px-4 whitespace-nowrap">Transaction Type</th>
                   <th className="py-3 px-4 text-right whitespace-nowrap">Amount</th>
-                  <th className="py-3 px-4 text-right whitespace-nowrap">Balance Before</th>
-                  <th className="py-3 px-4 text-right whitespace-nowrap">Balance After</th>
-                  <th className="py-3 px-4 min-w-[250px]">Description</th>
+                  <th className="py-3 px-4 whitespace-nowrap">Perform By</th>
+                  <th className="py-3 px-4 min-w-[350px]">Description</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 text-sm">
                 {filteredLogs.length === 0 ? (
                   <tr>
-                    <td colSpan={7} className="px-4 py-12 text-center text-sm text-slate-400">No balance logs found</td>
+                    <td colSpan={5} className="px-4 py-12 text-center text-sm text-slate-400">No activity logs found</td>
                   </tr>
                 ) : (
                   filteredLogs.map((log, i) => {
                     const logId = log._id || i;
                     const amount = Math.abs(log.amount);
                     const isCredit = log.amount > 0;
+                    const performer = getPerformerInfo(log);
+                    const description = getDescription(log);
+                    const amountDisplay = formatCurrencyAmount(log.amount, log.metadata);
                     return (
                       <tr key={logId} className="hover:bg-slate-50/40 transition-colors">
                         <td className="py-3 px-4 text-xs text-slate-400 align-top whitespace-nowrap">
                           <div>{formatDate(log.createdAt)}</div>
                           <div className="text-slate-300">{formatTime(log.createdAt)}</div>
                         </td>
-                        <td className="py-3 px-4 text-xs text-slate-700 align-top whitespace-nowrap"><HighlightedName name={getUsername(log.email)} className="text-[11px] leading-4 font-mono" /></td>
                         <td className="py-3 px-4 align-top whitespace-nowrap">
                           <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${getTypeStyle(log.type)}`}>
                             {getTypeLabel(log.type)}
@@ -378,13 +478,16 @@ export default function AdminBalanceLogsPage() {
                         </td>
                         <td className="py-3 px-4 font-medium align-top text-right whitespace-nowrap tabular-nums">
                           <span className={isCredit ? "text-emerald-600" : "text-red-600"}>
-                            {isCredit ? "+" : "−"}${formatMoney(amount)}
+                            {isCredit ? "+" : "−"}{amountDisplay}
                           </span>
                         </td>
-                        <td className="py-3 px-4 align-top text-right whitespace-nowrap tabular-nums">${formatMoney(log.balanceBefore)}</td>
-                        <td className="py-3 px-4 align-top text-right whitespace-nowrap tabular-nums">${formatMoney(log.balanceAfter)}</td>
-                        <td className="py-3 px-4 text-xs text-slate-500 align-top min-w-[250px] max-w-[400px] whitespace-normal break-words">
-                          {log.description || <span className="text-slate-300">—</span>}
+                        <td className="py-3 px-4 align-top whitespace-nowrap text-xs text-slate-700">
+                          <div className="font-medium text-slate-900">{performer.name}</div>
+                          <div className="text-slate-400">{performer.role}</div>
+                          {performer.email && <div className="text-slate-400 font-mono">{performer.email}</div>}
+                        </td>
+                        <td className="py-3 px-4 text-xs text-slate-500 align-top min-w-[350px] max-w-[500px] whitespace-normal break-words">
+                          {description || <span className="text-slate-300">—</span>}
                         </td>
                       </tr>
                     );
@@ -398,14 +501,14 @@ export default function AdminBalanceLogsPage() {
           {totalPages > 1 && (
             <div className="border-t border-slate-100 bg-slate-50/60 px-3.5 py-2.5 sm:px-4 sm:py-3 rounded-b-xl flex flex-wrap items-center justify-between gap-2">
               <p className="text-xs text-slate-500 tabular-nums">
-                Showing {(page - 1) * PAGE_SIZE + 1}–{Math.min(page * PAGE_SIZE, (page - 1) * PAGE_SIZE + filteredLogs.length)} of {totalPages * PAGE_SIZE > 0 ? totalPages * PAGE_SIZE : filteredLogs.length} logs
+                Showing {(page - 1) * PAGE_SIZE + 1}–{Math.min(page * PAGE_SIZE, (page - 1) * PAGE_SIZE + filteredLogs.length)} of {totalPages * PAGE_SIZE > 0 ? totalPages * PAGE_SIZE : filteredLogs.length} activities
               </p>
               <div className="flex items-center gap-1.5">
                 <button
                   type="button"
                   disabled={page <= 1}
                   onClick={() => setPage((p) => Math.max(1, p - 1))}
-                  aria-label="Previous page of balance logs"
+                  aria-label="Previous page of activity logs"
                   className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 transition hover:bg-slate-50 disabled:opacity-45 disabled:cursor-not-allowed"
                 >
                   <ChevronLeft size={14} />
@@ -418,7 +521,7 @@ export default function AdminBalanceLogsPage() {
                   type="button"
                   disabled={page >= totalPages}
                   onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-                  aria-label="Next page of balance logs"
+                  aria-label="Next page of activity logs"
                   className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 transition hover:bg-slate-50 disabled:opacity-45 disabled:cursor-not-allowed"
                 >
                   <span className="hidden sm:inline">Next</span>
