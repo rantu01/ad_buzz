@@ -26,6 +26,16 @@ import {
 import { useSettings } from "@/app/Component/Settings/SettingsProvider";
 import { formatDateTime, formatMonthYear } from "@/lib/dateFormat";
 
+function formatMonthName(month, year) {
+  const date = new Date(year, month - 1);
+  return date.toLocaleString("default", { month: "long", year: "numeric" });
+}
+
+function formatMonthYearFull(month, year) {
+  const date = new Date(year, month - 1);
+  return date.toLocaleString("default", { month: "long" }) + " - " + year;
+}
+
 const MONTH_OPTIONS = [
   { value: 6, label: "Last 6 months" },
   { value: 12, label: "Last 12 months" },
@@ -233,9 +243,16 @@ export default function TopUpSummaryPage() {
       ? "No prior-month baseline"
       : `${momPct >= 0 ? "+" : ""}${momPct.toFixed(1)}% vs last month`;
 
+  const currentMonthInfo = summary.currentMonth || { year: new Date().getFullYear(), month: new Date().getMonth() + 1 };
+  const lastMonthInfo = summary.lastMonth || { 
+    year: new Date().getMonth() === 0 ? new Date().getFullYear() - 1 : new Date().getFullYear(), 
+    month: new Date().getMonth() === 0 ? 12 : new Date().getMonth() 
+  };
+
   const roleRows = [
     { key: "client", label: "By Client", color: accent },
     { key: "admin", label: "By Admin", color: primary },
+    { key: "supportExecutive", label: "Support Executives", color: "#8B5CF6" },
     { key: "keyManager", label: "By Key Manager", color: "#10B981" },
     { key: "accountManager", label: "By Account Manager", color: "#3B82F6" },
   ].map((row) => {
@@ -266,14 +283,14 @@ export default function TopUpSummaryPage() {
       accent: primary,
     },
     {
-      label: "This Month's Top-Up",
+      label: `${formatMonthName(currentMonthInfo.month, currentMonthInfo.year)} Top-Up`,
       value: `$${formatMoney(currentMonthTopUp)}`,
       sub: `${formatInt(summary.currentMonthTopUpCount)} transactions · ${momLabel}`,
       icon: TrendingUp,
       accent,
     },
     {
-      label: "Last Month's Top-Up",
+      label: `${formatMonthName(lastMonthInfo.month, lastMonthInfo.year)} Top-Up`,
       value: `$${formatMoney(lastMonthTopUp)}`,
       sub: `${formatInt(summary.lastMonthTopUpCount)} transactions`,
       icon: TrendingUp,
@@ -546,29 +563,47 @@ export default function TopUpSummaryPage() {
           <div className="px-4 py-10 text-center text-sm text-slate-400">No monthly data available.</div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[560px] border-collapse text-left text-sm">
+            <table className="w-full min-w-[720px] border-collapse text-left text-sm">
               <thead>
                 <tr className="border-b border-slate-200 bg-slate-50 text-xs font-semibold uppercase tracking-wider text-slate-600">
                   <th className="px-4 py-3 sm:px-5">Month</th>
                   <th className="px-4 py-3 text-right sm:px-5">Transactions</th>
                   <th className="px-4 py-3 text-right sm:px-5">Top-Up Amount</th>
+                  <th className="px-4 py-3 text-right sm:px-5">Growth</th>
                   <th className="px-4 py-3 sm:px-5">Share of Window</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {tableRows.map((row) => {
+                {tableRows.map((row, index) => {
                   const share =
                     windowTotalAmount > 0 ? (row.totalAmount / windowTotalAmount) * 100 : 0;
+                  
+                  // Calculate growth compared to previous month
+                  const prevRow = tableRows[index + 1]; // tableRows is reversed (newest first)
+                  let growth = null;
+                  let growthLabel = "—";
+                  if (prevRow && prevRow.totalAmount > 0) {
+                    growth = ((row.totalAmount - prevRow.totalAmount) / prevRow.totalAmount) * 100;
+                    growthLabel = `${growth >= 0 ? "+" : ""}${growth.toFixed(1)}%`;
+                  } else if (prevRow && prevRow.totalAmount === 0 && row.totalAmount > 0) {
+                    growthLabel = "New";
+                  }
+                  
+                  const growthColor = growth === null ? "text-slate-400" : growth > 0 ? "text-emerald-700" : growth < 0 ? "text-red-600" : "text-slate-600";
+                  
                   return (
                     <tr key={row.key} className="transition-colors hover:bg-slate-50/70">
                       <td className="whitespace-nowrap px-4 py-3 font-medium text-slate-800 sm:px-5">
-                        {row.fullLabel}
+                        {formatMonthYearFull(row.month, row.year)}
                       </td>
                       <td className="whitespace-nowrap px-4 py-3 text-right tabular-nums text-slate-600 sm:px-5">
                         {formatInt(row.total)}
                       </td>
                       <td className="whitespace-nowrap px-4 py-3 text-right font-semibold tabular-nums text-emerald-700 sm:px-5">
                         ${formatMoney(row.totalAmount)}
+                      </td>
+                      <td className="whitespace-nowrap px-4 py-3 text-right font-medium tabular-nums sm:px-5" style={{ color: growthColor }}>
+                        {growthLabel}
                       </td>
                       <td className="px-4 py-3 sm:px-5">
                         <div className="flex items-center gap-2.5">

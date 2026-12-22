@@ -14,6 +14,57 @@ import { latestSyncTimestamp } from "@/lib/syncMath";
 
 const DB_NAME = process.env.MONGODB_DB_NAME || "ad_buzz";
 
+/**
+ * Parse card/payment method information from Meta's funding_source_details.
+ * Returns { cardCount: number, defaultCard: string|null, cards: Array<{display: string, type: number, isDefault: boolean}> }
+ * Meta funding source types: 1 = credit/debit card, 2 = bank account, 20 = stored balance/prepaid
+ */
+function parseCardInfo(fundingSourceDetails) {
+  if (!fundingSourceDetails) return { cardCount: 0, defaultCard: null, cards: [] };
+  
+  const cards = [];
+  let defaultCard = null;
+  
+  const traverse = (value) => {
+    if (!value || typeof value !== 'object') return;
+    
+    if (Array.isArray(value)) {
+      value.forEach(traverse);
+      return;
+    }
+    
+    // Check for card entries like {display_string: "VISA *4226", type: 1}
+    if (value.display_string && (value.type === 1 || value.type === 2)) {
+      const display = String(value.display_string).trim();
+      const type = Number(value.type);
+      const isDefault = Boolean(value.is_default || value.default || value.primary);
+      cards.push({ display, type, isDefault });
+      if (isDefault && !defaultCard) defaultCard = display;
+    }
+    
+    // Recursively check nested objects
+    for (const key of Object.keys(value)) {
+      if (key !== 'display_string' && key !== 'type' && key !== 'is_default' && key !== 'default' && key !== 'primary') {
+        traverse(value[key]);
+      }
+    }
+  };
+  
+  traverse(fundingSourceDetails);
+  
+  // If no explicit default, use the first card
+  if (!defaultCard && cards.length > 0) {
+    defaultCard = cards[0].display;
+    cards[0].isDefault = true;
+  }
+  
+  return {
+    cardCount: cards.length,
+    defaultCard,
+    cards,
+  };
+}
+
 const READ_AD_ACCOUNT_PERMISSIONS = [
   PERMISSIONS.VIEW_AD_ACCOUNTS,
   PERMISSIONS.MANAGE_AD_ACCOUNTS,
@@ -169,6 +220,8 @@ export async function GET(request) {
       const remainingBalance = meta != null
         ? computeRemainingBalance(meta.spendCap, meta.amountSpent)
         : null;
+      // Parse card/payment method info from Meta funding_source_details
+      const cardInfo = parseCardInfo(meta?.fundingSourceDetails);
       return {
         ...acc,
         userDisplayName: assignedUser?.displayName || "",
@@ -195,6 +248,10 @@ export async function GET(request) {
         topupLastMonth: stats.lastMonth,
         lastTopupDate: stats.lastTopupDate,
         currentMonthTopUp: stats.thisMonth,
+        // Card information from Meta funding_source_details
+        cardCount: cardInfo.cardCount,
+        defaultCard: cardInfo.defaultCard,
+        cards: cardInfo.cards,
       };
     });
 
