@@ -18,6 +18,7 @@ import { useAuth } from "@/app/Component/Auth/AuthProvider";
 import { useLoginSession, getStoredSessionId } from "@/app/Component/Hooks/useLoginSession";
 import { ROLE_LABELS } from "@/lib/permissions";
 import { formatDate, formatDateTime } from "@/lib/dateFormat";
+import { HighlightedName, HighlightedGroupNo } from "@/app/Component/UserIdentity";
 
 function SkeletonCard() {
   return (
@@ -508,7 +509,7 @@ export default function AdminProfilePage() {
               </span>
             )}
             <div className="min-w-0">
-              <p className="text-lg font-bold text-slate-900 truncate">{profile.displayName || "Unnamed Admin"}</p>
+              <HighlightedName name={profile.displayName || "Unnamed Admin"} className="text-base leading-6" />
               <p className="text-sm text-slate-500 truncate">{profile.email || user?.email || ""}</p>
               <span className="mt-1 inline-flex items-center gap-1 rounded-full bg-slate-900 px-2.5 py-0.5 text-[11px] font-semibold text-white capitalize">
                 <User className="h-3 w-3" /> {formatRole(profile.role)}
@@ -542,7 +543,7 @@ export default function AdminProfilePage() {
           <div className="space-y-3 text-sm">
             <div className="flex justify-between gap-3">
               <span className="text-slate-500">Name</span>
-              <span className="font-medium text-slate-700 text-right">{profile.displayName || "N/A"}</span>
+              <HighlightedName name={profile.displayName || "N/A"} className="text-xs leading-5" />
             </div>
             <div className="flex justify-between gap-3">
               <span className="text-slate-500">Email</span>

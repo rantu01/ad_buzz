@@ -7,6 +7,7 @@ import { useAuth } from "@/app/Component/Auth/AuthProvider";
 import { authFetch } from "@/lib/authFetch";
 import { ROLE_LABELS } from "@/lib/rbacCatalog";
 import { setActiveConversation } from "@/lib/activeChat";
+import { HighlightedName } from "@/app/Component/UserIdentity";
 import useSSE from "@/app/Component/Hooks/useSSE";
 import useChatScroll from "@/app/Component/Hooks/useChatScroll";
 import useChatPagination from "@/app/Component/Hooks/useChatPagination";
@@ -97,7 +98,7 @@ const ConversationItem = React.memo(function ConversationItem({ conv, active, on
       )}
       <span className="min-w-0 flex-1">
         <span className="flex items-center justify-between gap-2">
-          <span className="truncate text-sm font-semibold text-slate-900">{conv.peer?.displayName || (conv.isGroup ? "Group" : "Colleague")}</span>
+          <HighlightedName name={conv.peer?.displayName || (conv.isGroup ? "Group" : "Colleague")} className="text-[13px] leading-5 max-w-[180px]" />
           <span className="shrink-0 text-[10px] text-slate-400">{conv.pending ? "Opening..." : timeLabel(conv.lastMessageAt)}</span>
         </span>
         <span className="flex items-center justify-between gap-2">
@@ -776,7 +777,7 @@ export default function InternalChatPage() {
                 <ChatParticipantAvatar person={selected.peer} size="h-10 w-10" online={peerOnline} />
               )}
               <div className="min-w-0 flex-1">
-                <p className="truncate text-sm font-bold text-slate-900">{selected.peer?.displayName || "Colleague"}</p>
+                <HighlightedName name={selected.peer?.displayName || "Colleague"} className="text-sm leading-5 max-w-full" />
                 <p className="truncate text-xs text-slate-500">
                   {selected.pending ? <span className="text-orange-600">Opening conversation...</span>
                     : selected.isGroup ? `${(selected.participants || []).length} members${typingPeer ? " · typing..." : ""}`
@@ -870,7 +871,7 @@ export default function InternalChatPage() {
             <h3 className="text-sm font-bold text-slate-900">About</h3>
             <div className="mt-3 flex flex-col items-center text-center">
               <ChatParticipantAvatar person={selected.peer} size="h-14 w-14" online={peerOnline} />
-              <p className="mt-2 text-sm font-semibold text-slate-900">{selected.peer?.displayName}</p>
+              <div className="mt-2"><HighlightedName name={selected.peer?.displayName} className="text-sm leading-5" /></div>
               <p className="text-xs text-slate-500">{designationOf(selected.peer)}</p>
               <p className="mt-1 text-[11px] text-slate-400">{selected.peer?.email}</p>
             </div>

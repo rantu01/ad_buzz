@@ -8,6 +8,7 @@ import { hasPermission } from "@/lib/permissions";
 import Swal from "sweetalert2";
 import Pagination from "@/app/Component/Pagination";
 import { formatDate, formatDateTime, formatTime } from "@/lib/dateFormat";
+import { HighlightedName, HighlightedGroupNo } from "@/app/Component/UserIdentity";
 import {
   formatAmount,
   formatRate,
@@ -1341,9 +1342,7 @@ export default function AdminDepositsPage() {
                         <div className="flex items-start justify-between gap-2">
                           <div className="min-w-0 flex-1">
                             <div className="flex flex-wrap items-center gap-1.5">
-                              <p className="truncate text-[13px] font-semibold text-slate-900" title={customerLabel}>
-                                {customerLabel}
-                              </p>
+                              <HighlightedName name={customerLabel} className="text-[13px] leading-5" />
                               {globalDeposit ? <GlobalBadge /> : null}
                               {recent ? <NewBadge /> : null}
                             </div>
@@ -1544,12 +1543,7 @@ export default function AdminDepositsPage() {
                             </td>
                             <td className="px-4 py-3 align-top">
                               <div className="flex items-center gap-1.5">
-                                <span
-                                  className="max-w-[190px] truncate text-[13px] font-semibold text-slate-900"
-                                  title={customerLabel}
-                                >
-                                  {customerLabel}
-                                </span>
+                                <HighlightedName name={customerLabel} className="text-[13px] leading-5 max-w-[220px]" />
                                 {globalDeposit ? <GlobalBadge /> : null}
                                 {recent ? <NewBadge /> : null}
                               </div>
@@ -1681,7 +1675,12 @@ export default function AdminDepositsPage() {
               <div className="min-w-0">
                 <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-secondary">Deposit</p>
                 <h2 id="deposit-detail-title" className="mt-0.5 truncate text-base font-semibold text-slate-900">
-                  {detailDeposit ? detailDeposit.customerName || detailDeposit.email || "Deposit details" : "Deposit details"}
+                  {detailDeposit ? (
+                    <HighlightedName
+                      name={detailDeposit.customerName || detailDeposit.email || "Deposit details"}
+                      className="text-sm leading-5"
+                    />
+                  ) : "Deposit details"}
                 </h2>
               </div>
               <div className="flex shrink-0 items-center gap-2">
@@ -1732,7 +1731,12 @@ export default function AdminDepositsPage() {
                   ) : null}
 
                   <dl className="grid grid-cols-2 gap-x-4 gap-y-3.5 sm:grid-cols-3">
-                    <DetailField label="Customer name">{detailDeposit.customerName}</DetailField>
+                    <DetailField label="User Name">
+                      <HighlightedName name={detailDeposit.customerName || detailDeposit.email || detailDeposit.uid} className="text-xs leading-5" />
+                    </DetailField>
+                    <DetailField label="Group No">
+                      <HighlightedGroupNo groupNo={detailDeposit.groupNo || detailDeposit.groupName || detailDeposit.customerGroupNo || detailDeposit.customerGroupName} fallback="—" showEmpty className="text-[11px] leading-4" />
+                    </DetailField>
                     <DetailField label="Email">{detailDeposit.email}</DetailField>
                     <DetailField label="User UID" mono>
                       {detailDeposit.uid ? (

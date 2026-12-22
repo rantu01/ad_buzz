@@ -1,4 +1,5 @@
 "use client";
+import { HighlightedName } from "@/app/Component/UserIdentity";
 
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -486,7 +487,7 @@ export default function NoticeEditor({ initial = null, revisionOf = null }) {
                           className="flex w-full items-center justify-between gap-2 border-b border-slate-100 px-3 py-2 text-left text-xs last:border-b-0 hover:bg-slate-50"
                         >
                           <span className="min-w-0">
-                            <span className="block truncate font-semibold text-slate-800">{customer.displayName || "Unnamed customer"}</span>
+                            <HighlightedName name={customer.displayName || "Unnamed customer"} className="text-xs leading-5 max-w-full" />
                             <span className="block truncate text-[11px] font-medium text-[#C2410C]">{customer.email}</span>
                             <span className="block truncate text-[10px] text-slate-500">
                               {customer.customId || customer.mongoId}

@@ -1,4 +1,5 @@
 "use client";
+import { HighlightedName, HighlightedGroupNo } from "@/app/Component/UserIdentity";
 
 import { useEffect, useState, useRef } from "react";
 import Swal from "sweetalert2";
@@ -742,7 +743,7 @@ function AssignModal({ methodId, methods, users, usersLoading, onAssign, onClose
                 {selectedUids.includes(user.uid) ? <Check className="h-4 w-4" /> : (user.displayName || user.email || "?").charAt(0).toUpperCase()}
               </div>
               <div className="min-w-0 flex-1">
-                <p className="text-sm font-medium text-slate-900">{user.displayName || user.email || user.uid}</p>
+                <HighlightedName name={user.displayName || user.email || user.uid} className="text-[13px] leading-5" />
                 <p className="text-xs text-slate-500">{user.email}</p>
               </div>
               <input type="checkbox" className="sr-only" checked={selectedUids.includes(user.uid)}

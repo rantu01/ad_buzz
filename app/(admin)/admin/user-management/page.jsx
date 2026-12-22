@@ -19,6 +19,7 @@ import {
 import { useAdmin } from "../components/AdminProvider";
 import { ROLE_LABELS, hasPermission } from "@/lib/permissions";
 import ModalFrame from "@/app/Component/ModalFrame";
+import { HighlightedName, HighlightedGroupNo, isSystemUserRole } from "@/app/Component/UserIdentity";
 import { useSettings } from "@/app/Component/Settings/SettingsProvider";
 import {
   CUSTOMER_TYPE_BDT,
@@ -301,7 +302,7 @@ export default function UserManagementPage() {
       return;
     }
     if (!createForm.groupName.trim()) {
-      Swal.fire("Required", "Group name is required.", "warning");
+      Swal.fire("Required", "Group No is required.", "warning");
       return;
     }
     setSaving(true);
@@ -635,9 +636,12 @@ export default function UserManagementPage() {
                     <div className="flex min-w-0 flex-1 items-center gap-3">
                       <UserAvatar name={user.displayName} email={user.email} role={user.role} />
                       <div className="min-w-0 flex-1">
-                        <p className="truncate text-sm font-semibold text-slate-900">
-                          {user.displayName || user.email || user.uid}
-                        </p>
+                        <div className="min-w-0">
+                          <HighlightedName
+                            name={user.displayName || user.email || user.uid}
+                            className="text-sm leading-5"
+                          />
+                        </div>
                         <p className="mt-0.5 truncate text-xs text-slate-500">{user.email}</p>
                         <div className="mt-1 flex flex-wrap items-center gap-1.5">
                           <CustomerTypeBadge customerType={user.customerType} />
@@ -675,16 +679,19 @@ export default function UserManagementPage() {
                     </div>
                     <div className="min-w-0">
                       <span className="block text-[10px] font-medium uppercase tracking-wide text-slate-400">
-                        ID / Group
+                        ID / Group No
                       </span>
                       <span className="mt-0.5 block truncate font-mono text-[11px] font-medium text-slate-700">
                         {user.customId || user.numericId || "\u2014"}
                       </span>
-                      {user.groupName && (
-                        <span className="block truncate text-[10px] text-slate-400">
-                          {user.groupName}
-                        </span>
-                      )}
+                      <div className="mt-1 min-w-0">
+                        <HighlightedGroupNo
+                          groupNo={user.groupName || user.groupNo}
+                          showEmpty
+                          fallback="No group"
+                          className="text-[10px] leading-4"
+                        />
+                      </div>
                     </div>
                     <div className="flex flex-col items-end justify-center">
                       <StatusBadge status={user.accountStatus} />
@@ -744,8 +751,8 @@ export default function UserManagementPage() {
               <table className="w-full min-w-[820px] border-collapse text-left text-sm">
                 <thead>
                   <tr className="border-b border-slate-200 bg-slate-50/90 text-xs font-semibold uppercase tracking-wider text-slate-500">
-                    <th className="whitespace-nowrap px-5 py-3.5">User</th>
-                    <th className="whitespace-nowrap px-4 py-3.5">ID / Group</th>
+                    <th className="whitespace-nowrap px-5 py-3.5">User Name</th>
+                    <th className="whitespace-nowrap px-4 py-3.5">ID / Group No</th>
                     <th className="whitespace-nowrap px-4 py-3.5">Role</th>
                     <th className="whitespace-nowrap px-4 py-3.5 text-right">Balance</th>
                     <th className="whitespace-nowrap px-4 py-3.5 text-center">Status</th>
@@ -759,10 +766,13 @@ export default function UserManagementPage() {
                         <div className="flex items-center gap-3">
                           <UserAvatar name={user.displayName} email={user.email} role={user.role} />
                           <div className="min-w-0">
-                            <p className="truncate font-semibold text-slate-900">
-                              {user.displayName || user.email || user.uid}
-                            </p>
-                            <p className="truncate text-xs text-slate-500">{user.email}</p>
+                            <div className="min-w-0">
+                              <HighlightedName
+                                name={user.displayName || user.email || user.uid}
+                                className="text-sm leading-5"
+                              />
+                            </div>
+                            <p className="mt-1 truncate text-xs text-slate-500">{user.email}</p>
                           </div>
                         </div>
                       </td>
@@ -770,9 +780,14 @@ export default function UserManagementPage() {
                         <p className="inline-flex items-center rounded-md bg-slate-100 px-2 py-0.5 font-mono text-xs font-medium text-slate-600">
                           {user.customId || user.numericId || "\u2014"}
                         </p>
-                        <p className="mt-1 truncate text-xs text-slate-400">
-                          {user.groupName || "No group"}
-                        </p>
+                        <div className="mt-1.5">
+                          <HighlightedGroupNo
+                            groupNo={user.groupName || user.groupNo}
+                            showEmpty
+                            fallback="No group"
+                            className="text-[11px] leading-4"
+                          />
+                        </div>
                       </td>
                       <td className="whitespace-nowrap px-4 py-3.5">
                         <RoleBadge role={user.role} label={getRoleLabel(user.role)} />
@@ -927,17 +942,17 @@ export default function UserManagementPage() {
           <form onSubmit={handleCreateUser} className="flex min-h-0 flex-1 flex-col">
             <div className="flex-1 space-y-4 overflow-y-auto px-5 py-5 sm:px-6">
               <InputField
-                label="Full Name"
+                label="User Name"
                 value={createForm.displayName}
                 onChange={(v) => setCreateForm((p) => ({ ...p, displayName: v }))}
                 placeholder="e.g. John Doe"
                 required={false}
               />
               <InputField
-                label="Group Name *"
+                label="Group No *"
                 value={createForm.groupName}
                 onChange={(v) => setCreateForm((p) => ({ ...p, groupName: v }))}
-                placeholder="e.g. Marketing Team"
+                placeholder="e.g. G-101 / Marketing Team"
               />
               <div>
                 <label
@@ -1061,15 +1076,15 @@ export default function UserManagementPage() {
           <div className="flex-1 space-y-4 overflow-y-auto px-5 py-5 sm:px-6">
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <InputField
-                label="Display Name"
+                label={isSystemUserRole(editingUser?.role) ? "Display Name" : "User Name"}
                 value={editForm.displayName}
                 onChange={(v) => setEditForm((p) => ({ ...p, displayName: v }))}
               />
               <InputField
-                label="Group Name"
+                label="Group No"
                 value={editForm.groupName}
                 onChange={(v) => setEditForm((p) => ({ ...p, groupName: v }))}
-                placeholder="e.g. Marketing Team"
+                placeholder="e.g. G-101 / Marketing Team"
               />
             </div>
 

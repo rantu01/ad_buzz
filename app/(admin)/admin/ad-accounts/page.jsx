@@ -15,6 +15,7 @@ import { authFetch } from "@/lib/authFetch";
 import Pagination from "@/app/Component/Pagination";
 import useAdAccountRealtime from "@/app/Component/Hooks/useAdAccountRealtime";
 import { formatDate, formatDateTime } from "@/lib/dateFormat";
+import { HighlightedName, HighlightedGroupNo } from "@/app/Component/UserIdentity";
 
 const ITEMS_PER_PAGE = 20;
 const EMPTY_ARRAY = [];
@@ -1106,7 +1107,7 @@ export default function AdminAdAccountsPage() {
                             {(u.displayName || u.email || "U").charAt(0).toUpperCase()}
                           </div>
                           <div className="min-w-0 flex-1">
-                            <p className="text-sm font-medium text-slate-900 truncate">{u.displayName || "Unnamed User"}</p>
+                            <HighlightedName name={u.displayName || "Unnamed User"} className="text-[13px] leading-5 max-w-full" />
                             <p className="text-xs text-slate-400 truncate">{u.email}</p>
                           </div>
                           {isSelected && <CheckCircle size={16} className="text-[#E05305] shrink-0" />}
@@ -1120,7 +1121,7 @@ export default function AdminAdAccountsPage() {
 
             <div className="px-6 py-4 border-t border-slate-200 flex items-center justify-between shrink-0">
               <div className="text-sm text-slate-500">
-                {selectedAccounts.length > 0 ? <span><span className="font-semibold text-slate-700">{selectedAccounts.length}</span> account(s) selected {selectedUser && <span>&rarr; <span className="font-semibold text-slate-700">{selectedUser.displayName || selectedUser.email}</span></span>}</span> : <span>Select accounts and a user to assign</span>}
+                {selectedAccounts.length > 0 ? <span><span className="font-semibold text-slate-700">{selectedAccounts.length}</span> account(s) selected {selectedUser && <span>&rarr; <HighlightedName name={selectedUser.displayName || selectedUser.email} className="text-[11px] leading-4 align-middle" /></span>}</span> : <span>Select accounts and a user to assign</span>}
               </div>
               <div className="flex items-center gap-2">
                 <button onClick={() => setAssignModal(false)} className="border border-slate-200 text-slate-700 rounded-lg px-4 py-2 text-sm font-medium hover:bg-slate-50 transition">Cancel</button>

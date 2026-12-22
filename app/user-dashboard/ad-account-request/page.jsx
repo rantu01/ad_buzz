@@ -1,4 +1,5 @@
 "use client";
+import { HighlightedName } from "@/app/Component/UserIdentity";
 
 /* eslint-disable react-hooks/set-state-in-effect */
 // Data-loading effects follow the same pattern as the existing dashboard
@@ -581,7 +582,7 @@ export default function AdAccountRequestPage() {
               <div className="sm:col-span-2">
                 <span className="mb-1 block text-[10px] font-medium text-slate-600">Account</span>
                 <div className="flex h-[36px] sm:h-[36px] items-center justify-between rounded-md border border-[#D9D9E3] bg-white px-2.5 sm:px-3 text-[11px] sm:text-sm text-slate-700" title={user?.email || "Your account"}>
-                  <span className="truncate">{user?.displayName || user?.email || "My account"}</span>
+                  <HighlightedName name={user?.displayName || user?.email || "My account"} className="text-[11px] sm:text-xs leading-4 max-w-full" />
                   <ChevronDown size={12} className="ml-2 shrink-0 text-slate-400" aria-hidden="true" />
                 </div>
               </div>

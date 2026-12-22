@@ -1,4 +1,5 @@
 "use client";
+import { HighlightedName } from "@/app/Component/UserIdentity";
 
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -817,7 +818,7 @@ export default function AdminNoticesPage() {
                 {(recipients.recipients || []).map((r) => (
                   <tr key={r.uid}>
                     <td className="px-4 py-2">
-                      <p className="font-semibold text-slate-800">{r.displayName || r.email || "Customer"}</p>
+                      <HighlightedName name={r.displayName || r.email || "Customer"} className="text-xs leading-5" />
                       <p className="text-[10px] text-slate-500">{r.email}</p>
                     </td>
                     <td className="px-4 py-2 text-slate-600">{r.customId || "—"}</td>

@@ -5,6 +5,7 @@ import Swal from "sweetalert2";
 import { BarChart3, TrendingUp, DollarSign, Users, Download, Calendar, FileText, RefreshCw, Target, Wallet } from "lucide-react";
 import Pagination from "@/app/Component/Pagination";
 import { formatDate } from "@/lib/dateFormat";
+import { HighlightedName, HighlightedGroupNo } from "@/app/Component/UserIdentity";
 
 const ITEMS_PER_PAGE = 20;
 
@@ -264,7 +265,7 @@ export default function ReportsPage() {
                 <tbody className="divide-y divide-slate-100 text-sm">
                   {userActivity.rows.length > 0 ? paginatedUsers.map((u, i) => (
                     <tr key={u.uid || i} className="hover:bg-slate-50/40">
-                      <td className="py-3 px-4 max-w-[200px]"><p className="font-medium text-slate-900 truncate">{u.displayName || u.email || u.uid?.slice(0, 16)}</p><p className="text-xs text-slate-400 truncate">{u.email}</p></td>
+                      <td className="py-3 px-4 max-w-[200px]"><HighlightedName name={u.displayName || u.email || u.uid?.slice(0, 16)} className="text-[13px] leading-5 max-w-full" /><p className="text-xs text-slate-400 truncate">{u.email}</p></td>
                       <td className="py-3 px-4 font-medium">${formatMoney(u.balance)}</td>
                       <td className="py-3 px-4">${formatMoney(u.totalEarned)}</td>
                       <td className="py-3 px-4"><span className="font-medium">{u.deposits}</span> <span className="text-xs text-slate-400 ml-1">($${formatMoney(u.depositTotal)})</span></td>

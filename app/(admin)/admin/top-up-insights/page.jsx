@@ -7,6 +7,7 @@ import { useSettings } from "@/app/Component/Settings/SettingsProvider";
 import { ROLES, ROLE_LABELS, PERMISSIONS, hasPermission } from "@/lib/permissions";
 import Pagination from "@/app/Component/Pagination";
 import { formatDate, formatDateTime, formatTime, formatMonthYear, formatWeekdayDate } from "@/lib/dateFormat";
+import { HighlightedName, HighlightedGroupNo } from "@/app/Component/UserIdentity";
 import { ChevronLeft, ChevronRight, CalendarDays, CalendarRange, ChartColumn, Table, AlertCircle } from "lucide-react";
 
 const ITEMS_PER_PAGE = 20;
@@ -670,7 +671,7 @@ function TopUpInsightsPageInner() {
                       <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-500">
                         <span className="whitespace-nowrap">{formatDate(item.createdAt)}</span>
                         <span className="text-slate-300 whitespace-nowrap">{formatTime(item.createdAt)}</span>
-                        <span className="whitespace-nowrap">{getUsername(parsePerformer(item.description)?.email || item.performedBy) || "Unknown"}</span>
+                        <HighlightedName name={getUsername(parsePerformer(item.description)?.email || item.performedBy) || "Unknown"} className="text-[11px] leading-4 font-mono" />
                       </div>
                       <div className="text-xs text-slate-500 line-clamp-2">{item.description}</div>
                     </article>
@@ -702,7 +703,7 @@ function TopUpInsightsPageInner() {
                           <div className="text-slate-300">{formatTime(item.createdAt)}</div>
                         </td>
                         <td className="px-3 sm:px-4 py-2.5 sm:py-3 text-right text-emerald-600 font-medium align-top whitespace-nowrap">${formatMoney(item.amount)}</td>
-                        <td className="px-3 sm:px-4 py-2.5 sm:py-3 text-xs text-slate-600 align-top whitespace-nowrap">{getUsername(parsePerformer(item.description)?.email || item.performedBy) || "Unknown"}</td>
+                        <td className="px-3 sm:px-4 py-2.5 sm:py-3 text-xs text-slate-600 align-top whitespace-nowrap"><HighlightedName name={getUsername(parsePerformer(item.description)?.email || item.performedBy) || "Unknown"} className="text-[11px] leading-4 font-mono" /></td>
                         <td className="px-3 sm:px-4 py-2.5 sm:py-3 text-xs text-slate-500 align-top min-w-[180px] max-w-[280px] whitespace-normal break-words">{item.description}</td>
                       </tr>
                     ))}
@@ -721,7 +722,7 @@ function TopUpInsightsPageInner() {
             ) : Object.entries(groupedByUser).map(([userKey, items]) => (
               <div key={userKey} className="rounded-xl border border-slate-200 bg-white shadow-sm overflow-hidden">
                 <div className="px-3 sm:px-4 py-3 bg-slate-50 border-b border-slate-200">
-                  <span className="text-sm font-semibold text-slate-700">User: {getUsername(items[0]?.userEmail) || userKey}</span>
+                  <span className="text-sm font-semibold text-slate-700 inline-flex items-center gap-1.5">User: <HighlightedName name={getUsername(items[0]?.userEmail) || userKey} className="text-xs leading-5" /></span>
                 </div>
                 {/* Mobile Card View (< md) */}
                 <div className="md:hidden divide-y divide-slate-100">

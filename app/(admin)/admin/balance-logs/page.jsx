@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { ChevronLeft, ChevronRight, Download, RefreshCw, Search } from "lucide-react";
 import { formatDate, formatTime } from "@/lib/dateFormat";
+import { HighlightedName, HighlightedGroupNo } from "@/app/Component/UserIdentity";
 
 const TYPE_LABELS = {
   ad_account_topup: "Ad Account Topup",
@@ -293,7 +294,7 @@ export default function AdminBalanceLogsPage() {
                           <div className="mt-0.5 flex items-center gap-1.5 text-[11px] text-slate-400">
                             <span>{formatDate(log.createdAt)}</span>
                             <span className="text-slate-300">{formatTime(log.createdAt)}</span>
-                            <span className="font-mono">{getUsername(log.email)}</span>
+                            <HighlightedName name={getUsername(log.email)} className="text-[11px] leading-4 font-mono" />
                           </div>
                         </div>
                       </div>
@@ -369,7 +370,7 @@ export default function AdminBalanceLogsPage() {
                           <div>{formatDate(log.createdAt)}</div>
                           <div className="text-slate-300">{formatTime(log.createdAt)}</div>
                         </td>
-                        <td className="py-3 px-4 text-xs text-slate-700 align-top whitespace-nowrap">{getUsername(log.email)}</td>
+                        <td className="py-3 px-4 text-xs text-slate-700 align-top whitespace-nowrap"><HighlightedName name={getUsername(log.email)} className="text-[11px] leading-4 font-mono" /></td>
                         <td className="py-3 px-4 align-top whitespace-nowrap">
                           <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${getTypeStyle(log.type)}`}>
                             {getTypeLabel(log.type)}

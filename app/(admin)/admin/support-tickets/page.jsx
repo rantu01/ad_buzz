@@ -10,6 +10,7 @@ import Swal from "sweetalert2";
 import { Search } from "lucide-react";
 import Pagination from "@/app/Component/Pagination";
 import { formatDate, formatDateTime } from "@/lib/dateFormat";
+import { HighlightedName, HighlightedGroupNo } from "@/app/Component/UserIdentity";
 import { useChatMedia } from "@/app/Component/Chat/ChatMediaLightbox";
 
 const ITEMS_PER_PAGE = 5;
@@ -400,9 +401,15 @@ export default function SupportTicketsPage() {
                     {ticketStageLabel(selected.status)}
                   </span>
                 </div>
-                <p className="text-xs text-slate-500">
-                    Ticket Id: {selected.ticketId} &middot; From: {selected.customerName || selected.email} ({selected.email}) &middot; {formatDateTime(selected.createdAt)}
-                  </p>
+                <div className="text-xs text-slate-500 flex flex-wrap items-center gap-1.5">
+                    <span>Ticket Id: {selected.ticketId}</span>
+                    <span>&middot;</span>
+                    <span>From:</span>
+                    <HighlightedName name={selected.customerName || selected.email} className="text-[11px] leading-4" />
+                    <span>({selected.email})</span>
+                    <span>&middot;</span>
+                    <span>{formatDateTime(selected.createdAt)}</span>
+                  </div>
                   {((selected.adAccounts && selected.adAccounts.length) || selected.adAccountName) && (
                     <p className="text-xs text-amber-600 mt-1.5 font-medium">
                       Ad Account: {(selected.adAccounts && selected.adAccounts.length

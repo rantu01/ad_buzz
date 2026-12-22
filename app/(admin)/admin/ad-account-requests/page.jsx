@@ -13,6 +13,7 @@ import { hasPermission, PERMISSIONS } from "@/lib/permissions";
 import { REQUEST_STATUSES, STATUS_LABELS, STATUS_STYLES, statusLabel } from "@/lib/adAccountRequestConstants";
 import { formatDate, formatDateTime } from "@/lib/dateFormat";
 import Pagination from "@/app/Component/Pagination";
+import { HighlightedName, HighlightedGroupNo } from "@/app/Component/UserIdentity";
 import Swal from "sweetalert2";
 import { ClipboardList, Search, Eye, X, Loader2, AlertCircle, ExternalLink, RefreshCw, CheckCircle2, XCircle, MessageSquare, SlidersHorizontal, Copy } from "lucide-react";
 
@@ -415,7 +416,7 @@ export default function AdminAdAccountRequestsPage() {
                           {request.adAccountName || "—"}
                         </p>
                         <p className="mt-0.5 text-[11px] text-slate-500 break-words">
-                          {request.customerName || "—"} &middot; {request.customerEmail || "—"}
+                          <HighlightedName name={request.customerName || "—"} className="text-[11px] leading-4" /> <span className="text-slate-400">&middot;</span> <span className="truncate">{request.customerEmail || "—"}</span>
                         </p>
                       </div>
                       <div className="flex shrink-0 items-center gap-1.5">

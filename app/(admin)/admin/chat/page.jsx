@@ -18,6 +18,7 @@ import ChatDateSeparator from "@/app/Component/Chat/ChatDateSeparator";
 import { CHAT_PAGE_SIZE, mergeOlderMessages, upsertMessage } from "@/lib/chatPagination";
 import { setActiveConversation } from "@/lib/activeChat";
 import { authFetch } from "@/lib/authFetch";
+import { HighlightedName } from "@/app/Component/UserIdentity";
 import NewCustomerChatModal from "./components/NewCustomerChatModal";
 
 // Shared by the desktop right panel and the mobile information drawer.
@@ -488,9 +489,9 @@ export default function AdminChatPage() {
                   online={onlineMap[c.customerId] ?? c.customerOnline}
                 />
                 <div className="min-w-0 flex-1">
-                  <div className="flex items-center justify-between">
-                    <p className="truncate text-sm font-semibold text-slate-900">{c.customerName || c.customerEmail || "Customer"}</p>
-                    <span className="text-[10px] text-slate-400">{c.lastMessageAt ? new Date(c.lastMessageAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : ""}</span>
+                  <div className="flex items-center justify-between gap-2">
+                    <HighlightedName name={c.customerName || c.customerEmail || "Customer"} className="text-[13px] leading-5 max-w-[180px]" />
+                    <span className="text-[10px] text-slate-400 shrink-0">{c.lastMessageAt ? new Date(c.lastMessageAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : ""}</span>
                   </div>
                   <p className="truncate text-xs text-slate-500">{c.lastMessage || "No messages"}</p>
                 </div>
@@ -516,7 +517,7 @@ export default function AdminChatPage() {
                 online={selectedCustomerOnline}
               />
               <div className="min-w-0 flex-1">
-                <p className="truncate text-sm font-bold text-slate-900">{selectedConv.customerName || selectedConv.customerEmail}</p>
+                <HighlightedName name={selectedConv.customerName || selectedConv.customerEmail} className="text-sm leading-5 max-w-full" />
                 <p className="truncate text-xs text-slate-500">{selectedConv.status} · {selectedConv.assignedStaffName || "Unassigned"} · {selectedCustomerOnline ? "Online" : "Offline"}</p>
               </div>
               <div className="flex shrink-0 items-center gap-1 sm:gap-2">

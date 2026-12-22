@@ -1,4 +1,5 @@
 "use client";
+import { HighlightedName, HighlightedGroupNo } from "@/app/Component/UserIdentity";
 
 import React, { useMemo, useState } from "react";
 import Link from "next/link";
@@ -112,7 +113,7 @@ export default function AdminAdAccountsPage() {
                     <td className="px-3 py-2.5 font-mono text-[10px] text-slate-500">{String(a.metaAccountId || "").replace(/^act_/, "")}</td>
                     <td className="px-3 py-2.5"><StatusPill status={a.statusLabel || a.status} /></td>
                     <td className="px-3 py-2.5"><StatusPill status={a.health} /></td>
-                    <td className="px-3 py-2.5">{a.uid ? (customers.find((c) => c.uid === a.uid)?.displayName || a.email || a.uid) : <span className="text-slate-400">Unassigned</span>}</td>
+                    <td className="px-3 py-2.5">{a.uid ? <HighlightedName name={customers.find((c) => c.uid === a.uid)?.displayName || a.email || a.uid} className="text-[11px] leading-4" /> : <span className="text-slate-400">Unassigned</span>}</td>
                     <td className="px-3 py-2.5 text-right">{a.spendCap == null ? "—" : formatMoney(a.spendCap, a.currency)}</td>
                     <td className="px-3 py-2.5 text-right">{a.amountSpent == null ? "—" : formatMoney(a.amountSpent, a.currency)}</td>
                     <td className="px-3 py-2.5">

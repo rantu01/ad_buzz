@@ -6,6 +6,7 @@ import Swal from "sweetalert2";
 import { useAdmin } from "../components/AdminProvider";
 import { hasPermission } from "@/lib/permissions";
 import { Plus, X, Edit3, Trash2, ShieldCheck, Search, LayoutGrid, Table2 } from "lucide-react";
+import { HighlightedName, HighlightedGroupNo } from "@/app/Component/UserIdentity";
 import Pagination from "@/app/Component/Pagination";
 
 const ITEMS_PER_PAGE = 10;
@@ -264,7 +265,7 @@ export default function RolesPage() {
                     <div className="flex flex-wrap gap-1.5">
                       {(r.users || []).map((u, i) => (
                         <span key={i} className="rounded-full border border-slate-200 bg-slate-50 px-2.5 py-0.5 text-xs text-slate-700" title={u.email}>
-                          {u.displayName || u.email || "User"}
+                          <HighlightedName name={u.displayName || u.email || "User"} className="text-xs leading-5" />
                         </span>
                       ))}
                       {r.userCount === 0 && <span className="text-xs text-slate-400">No users assigned</span>}
@@ -330,7 +331,7 @@ export default function RolesPage() {
                           <div className="flex max-w-[260px] flex-wrap gap-1.5">
                             {(r.users || []).map((u, i) => (
                               <span key={i} className="rounded-full border border-slate-200 bg-slate-50 px-2.5 py-0.5 text-xs font-medium text-slate-700" title={u.email}>
-                                {u.displayName || u.email || u.customId || "User"}
+                                <HighlightedName name={u.displayName || u.email || u.customId || "User"} className="text-xs leading-5" />
                               </span>
                             ))}
                             {r.userCount > (r.users || []).length && (
@@ -399,7 +400,7 @@ export default function RolesPage() {
                     <div className="mt-3 flex flex-wrap gap-1.5">
                       {(r.users || []).map((u, i) => (
                         <span key={i} className="rounded-full border border-slate-200 bg-slate-50 px-2.5 py-0.5 text-xs text-slate-700" title={u.email}>
-                          {u.displayName || u.email || "User"}
+                          <HighlightedName name={u.displayName || u.email || "User"} className="text-xs leading-5" />
                         </span>
                       ))}
                       {r.userCount === 0 && <span className="text-xs text-slate-400">No users assigned</span>}
@@ -448,7 +449,7 @@ export default function RolesPage() {
                     <div className="mt-3 flex flex-wrap gap-1.5">
                       {(r.users || []).map((u, i) => (
                         <span key={i} className="rounded-full border border-slate-200 bg-slate-50 px-2.5 py-0.5 text-xs text-slate-700" title={u.email}>
-                          {u.displayName || u.email || "User"}
+                          <HighlightedName name={u.displayName || u.email || "User"} className="text-xs leading-5" />
                         </span>
                       ))}
                       {r.userCount === 0 && <span className="text-xs text-slate-400">No users assigned</span>}

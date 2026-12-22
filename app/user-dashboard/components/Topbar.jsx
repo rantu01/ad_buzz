@@ -7,6 +7,7 @@ import { useRouter } from "next/navigation";
 import { useSettings } from "@/app/Component/Settings/SettingsProvider";
 import NotificationBell from "@/app/Component/Notifications/NotificationBell";
 import { useUserAlerts } from "./UserAlertProvider";
+import { HighlightedName } from "@/app/Component/UserIdentity";
 
 export default function UserTopbar({ onToggle }) {
   const { user, logout } = useAuth();
@@ -126,8 +127,8 @@ export default function UserTopbar({ onToggle }) {
                 )}
               </div>
               <div className="hidden sm:block min-w-0">
-                <p className="text-sm font-semibold text-slate-900 truncate">{profile?.displayName || user?.email || 'Member'}</p>
-                <div className="flex items-center gap-2">
+                <HighlightedName name={profile?.displayName || user?.email || 'Member'} className="text-sm leading-5 max-w-[180px]" />
+                <div className="flex items-center gap-2 mt-0.5">
                   <p className="text-xs text-slate-500 whitespace-nowrap">Account</p>
                   <button onClick={handleLogout} className="text-xs text-red-600 underline whitespace-nowrap">Logout</button>
                 </div>

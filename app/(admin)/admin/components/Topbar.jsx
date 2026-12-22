@@ -12,6 +12,7 @@ import { useNotifications } from "./NotificationProvider";
 import NotificationBell from "@/app/Component/Notifications/NotificationBell";
 import { formatDateTime } from "@/lib/dateFormat";
 import { ROLE_LABELS } from "@/lib/rbacCatalog";
+import { HighlightedName } from "@/app/Component/UserIdentity";
 import {
     formatAmount,
     getDepositDisplayAmounts,
@@ -303,16 +304,16 @@ export default function DashboardTopbar({ onToggle, isOverview = false }) {
                                 </div>
                             )}
                             <div className="hidden sm:block min-w-0">
-                                <p className="max-w-36 truncate text-sm font-semibold text-slate-900">{displayName}</p>
-                                <p className="truncate text-xs text-slate-500">{roleName}</p>
+                                <HighlightedName name={displayName} className="max-w-36 text-sm leading-5" />
+                                <p className="truncate text-xs text-slate-500 mt-0.5">{roleName}</p>
                             </div>
                             <ChevronDown size={16} className="text-slate-400 shrink-0" />
                         </button>
                         {accountOpen && (
                             <div id="admin-account-menu" className="absolute right-0 z-40 mt-2 w-64 max-w-[calc(100vw-1rem)] overflow-hidden rounded-2xl border border-[#E5DED6] bg-white shadow-xl">
                                 <div className="border-b border-slate-100 px-4 py-3">
-                                    <p className="truncate text-sm font-semibold text-slate-900">{displayName}</p>
-                                    <p className="truncate text-xs text-slate-500">{profile?.email || user?.email || ""}</p>
+                                    <HighlightedName name={displayName} className="text-sm leading-5 max-w-full" />
+                                    <p className="truncate text-xs text-slate-500 mt-1">{profile?.email || user?.email || ""}</p>
                                     <p className="mt-1 text-xs font-medium text-slate-600">{roleName}</p>
                                 </div>
                                 <Link href="/admin/profile" onClick={() => setAccountOpen(false)} className="block px-4 py-3 text-sm text-slate-700 hover:bg-slate-50">My profile</Link>

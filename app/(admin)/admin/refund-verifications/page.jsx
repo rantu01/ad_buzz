@@ -40,6 +40,7 @@ import RefundProofModal from "@/app/Component/RefundProofModal";
 import useSSE from "@/app/Component/Hooks/useSSE";
 import { authFetch, authJson } from "@/lib/authFetch";
 import { formatDate, formatDateTime, formatTime } from "@/lib/dateFormat";
+import { HighlightedName, HighlightedGroupNo } from "@/app/Component/UserIdentity";
 import { PERMISSIONS, ROLES, hasPermission } from "@/lib/permissions";
 import {
   formatAmount,
@@ -625,7 +626,7 @@ function RefundDetailModal({
           {client ? (
             <>
               <dl className="mt-2.5 grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-3">
-                <DetailField label="Client name">{client.displayName || refund.clientName}</DetailField>
+                <DetailField label="User Name"><HighlightedName name={client.displayName || refund.clientName} className="text-xs leading-5" /></DetailField>
                 <DetailField label="Email">{client.email || refund.clientEmail}</DetailField>
                 <DetailField label="Customer type">
                   {customerMeta.label}{" "}
