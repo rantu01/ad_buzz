@@ -15,17 +15,16 @@ function normalizeRole(raw) {
   const r = String(raw || "").trim().toLowerCase();
   if (!r) return "unknown";
   if (["customer", "client", "user"].includes(r)) return "client";
-  // Two Manager roles that get their own categories
+  if (r === "admin") return "admin";
   if (["key_manager", "keymanager", "key-manager"].includes(r)) return "keyManager";
   if (
     ["accounts_manager", "account_manager", "accountsmanager", "accounts-manager", "account-manager"].includes(r)
   )
     return "accountManager";
-  // All other staff roles (admin, director, hr, approval_manager, support_executive, technical_manager, etc.)
-  // are grouped under "Support Executives"
+  // All other staff roles (director, hr, approval_manager, support_executive, technical_manager, etc.)
+  // are grouped under "Support Executives" (new category)
   if (
     [
-      "admin",
       "director",
       "hr",
       "approval_manager",
@@ -274,6 +273,7 @@ export async function GET() {
 
     const byRole = {
       client: { amount: 0, count: 0 },
+      admin: { amount: 0, count: 0 },
       supportExecutive: { amount: 0, count: 0 },
       keyManager: { amount: 0, count: 0 },
       accountManager: { amount: 0, count: 0 },
