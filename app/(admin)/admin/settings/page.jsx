@@ -13,6 +13,7 @@ export default function AdminSettingsPage() {
   const [primaryColor, setPrimaryColor] = useState("#135B9A");
   const [secondaryColor, setSecondaryColor] = useState("#F48E2B");
   const [dollarRate, setDollarRate] = useState(129);
+  const [usdtRate, setUsdtRate] = useState(1);
   const [logoPreview, setLogoPreview] = useState(null);
   const [logoFile, setLogoFile] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -35,6 +36,7 @@ export default function AdminSettingsPage() {
           setPrimaryColor(data.settings.primaryColor || "#135B9A");
           setSecondaryColor(data.settings.secondaryColor || "#F48E2B");
           setDollarRate(data.settings.dollarRate || 129);
+          setUsdtRate(data.settings.usdtRate ?? 1);
           if (data.settings.logo) setLogoPreview(data.settings.logo);
         }
       })
@@ -53,6 +55,11 @@ export default function AdminSettingsPage() {
 
   async function handleSave(e) {
     e.preventDefault();
+    const numericUsdtRate = Number(usdtRate);
+    if (!Number.isFinite(numericUsdtRate) || numericUsdtRate <= 0) {
+      Swal.fire("Invalid USDT rate", "USDT rate must be a positive number.", "error");
+      return;
+    }
     setSaving(true);
     try {
       let logo = logoPreview;
@@ -63,7 +70,7 @@ export default function AdminSettingsPage() {
       const res = await fetch("/api/admin/settings", {
         method: "PUT",
         headers: { "Content-Type": "application/json", "x-user-id": user?.uid || "" },
-        body: JSON.stringify({ siteName, primaryColor, secondaryColor, logo, dollarRate }),
+        body: JSON.stringify({ siteName, primaryColor, secondaryColor, logo, dollarRate, usdtRate: numericUsdtRate }),
       });
       const data = await res.json();
       if (!res.ok || !data.success) throw new Error(data.message || "Failed to save settings.");
@@ -71,6 +78,18 @@ export default function AdminSettingsPage() {
       const root = document.documentElement;
       root.style.setProperty("--primary", primaryColor);
       root.style.setProperty("--secondary", secondaryColor);
+      window.dispatchEvent(
+        new CustomEvent("settings:updated", {
+          detail: data.settings || {
+            siteName,
+            primaryColor,
+            secondaryColor,
+            logo,
+            dollarRate: Number(dollarRate),
+            usdtRate: numericUsdtRate,
+          },
+        })
+      );
 
       await Swal.fire({ icon: "success", title: "Saved", text: "Site settings updated.", timer: 1500, showConfirmButton: false });
     } catch (err) {
@@ -135,10 +154,20 @@ export default function AdminSettingsPage() {
             </div>
           </div>
 
-          <div>
-            <label className="block text-sm font-medium text-slate-700 mb-1">Dollar Rate (BDT per 1 USD)</label>
-            <input type="number" step="0.01" min="0" value={dollarRate} onChange={(e) => setDollarRate(e.target.value)}
-              className="w-full rounded-xl border border-slate-200 px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary" />
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label className="block text-sm font-medium text-slate-700 mb-1">Dollar Rate (BDT per 1 USD)</label>
+              <input type="number" step="0.01" min="0" value={dollarRate} onChange={(e) => setDollarRate(e.target.value)}
+                className="w-full rounded-xl border border-slate-200 px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary" />
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-slate-700 mb-1">USDT Rate (USD per 1 USDT)</label>
+              <input type="number" step="0.0001" min="0" value={usdtRate} onChange={(e) => setUsdtRate(e.target.value)}
+                className="w-full rounded-xl border border-slate-200 px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary" />
+              <p className="mt-1 text-xs text-slate-500">
+                Used for Global Clients (Plan For USD Client). Default: 1 USDT = 1 USD.
+              </p>
+            </div>
           </div>
 
           <div>

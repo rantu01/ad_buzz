@@ -36,6 +36,15 @@ import RefundProofModal from "@/app/Component/RefundProofModal";
 import useSSE from "@/app/Component/Hooks/useSSE";
 import { authJson } from "@/lib/authFetch";
 import { formatDate, formatDateTime, formatTime } from "@/lib/dateFormat";
+import { useUserCurrency } from "../components/UserCurrencyProvider";
+import {
+  formatAmount,
+  formatUsd,
+  getDepositDisplayAmounts,
+  isGlobalClient,
+  usdToUsdt,
+  usdtToUsd,
+} from "@/lib/currency";
 import {
   MAX_REFUND_REASON_LENGTH,
   REFUND_REASON_OPTIONS,
@@ -121,7 +130,35 @@ function maskTail(value) {
   return `••••${text.slice(-4)}`;
 }
 
+function isCryptoAccount(account) {
+  return (
+    account?.type === "crypto-wallet" ||
+    account?.paymentMethodType === "crypto-wallet" ||
+    Boolean(account?.network && account?.address && !account?.bankName && !account?.walletName)
+  );
+}
+
 function describeUserAccount(account) {
+  if (isCryptoAccount(account)) {
+    const network = account?.network || "";
+    const address = account?.address || account?.accountNumber || "";
+    const currency = account?.currency || "USDT";
+    return {
+      id: String(account?._id ?? ""),
+      isCrypto: true,
+      isMobile: false,
+      kindLabel: "Crypto Wallet",
+      name: account?.name || (network ? `Crypto Wallet (${network})` : "Crypto Wallet"),
+      holder: account?.accountName || "",
+      number: String(address || ""),
+      address: String(address || ""),
+      network,
+      currency,
+      branch: "",
+      referenceId: account?.referenceId || "",
+      paymentInstructions: account?.paymentInstructions || "",
+    };
+  }
   const isMobile =
     account?.type === "mobile-banking" || Boolean(account?.walletName && !account?.bankName);
   const name = isMobile
@@ -132,6 +169,7 @@ function describeUserAccount(account) {
     : account?.accountNumber || account?.walletNo || "";
   return {
     id: String(account?._id ?? ""),
+    isCrypto: false,
     isMobile,
     kindLabel: isMobile ? "Mobile Banking" : "Bank Account",
     name,
@@ -142,13 +180,34 @@ function describeUserAccount(account) {
   };
 }
 
+function isCryptoDestination(destination) {
+  return Boolean(
+    destination &&
+      (destination.paymentMethodType === "crypto-wallet" ||
+        destination.type === "crypto-wallet" ||
+        (destination.address && destination.network))
+  );
+}
+
 function destinationName(destination) {
   if (!destination) return "";
+  if (isCryptoDestination(destination)) {
+    return (
+      destination.bankName ||
+      destination.walletName ||
+      (destination.network ? `Crypto Wallet (${destination.network})` : "Crypto Wallet")
+    );
+  }
   return destination.walletName || destination.bankName || destination.accountName || "";
 }
 
 function destinationSubtitle(destination) {
   if (!destination) return "";
+  if (isCryptoDestination(destination)) {
+    return [destination.network, destination.address || destination.accountNumber]
+      .filter(Boolean)
+      .join(" · ");
+  }
   const parts = [];
   if (destination.accountName) parts.push(destination.accountName);
   const number = destination.walletNo || destination.accountNumber;
@@ -293,12 +352,19 @@ function RequestRefundModal({
   // creating a duplicate claim, while reopening the modal starts fresh.
   const [idempotencyKey] = useState(createIdempotencyKey);
   const submitLockRef = useRef(false);
+  const { isGlobal, usdtRate, conversionLabel } = useUserCurrency();
+  const globalAccount = summary?.customerType ? isGlobalClient(summary.customerType) : isGlobal;
+  const formatDisplayUsd = (usd) =>
+    globalAccount ? `${formatAmount(usdToUsdt(Number(usd || 0), usdtRate))} USDT` : `$${formatMoney(usd)}`;
+  const usdHint = (usd) => (globalAccount ? ` (≈ ${formatUsd(Number(usd || 0))} USD)` : "");
 
   const availableRefundAmount = summary ? roundMoney(summary.availableRefundAmount ?? 0) : 0;
   const walletBalance = summary ? roundMoney(summary.walletBalance ?? 0) : 0;
   const pendingRefundAmount = summary ? roundMoney(summary.pendingRefundAmount ?? 0) : 0;
 
-  const accounts = (bankAccountsQuery?.data || []).map(describeUserAccount);
+  const accounts = (bankAccountsQuery?.data || [])
+    .map(describeUserAccount)
+    .filter((account) => !globalAccount || account.isCrypto);
   const selectedAccount = accounts.find((account) => account.id === bankAccountId) || null;
 
   const eligibleDeposits = (depositsQuery?.data || [])
@@ -314,6 +380,15 @@ function RequestRefundModal({
     .filter((deposit) => deposit.status === "approved" && deposit.refundable > 0);
   const selectedDeposit =
     eligibleDeposits.find((deposit) => deposit.id === selectedDepositId) || null;
+  const selectedDepositDisplay = selectedDeposit
+    ? getDepositDisplayAmounts(selectedDeposit, usdtRate)
+    : null;
+  const depositDisplayUsdt = (deposit) => getDepositDisplayAmounts(deposit, usdtRate).amountUSDT;
+  const parsedDisplayAmount = Number(amountInput);
+  const convertedPreviewUSD =
+    globalAccount && Number.isFinite(parsedDisplayAmount) && parsedDisplayAmount > 0
+      ? usdtToUsd(parsedDisplayAmount, usdtRate)
+      : null;
 
   const clearFieldError = (key) => {
     setFieldErrors((prev) => {
@@ -359,7 +434,11 @@ function RequestRefundModal({
 
   const handleMaxAmount = () => {
     if (availableRefundAmount <= 0) return;
-    handleAmountChange(availableRefundAmount.toFixed(2));
+    handleAmountChange(
+      globalAccount
+        ? usdToUsdt(availableRefundAmount, usdtRate).toFixed(2)
+        : availableRefundAmount.toFixed(2)
+    );
   };
 
   const handleReasonChange = (value) => {
@@ -372,7 +451,13 @@ function RequestRefundModal({
   const handleDepositChange = (value) => {
     setSelectedDepositId(value);
     const deposit = eligibleDeposits.find((item) => item.id === value);
-    setAmountInput(deposit ? deposit.refundable.toFixed(2) : "");
+    if (!deposit) {
+      setAmountInput("");
+    } else if (globalAccount) {
+      setAmountInput(depositDisplayUsdt(deposit).toFixed(2));
+    } else {
+      setAmountInput(deposit.refundable.toFixed(2));
+    }
     clearFieldError("depositId");
     clearFieldError("amount");
     setFormError("");
@@ -386,8 +471,15 @@ function RequestRefundModal({
       const check = parseRefundAmount(amountInput);
       if (!check.ok) {
         errors.amount = check.message;
-      } else if (check.cents > availableCents) {
-        errors.amount = `Amount exceeds your available refund amount of $${formatMoney(availableRefundAmount)}.`;
+      } else {
+        const usdValue = globalAccount ? usdtToUsd(check.amount, usdtRate) : check.amount;
+        if (toCents(usdValue) > availableCents) {
+          errors.amount = globalAccount
+            ? `Amount exceeds your available refund amount of ${formatAmount(usdToUsdt(availableRefundAmount, usdtRate))} USDT (≈ ${formatUsd(availableRefundAmount)} USD).`
+            : `Amount exceeds your available refund amount of $${formatMoney(availableRefundAmount)}.`;
+        } else if (globalAccount && toCents(usdValue) < 1) {
+          errors.amount = "Amount is too small after conversion to USD.";
+        }
       }
       if (!bankAccountId) {
         errors.bankAccountId = "Please select a refund destination account.";
@@ -403,10 +495,16 @@ function RequestRefundModal({
         const check = parseRefundAmount(amountInput);
         if (!check.ok) {
           errors.amount = check.message;
-        } else if (check.cents !== toCents(selectedDeposit.refundable)) {
+        } else if (
+          globalAccount
+            ? check.cents !== toCents(depositDisplayUsdt(selectedDeposit))
+            : check.cents !== toCents(selectedDeposit.refundable)
+        ) {
           errors.amount = "The refund amount must match the selected deposit's refundable amount.";
-        } else if (check.cents > availableCents) {
-          errors.amount = `This deposit refund of $${formatMoney(selectedDeposit.refundable)} exceeds your available refund amount of $${formatMoney(availableRefundAmount)}.`;
+        } else if (toCents(selectedDeposit.refundable) > availableCents) {
+          errors.amount = globalAccount
+            ? `This deposit refund of ${formatAmount(usdToUsdt(selectedDeposit.refundable, usdtRate))} USDT (≈ ${formatUsd(selectedDeposit.refundable)} USD) exceeds your available refund amount of ${formatAmount(usdToUsdt(availableRefundAmount, usdtRate))} USDT (≈ ${formatUsd(availableRefundAmount)} USD).`
+            : `This deposit refund of $${formatMoney(selectedDeposit.refundable)} exceeds your available refund amount of $${formatMoney(availableRefundAmount)}.`;
         }
       }
     }
@@ -457,9 +555,19 @@ function RequestRefundModal({
     setFormError("");
 
     const reason = reasonChoice === "other" ? otherReason.trim() : reasonChoice;
+    let submitAmount = amountInput.trim();
+    if (globalAccount) {
+      if (activeTab === REFUND_TYPES.ONE_DEPOSIT && selectedDeposit) {
+        // One-deposit refunds are fixed to the stored USD refundable amount.
+        submitAmount = selectedDeposit.refundable.toFixed(2);
+      } else {
+        const check = parseRefundAmount(amountInput);
+        if (check.ok) submitAmount = usdtToUsd(check.amount, usdtRate).toFixed(2);
+      }
+    }
     const payload = {
       type: activeTab,
-      amount: amountInput.trim(),
+      amount: submitAmount,
       reason,
       idempotencyKey,
       bankAccountId: bankAccountId || null,
@@ -482,7 +590,10 @@ function RequestRefundModal({
       const refund = data.refund || {};
       const replayed = Boolean(data.replayed);
       const requestId = refund.requestId || "";
-      const amountLabel = `$${formatMoney(refund.amount ?? amountInput)}`;
+      const refundAmountUSD = Number(refund.amount ?? submitAmount ?? 0);
+      const amountLabel = globalAccount
+        ? `${formatAmount(usdToUsdt(refundAmountUSD, usdtRate))} USDT (≈ ${formatUsd(refundAmountUSD)} USD)`
+        : `$${formatMoney(refund.amount ?? amountInput)}`;
 
       // Parent closes this modal, refreshes data and shows the inline notice.
       onSubmitted({ refund, replayed });
@@ -594,18 +705,33 @@ function RequestRefundModal({
                     <span>
                       Wallet balance:{" "}
                       <strong className="font-semibold tabular-nums text-slate-800">
-                        ${formatMoney(walletBalance)}
+                        {formatDisplayUsd(walletBalance)}
                       </strong>
+                      {globalAccount ? (
+                        <span className="text-slate-500"> (≈ {formatUsd(walletBalance)} USD)</span>
+                      ) : null}
                       <span className="mx-1.5 text-slate-300">−</span>
                       Pending claims:{" "}
                       <strong className="font-semibold tabular-nums text-slate-800">
-                        ${formatMoney(pendingRefundAmount)}
+                        {formatDisplayUsd(pendingRefundAmount)}
                       </strong>
+                      {globalAccount ? (
+                        <span className="text-slate-500"> (≈ {formatUsd(pendingRefundAmount)} USD)</span>
+                      ) : null}
                     </span>
-                    <span className="inline-flex items-center gap-1 rounded-full bg-white px-2.5 py-1 text-[11px] font-bold text-orange-700 ring-1 ring-orange-200">
-                      Available: ${formatMoney(availableRefundAmount)}
+                    <span
+                      className="inline-flex items-center gap-1 rounded-full bg-white px-2.5 py-1 text-[11px] font-bold text-orange-700 ring-1 ring-orange-200"
+                      title={globalAccount ? `≈ ${formatUsd(availableRefundAmount)} USD` : undefined}
+                    >
+                      Available: {formatDisplayUsd(availableRefundAmount)}
+                      {globalAccount ? ` (≈ ${formatUsd(availableRefundAmount)} USD)` : ""}
                     </span>
                   </div>
+                  {globalAccount ? (
+                    <p className="mt-1.5 text-[11px] text-slate-500">
+                      {conversionLabel} · Refund amounts are entered in USDT and stored in USD equivalent.
+                    </p>
+                  ) : null}
                 </div>
 
                 {availableRefundAmount <= 0 ? (
@@ -621,21 +747,24 @@ function RequestRefundModal({
                 <div>
                   <div className="mb-1 flex items-center justify-between gap-2">
                     <label htmlFor="refund-amount-input" className="text-xs font-semibold text-slate-700">
-                      Refund amount <span className="text-rose-500">*</span>
+                      Refund amount{globalAccount ? " (USDT)" : ""} <span className="text-rose-500">*</span>
                     </label>
                     <button
                       type="button"
                       onClick={handleMaxAmount}
                       disabled={availableRefundAmount <= 0 || submitting}
+                      title={globalAccount ? `≈ ${formatUsd(availableRefundAmount)} USD` : undefined}
                       className="rounded-lg border border-orange-200 bg-white px-2.5 py-1 text-[11px] font-bold text-orange-700 transition hover:bg-orange-50 disabled:cursor-not-allowed disabled:opacity-50"
                     >
-                      Use max (${formatMoney(availableRefundAmount)})
+                      Use max ({formatDisplayUsd(availableRefundAmount)})
                     </button>
                   </div>
                   <div className="relative">
-                    <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm font-semibold text-slate-400">
-                      $
-                    </span>
+                    {!globalAccount ? (
+                      <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm font-semibold text-slate-400">
+                        $
+                      </span>
+                    ) : null}
                     <input
                       id="refund-amount-input"
                       name="amount"
@@ -648,12 +777,24 @@ function RequestRefundModal({
                       disabled={submitting}
                       aria-invalid={Boolean(amountError)}
                       aria-describedby={`refund-amount-hint${amountError ? " refund-amount-error" : ""}`}
-                      className={`${inputClass(Boolean(amountError))} pl-7 font-semibold tabular-nums`}
+                      className={`${inputClass(Boolean(amountError))} ${globalAccount ? "pr-16" : "pl-7"} font-semibold tabular-nums`}
                     />
+                    {globalAccount ? (
+                      <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[11px] font-bold uppercase tracking-wide text-slate-400">
+                        USDT
+                      </span>
+                    ) : null}
                   </div>
                   <p id="refund-amount-hint" className="mt-1 text-[11px] text-slate-500">
-                    Enter a positive amount with up to 2 decimal places. Minimum $0.01.
+                    {globalAccount
+                      ? `Enter a positive USDT amount with up to 2 decimal places. Minimum 0.01 USDT. ${conversionLabel}.`
+                      : "Enter a positive amount with up to 2 decimal places. Minimum $0.01."}
                   </p>
+                  {convertedPreviewUSD !== null ? (
+                    <p className="mt-0.5 text-[11px] font-medium text-slate-600 tabular-nums">
+                      ≈ {formatUsd(convertedPreviewUSD)} USD at {conversionLabel}
+                    </p>
+                  ) : null}
                   <FieldError id="refund-amount-error" message={amountError} />
                 </div>
               </>
@@ -662,6 +803,11 @@ function RequestRefundModal({
                 <div className="rounded-xl border border-violet-100 bg-violet-50/60 px-3.5 py-3 text-xs text-slate-600">
                   Select an approved deposit. The refund amount is fixed to that deposit&apos;s
                   credited amount.
+                  {globalAccount ? (
+                    <span className="mt-1 block text-[11px] text-slate-500">
+                      {conversionLabel} · Refund is fixed to the deposit&apos;s USD amount and displayed in USDT.
+                    </span>
+                  ) : null}
                 </div>
 
                 {depositsQuery?.isLoading ? (
@@ -705,8 +851,10 @@ function RequestRefundModal({
                       <option value="">Select an approved deposit</option>
                       {eligibleDeposits.map((deposit) => (
                         <option key={deposit.id} value={deposit.id} disabled={deposit.alreadyClaimed}>
-                          {deposit.transactionRef || "No transaction ID"} — $
-                          {formatMoney(deposit.refundable)}
+                          {deposit.transactionRef || "No transaction ID"} —{" "}
+                          {globalAccount
+                            ? `${formatAmount(depositDisplayUsdt(deposit))} USDT (≈ ${formatUsd(deposit.refundable)} USD)`
+                            : `$${formatMoney(deposit.refundable)}`}
                           {deposit.alreadyClaimed ? " (already requested)" : ""}
                         </option>
                       ))}
@@ -726,13 +874,32 @@ function RequestRefundModal({
                         {selectedDeposit.paymentMethod}
                       </DetailField>
                       <DetailField label="Account">{selectedDeposit.account}</DetailField>
+                      {globalAccount && selectedDeposit.network ? (
+                        <DetailField label="Network">{selectedDeposit.network}</DetailField>
+                      ) : null}
                       <DetailField label="Deposit amount">
-                        ${formatMoney(selectedDeposit.amount)}
+                        {globalAccount && selectedDepositDisplay ? (
+                          <>
+                            <span className="block">{formatAmount(selectedDepositDisplay.amountUSDT)} USDT</span>
+                            <span className="block text-[10px] text-slate-400 tabular-nums">
+                              ≈ {formatUsd(selectedDepositDisplay.usdAmount)} USD
+                            </span>
+                          </>
+                        ) : (
+                          `$${formatMoney(selectedDeposit.amount)}`
+                        )}
                       </DetailField>
                       <DetailField label="Refundable amount">
-                        <span className="font-semibold text-slate-900">
-                          ${formatMoney(selectedDeposit.refundable)}
+                        <span className="block font-semibold text-slate-900">
+                          {globalAccount && selectedDepositDisplay
+                            ? `${formatAmount(selectedDepositDisplay.amountUSDT)} USDT`
+                            : `$${formatMoney(selectedDeposit.refundable)}`}
                         </span>
+                        {globalAccount ? (
+                          <span className="block text-[10px] text-slate-400 tabular-nums">
+                            ≈ {formatUsd(selectedDeposit.refundable)} USD
+                          </span>
+                        ) : null}
                       </DetailField>
                       <DetailField label="Approved">
                         {formatDateTime(selectedDeposit.approvedAt || selectedDeposit.createdAt)}
@@ -743,12 +910,14 @@ function RequestRefundModal({
 
                 <div>
                   <label htmlFor="refund-amount-input" className="mb-1 block text-xs font-semibold text-slate-700">
-                    Refund amount (fixed by deposit)
+                    Refund amount (fixed by deposit{globalAccount ? " · USDT" : ""})
                   </label>
                   <div className="relative">
-                    <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm font-semibold text-slate-400">
-                      $
-                    </span>
+                    {!globalAccount ? (
+                      <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm font-semibold text-slate-400">
+                        $
+                      </span>
+                    ) : null}
                     <input
                       id="refund-amount-input"
                       name="amount"
@@ -759,17 +928,24 @@ function RequestRefundModal({
                       aria-readonly="true"
                       aria-invalid={Boolean(amountError) || depositExceedsAvailable}
                       aria-describedby={`refund-amount-hint${amountError ? " refund-amount-error" : ""}`}
-                      className={`${inputClass(Boolean(amountError) || depositExceedsAvailable)} cursor-default bg-slate-50 pl-7 font-semibold tabular-nums`}
+                      className={`${inputClass(Boolean(amountError) || depositExceedsAvailable)} cursor-default bg-slate-50 ${globalAccount ? "pr-16" : "pl-7"} font-semibold tabular-nums`}
                     />
+                    {globalAccount ? (
+                      <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[11px] font-bold uppercase tracking-wide text-slate-400">
+                        USDT
+                      </span>
+                    ) : null}
                   </div>
                   <p id="refund-amount-hint" className="mt-1 text-[11px] text-slate-500">
-                    Available refund amount: ${formatMoney(availableRefundAmount)}.
+                    Available refund amount: {formatDisplayUsd(availableRefundAmount)}
+                    {globalAccount ? ` (≈ ${formatUsd(availableRefundAmount)} USD).` : "."}
                   </p>
                   {depositExceedsAvailable && !amountError ? (
                     <p role="alert" className="mt-1 flex items-start gap-1 text-[11px] font-medium text-rose-600">
                       <AlertCircle size={12} className="mt-0.5 shrink-0" aria-hidden="true" />
-                      This deposit&apos;s refundable amount exceeds your available refund amount of $
-                      {formatMoney(availableRefundAmount)}.
+                      {globalAccount
+                        ? `This deposit's refundable amount of ${formatDisplayUsd(selectedDeposit?.refundable || 0)} (≈ ${formatUsd(selectedDeposit?.refundable || 0)} USD) exceeds your available refund amount of ${formatDisplayUsd(availableRefundAmount)} (≈ ${formatUsd(availableRefundAmount)} USD).`
+                        : `This deposit's refundable amount exceeds your available refund amount of $${formatMoney(availableRefundAmount)}.`}
                     </p>
                   ) : null}
                   <FieldError id="refund-amount-error" message={amountError} />
@@ -861,8 +1037,9 @@ function RequestRefundModal({
                 <div className="flex items-start gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-3 text-xs text-slate-600">
                   <Landmark size={14} className="mt-0.5 shrink-0 text-slate-400" aria-hidden="true" />
                   <p>
-                    No bank or mobile banking accounts are linked to your profile yet. Please contact
-                    support to add a refund destination account.
+                    {globalAccount
+                      ? "No crypto wallet accounts are linked to your profile yet. Please contact support to add a refund destination wallet."
+                      : "No bank or mobile banking accounts are linked to your profile yet. Please contact support to add a refund destination account."}
                   </p>
                 </div>
               ) : (
@@ -882,7 +1059,9 @@ function RequestRefundModal({
                   >
                     <option value="">
                       {walletTab
-                        ? "Select a bank / mobile banking account"
+                        ? globalAccount
+                          ? "Select a crypto wallet account"
+                          : "Select a bank / mobile banking account"
                         : "No destination account (optional)"}
                     </option>
                     {accounts.map((account) => (
@@ -905,14 +1084,18 @@ function RequestRefundModal({
                           <p className="truncate text-sm font-semibold text-slate-900">
                             {selectedAccount.name}
                           </p>
-                          <p className="text-xs text-slate-500">
-                            {[selectedAccount.holder, selectedAccount.number]
-                              .filter(Boolean)
-                              .join(" · ") || "—"}
+                          <p className="truncate text-xs text-slate-500">
+                            {selectedAccount.isCrypto
+                              ? [selectedAccount.network, selectedAccount.address]
+                                  .filter(Boolean)
+                                  .join(" · ") || "—"
+                              : [selectedAccount.holder, selectedAccount.number]
+                                  .filter(Boolean)
+                                  .join(" · ") || "—"}
                           </p>
                         </div>
                         <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-white px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wide text-slate-600 ring-1 ring-slate-200">
-                          {selectedAccount.isMobile ? (
+                          {selectedAccount.isMobile || selectedAccount.isCrypto ? (
                             <Wallet size={11} aria-hidden="true" />
                           ) : (
                             <Landmark size={11} aria-hidden="true" />
@@ -920,7 +1103,23 @@ function RequestRefundModal({
                           {selectedAccount.kindLabel}
                         </span>
                       </div>
-                      {selectedAccount.branch || selectedAccount.referenceId ? (
+                      {selectedAccount.isCrypto ? (
+                        <>
+                          <p className="mt-1.5 text-[11px] text-slate-500">
+                            {[
+                              selectedAccount.currency && `Currency: ${selectedAccount.currency}`,
+                              selectedAccount.referenceId && `Reference: ${selectedAccount.referenceId}`,
+                            ]
+                              .filter(Boolean)
+                              .join(" · ")}
+                          </p>
+                          {selectedAccount.paymentInstructions ? (
+                            <p className="mt-1 text-[11px] text-slate-500">
+                              {selectedAccount.paymentInstructions}
+                            </p>
+                          ) : null}
+                        </>
+                      ) : selectedAccount.branch || selectedAccount.referenceId ? (
                         <p className="mt-1.5 text-[11px] text-slate-500">
                           {[
                             selectedAccount.branch && `Branch: ${selectedAccount.branch}`,
@@ -990,6 +1189,15 @@ function RequestRefundModal({
 function RefundDetailsModal({ initialRefund, user, onClose, onViewProof }) {
   const [refund, setRefund] = useState(initialRefund);
   const [refreshing, setRefreshing] = useState(true);
+  const { dashboard, isGlobal, usdtRate, conversionLabel } = useUserCurrency();
+  const globalAccount = dashboard
+    ? isGlobal
+    : refund?.customerType
+      ? isGlobalClient(refund.customerType)
+      : isGlobal;
+  const formatDisplayUsd = (usd) =>
+    globalAccount ? `${formatAmount(usdToUsdt(Number(usd || 0), usdtRate))} USDT` : `$${formatMoney(usd)}`;
+  const usdHint = (usd) => (globalAccount ? ` (≈ ${formatUsd(Number(usd || 0))} USD)` : "");
 
   useEffect(() => {
     let cancelled = false;
@@ -1018,7 +1226,9 @@ function RefundDetailsModal({ initialRefund, user, onClose, onViewProof }) {
   const approved = refund.status === "approved";
   const rejected = refund.status === "rejected";
   const destination = refund.destination || refund.bankDetails;
+  const destinationIsCrypto = isCryptoDestination(destination);
   const deposit = refund.depositDetails;
+  const depositDisplay = deposit ? getDepositDisplayAmounts(deposit, usdtRate) : null;
   const proof = refund.proof;
   const hasProof = Boolean(proof?.available || refund.hasProof);
 
@@ -1060,16 +1270,17 @@ function RefundDetailsModal({ initialRefund, user, onClose, onViewProof }) {
             <Hourglass size={15} className="mt-0.5 shrink-0" aria-hidden="true" />
             <p>
               <span className="font-semibold">Awaiting admin review.</span> Your wallet balance has
-              not been deducted. ${formatMoney(refund.amount)} is held against your available
-              refund amount until this request is reviewed.
+              not been deducted. {formatDisplayUsd(refund.amount)}
+              {usdHint(refund.amount)} is held against your available refund amount until this
+              request is reviewed.
             </p>
           </div>
         ) : approved ? (
           <div className="flex items-start gap-2.5 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-3 text-xs text-emerald-800">
             <BadgeCheck size={15} className="mt-0.5 shrink-0" aria-hidden="true" />
             <p>
-              <span className="font-semibold">Refund approved.</span> $
-              {formatMoney(refund.amount)} was deducted from your wallet balance
+              <span className="font-semibold">Refund approved.</span> {formatDisplayUsd(refund.amount)}
+              {usdHint(refund.amount)} was deducted from your wallet balance
               {refund.approvedAt ? ` on ${formatDateTime(refund.approvedAt)}` : ""}.
             </p>
           </div>
@@ -1088,8 +1299,13 @@ function RefundDetailsModal({ initialRefund, user, onClose, onViewProof }) {
             <div>
               <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">Amount</p>
               <p className="mt-0.5 text-2xl font-bold tabular-nums text-slate-900">
-                ${formatMoney(refund.amount)}
+                {formatDisplayUsd(refund.amount)}
               </p>
+              {globalAccount ? (
+                <p className="mt-0.5 text-[11px] tabular-nums text-slate-500">
+                  ≈ {formatUsd(refund.amount)} USD · {conversionLabel}
+                </p>
+              ) : null}
             </div>
             <TypeBadge type={refund.type} label={refund.typeLabel} />
           </div>
@@ -1144,38 +1360,76 @@ function RefundDetailsModal({ initialRefund, user, onClose, onViewProof }) {
         {destination ? (
           <section aria-label="Refund destination" className="rounded-xl border border-slate-200 bg-white p-3.5">
             <h3 className="flex items-center gap-1.5 text-xs font-semibold text-slate-800">
-              <Landmark size={13} className="text-slate-400" aria-hidden="true" />
+              {destinationIsCrypto ? (
+                <Wallet size={13} className="text-slate-400" aria-hidden="true" />
+              ) : (
+                <Landmark size={13} className="text-slate-400" aria-hidden="true" />
+              )}
               Refund destination
             </h3>
-            <dl className="mt-2.5 grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-3">
-              <DetailField label="Account type">
-                {destination.paymentMethodType === "mobile-banking" || destination.walletName
-                  ? "Mobile Banking"
-                  : "Bank Account"}
-              </DetailField>
-              <DetailField label={destination.walletName ? "Wallet name" : "Bank name"}>
-                {destination.walletName || destination.bankName}
-              </DetailField>
-              <DetailField label="Account holder">{destination.accountName}</DetailField>
-              <DetailField label={destination.walletNo ? "Wallet number" : "Account number"} mono>
-                {destination.walletNo || destination.accountNumber}
-              </DetailField>
-              <DetailField label="Branch">{destination.branch}</DetailField>
-              <DetailField label="Reference">{destination.referenceId}</DetailField>
-            </dl>
+            {destinationIsCrypto ? (
+              <dl className="mt-2.5 grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-3">
+                <DetailField label="Account type">Crypto Wallet</DetailField>
+                <DetailField label="Network">{destination.network}</DetailField>
+                <DetailField label="Currency">{destination.currency || "USDT"}</DetailField>
+                <DetailField label="Wallet address" mono>
+                  {destination.address || destination.accountNumber}
+                </DetailField>
+                <DetailField label="Reference">{destination.referenceId}</DetailField>
+                {destination.paymentInstructions ? (
+                  <DetailField label="Payment instructions">{destination.paymentInstructions}</DetailField>
+                ) : null}
+              </dl>
+            ) : (
+              <dl className="mt-2.5 grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-3">
+                <DetailField label="Account type">
+                  {destination.paymentMethodType === "mobile-banking" || destination.walletName
+                    ? "Mobile Banking"
+                    : "Bank Account"}
+                </DetailField>
+                <DetailField label={destination.walletName ? "Wallet name" : "Bank name"}>
+                  {destination.walletName || destination.bankName}
+                </DetailField>
+                <DetailField label="Account holder">{destination.accountName}</DetailField>
+                <DetailField label={destination.walletNo ? "Wallet number" : "Account number"} mono>
+                  {destination.walletNo || destination.accountNumber}
+                </DetailField>
+                <DetailField label="Branch">{destination.branch}</DetailField>
+                <DetailField label="Reference">{destination.referenceId}</DetailField>
+              </dl>
+            )}
           </section>
         ) : null}
 
         {deposit ? (
           <section aria-label="Deposit details" className="rounded-xl border border-slate-200 bg-white p-3.5">
             <h3 className="text-xs font-semibold text-slate-800">Deposit details</h3>
+            {depositDisplay?.isGlobal ? (
+              <p className="mt-0.5 text-[11px] text-slate-500">
+                {conversionLabel} · Displayed in USDT with USD equivalent
+              </p>
+            ) : null}
             <dl className="mt-2.5 grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-3">
               <DetailField label="Transaction ID" mono>
                 {deposit.transactionRef}
               </DetailField>
               <DetailField label="Payment method">{deposit.paymentMethod}</DetailField>
               <DetailField label="Account">{deposit.account}</DetailField>
-              <DetailField label="Deposit amount">${formatMoney(deposit.amount)}</DetailField>
+              {depositDisplay?.isGlobal && deposit.network ? (
+                <DetailField label="Network">{deposit.network}</DetailField>
+              ) : null}
+              <DetailField label="Deposit amount">
+                {depositDisplay?.isGlobal ? (
+                  <>
+                    <span className="block">{formatAmount(depositDisplay.amountUSDT)} USDT</span>
+                    <span className="block text-[10px] text-slate-400 tabular-nums">
+                      ≈ {formatUsd(depositDisplay.usdAmount)} USD
+                    </span>
+                  </>
+                ) : (
+                  `$${formatMoney(deposit.amount)}`
+                )}
+              </DetailField>
               <DetailField label="Credited (USD)">
                 {deposit.creditedUSD != null ? `$${formatMoney(deposit.creditedUSD)}` : "—"}
               </DetailField>
@@ -1307,6 +1561,8 @@ function RefundListSkeleton() {
 
 export default function RefundsPage() {
   const { user, loading: authLoading } = useAuth();
+  const { dashboard, isLoading: currencyLoading, isGlobal, usdtRate, conversionLabel } = useUserCurrency();
+  const currencyPending = currencyLoading && !dashboard;
   const uid = user?.uid;
   const queryClient = useQueryClient();
   const seenRefundNotificationsRef = useRef(new Set());
@@ -1448,6 +1704,9 @@ export default function RefundsPage() {
 
   // --- Derived state -------------------------------------------------------
   const summary = summaryQuery.data || null;
+  const globalAccount = summary?.customerType ? isGlobalClient(summary.customerType) : isGlobal;
+  const formatDisplayUsd = (usd) =>
+    globalAccount ? `${formatAmount(usdToUsdt(Number(usd || 0), usdtRate))} USDT` : `$${formatMoney(usd)}`;
   const summaryError = summaryQuery.isError
     ? summaryQuery.error?.message || "Failed to load refund summary."
     : "";
@@ -1543,7 +1802,7 @@ export default function RefundsPage() {
     setDetailRefund(refund);
   };
 
-  if (authLoading) {
+  if (authLoading || currencyPending) {
     return (
       <div className="min-w-0 space-y-5 sm:space-y-6" role="status" aria-label="Loading refunds">
         <div className="animate-pulse space-y-2">
@@ -1582,6 +1841,11 @@ export default function RefundsPage() {
           <p className="mt-0.5 text-xs text-slate-500 sm:text-sm">
             Request a refund from your wallet balance or an approved deposit, and track every request.
           </p>
+          {globalAccount && (
+            <p className="mt-1.5 inline-flex flex-wrap items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-1 text-[11px] font-medium text-emerald-700">
+              Global Client · USDT Account · {conversionLabel}
+            </p>
+          )}
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <button
@@ -1654,8 +1918,14 @@ export default function RefundsPage() {
           icon={Wallet}
           tone="slate"
           loading={summaryQuery.isLoading}
-          value={summary ? `$${formatMoney(summary.walletBalance)}` : "—"}
-          hint="Available balance in your wallet"
+          value={summary ? formatDisplayUsd(summary.walletBalance) : "—"}
+          hint={
+            summary
+              ? globalAccount
+                ? `≈ ${formatUsd(summary.walletBalance)} USD · ${conversionLabel}`
+                : "Available balance in your wallet"
+              : "Available balance in your wallet"
+          }
         />
         <StatCard
           label="Available Refund Amount"
@@ -1663,18 +1933,24 @@ export default function RefundsPage() {
           tone="orange"
           prominent
           loading={summaryQuery.isLoading}
-          value={summary ? `$${formatMoney(summary.availableRefundAmount)}` : "—"}
-          hint="Wallet balance minus pending refund claims"
+          value={summary ? formatDisplayUsd(summary.availableRefundAmount) : "—"}
+          hint={
+            summary && globalAccount
+              ? `≈ ${formatUsd(summary.availableRefundAmount)} USD · Wallet minus pending claims`
+              : "Wallet balance minus pending refund claims"
+          }
         />
         <StatCard
           label="Pending Refund Amount"
           icon={Hourglass}
           tone="amber"
           loading={summaryQuery.isLoading}
-          value={summary ? `$${formatMoney(summary.pendingRefundAmount)}` : "—"}
+          value={summary ? formatDisplayUsd(summary.pendingRefundAmount) : "—"}
           hint={
             summary
-              ? `${counts.pending} pending request${counts.pending === 1 ? "" : "s"} under review`
+              ? `${counts.pending} pending request${counts.pending === 1 ? "" : "s"} under review${
+                  globalAccount ? ` · ≈ ${formatUsd(summary.pendingRefundAmount)} USD` : ""
+                }`
               : "Pending refund claims"
           }
         />
@@ -1683,10 +1959,12 @@ export default function RefundsPage() {
           icon={BadgeCheck}
           tone="emerald"
           loading={summaryQuery.isLoading}
-          value={summary ? `$${formatMoney(summary.approvedAmount)}` : "—"}
+          value={summary ? formatDisplayUsd(summary.approvedAmount) : "—"}
           hint={
             summary
-              ? `${counts.approved} approved refund${counts.approved === 1 ? "" : "s"}`
+              ? `${counts.approved} approved refund${counts.approved === 1 ? "" : "s"}${
+                  globalAccount ? ` · ≈ ${formatUsd(summary.approvedAmount)} USD` : ""
+                }`
               : "Approved refunds"
           }
         />
@@ -1930,8 +2208,13 @@ export default function RefundsPage() {
                       <div className="min-w-0">
                         <span className="block text-[10px] uppercase tracking-wide text-slate-400">Amount</span>
                         <span className="block truncate font-bold tabular-nums text-slate-900">
-                          ${formatMoney(refund.amount)}
+                          {formatDisplayUsd(refund.amount)}
                         </span>
+                        {globalAccount ? (
+                          <span className="block truncate text-[10px] tabular-nums text-slate-400">
+                            ≈ {formatUsd(refund.amount)} USD
+                          </span>
+                        ) : null}
                       </div>
                       <div className="min-w-0">
                         <span className="block text-[10px] uppercase tracking-wide text-slate-400">Refund to</span>
@@ -2048,9 +2331,14 @@ export default function RefundsPage() {
                           <TypeBadge type={refund.type} label={refund.typeLabel} />
                         </td>
                         <td className="whitespace-nowrap px-4 py-3 text-right align-top">
-                          <span className="text-[13px] font-bold tabular-nums text-slate-900">
-                            ${formatMoney(refund.amount)}
+                          <span className="block text-[13px] font-bold tabular-nums text-slate-900">
+                            {formatDisplayUsd(refund.amount)}
                           </span>
+                          {globalAccount ? (
+                            <span className="block text-[10px] tabular-nums text-slate-400">
+                              ≈ {formatUsd(refund.amount)} USD
+                            </span>
+                          ) : null}
                         </td>
                         <td className="max-w-[180px] px-4 py-3 align-top">
                           <div className="truncate text-[13px] font-medium text-slate-700" title={refundDestinationLabel(refund)}>

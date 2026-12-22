@@ -6,6 +6,8 @@ import { CalendarDays, ChevronLeft, ChevronRight, History, Info, Receipt, Rotate
 import { useAuth } from "@/app/Component/Auth/AuthProvider";
 import useSSE from "@/app/Component/Hooks/useSSE";
 import { formatDate, formatDateTime } from "@/lib/dateFormat";
+import { useUserCurrency } from "./UserCurrencyProvider";
+import { formatAmount, formatUsd, usdToUsdt } from "@/lib/currency";
 
 const PAGE_SIZE = 20;
 
@@ -84,6 +86,7 @@ export default function WalletLogHistory({
   const { user, loading: authLoading } = useAuth();
   const queryClient = useQueryClient();
   const uid = user?.uid;
+  const { dashboard, isLoading: currencyLoading, isGlobal, usdtRate, conversionLabel } = useUserCurrency();
   const [page, setPage] = useState(1);
   const [startDate, setStartDate] = useState("");
   const [endDate, setEndDate] = useState("");
@@ -169,6 +172,16 @@ export default function WalletLogHistory({
   const totalCount = summaryQuery.data?.total ?? total;
   const latest = summaryQuery.data?.latest || null;
 
+  const formatDisplayValue = (usd) => {
+    const value = Number(usd || 0);
+    if (isGlobal) return `${formatAmount(usdToUsdt(value, usdtRate))} USDT`;
+    return `$${formatMoney(value)}`;
+  };
+  const usdHintSuffix = (usd) => {
+    if (!isGlobal) return "";
+    return ` · ≈ ${formatUsd(Number(usd || 0))} USD`;
+  };
+
   const retryAll = () => {
     logsQuery.refetch();
     summaryQuery.refetch();
@@ -180,7 +193,7 @@ export default function WalletLogHistory({
     setPage(1);
   };
 
-  if (authLoading) {
+  if (authLoading || (currencyLoading && !dashboard)) {
     return <div className="py-10 font-medium text-slate-600">Loading {title?.toLowerCase()}...</div>;
   }
 
@@ -191,6 +204,11 @@ export default function WalletLogHistory({
           <p className="text-xs font-semibold uppercase tracking-wider text-slate-500 sm:text-sm">{eyebrow}</p>
           <h1 className="mt-0.5 text-xl font-bold tracking-tight text-slate-900 sm:text-2xl lg:text-3xl">{title}</h1>
           <p className="mt-1 text-xs text-slate-600 sm:text-sm">{subtitle}</p>
+          {isGlobal && (
+            <p className="mt-1.5 inline-flex flex-wrap items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-1 text-[11px] font-medium text-emerald-700">
+              USDT Account · {conversionLabel}
+            </p>
+          )}
         </div>
         <div className="flex flex-wrap items-end gap-2">
           <div>
@@ -250,16 +268,16 @@ export default function WalletLogHistory({
           icon={TotalIcon}
           iconClass={totalIconClass}
           label={totalLabel}
-          value={`$${formatMoney(totalAmount)}`}
-          note={hasFilters ? "Filtered by selected dates" : "All time"}
+          value={formatDisplayValue(totalAmount)}
+          note={`${hasFilters ? "Filtered by selected dates" : "All time"}${usdHintSuffix(totalAmount)}`}
           loading={loadingStats}
         />
         <StatCard
           icon={CalendarDays}
           iconClass="bg-orange-50 text-orange-600"
           label={`${monthLabel} (${monthName})`}
-          value={`$${formatMoney(monthAmount)}`}
-          note={`Current month (${monthName})`}
+          value={formatDisplayValue(monthAmount)}
+          note={`Current month (${monthName})${usdHintSuffix(monthAmount)}`}
           valueClass="text-orange-700"
           loading={monthQuery.isLoading}
         />
@@ -276,7 +294,11 @@ export default function WalletLogHistory({
           iconClass="bg-emerald-50 text-emerald-600"
           label={lastLabel}
           value={latest ? formatDate(latest.createdAt) : "—"}
-          note={latest ? `Latest: $${formatMoney(latest.amount)}` : "No records yet"}
+          note={
+            latest
+              ? `Latest: ${formatDisplayValue(latest.amount)}${usdHintSuffix(latest.amount)}`
+              : "No records yet"
+          }
           loading={summaryQuery.isLoading}
         />
       </div>
@@ -308,10 +330,29 @@ export default function WalletLogHistory({
                     <span className={`inline-flex shrink-0 items-center rounded-full px-2.5 py-0.5 text-[10px] font-semibold ${badgeClass}`}>{badgeLabel}</span>
                   </div>
                   <div className="flex items-end justify-between gap-3">
-                    <p className={`font-bold tabular-nums ${isPositive ? "text-emerald-600" : "text-red-600"}`}>
-                      {isPositive ? "+" : "-"}${formatMoney(Math.abs(amount))}
-                    </p>
-                    <p className="text-xs text-slate-500">Balance: <span className="font-semibold text-slate-800">${formatMoney(log.balanceAfter)}</span></p>
+                    <div>
+                      <p className={`font-bold tabular-nums ${isPositive ? "text-emerald-600" : "text-red-600"}`}>
+                        {isGlobal
+                          ? `${isPositive ? "+" : "-"}${formatAmount(usdToUsdt(Math.abs(amount), usdtRate))} USDT`
+                          : `${isPositive ? "+" : "-"}$${formatMoney(Math.abs(amount))}`}
+                      </p>
+                      {isGlobal ? (
+                        <p className="text-[10px] tabular-nums text-slate-400">≈ {formatUsd(Math.abs(amount))} USD</p>
+                      ) : null}
+                    </div>
+                    <div className="text-right">
+                      <p className="text-xs text-slate-500">
+                        Balance:{" "}
+                        <span className="font-semibold text-slate-800">
+                          {isGlobal
+                            ? `${formatAmount(usdToUsdt(log.balanceAfter, usdtRate))} USDT`
+                            : `$${formatMoney(log.balanceAfter)}`}
+                        </span>
+                      </p>
+                      {isGlobal ? (
+                        <p className="text-[10px] tabular-nums text-slate-400">≈ {formatUsd(log.balanceAfter)} USD</p>
+                      ) : null}
+                    </div>
                   </div>
                   <div className="rounded-lg bg-slate-50/80 px-2.5 py-2 text-[11px]">
                     <p className="text-slate-600">{log.description || "—"}</p>
@@ -360,9 +401,25 @@ export default function WalletLogHistory({
                         <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold ${badgeClass}`}>{badgeLabel}</span>
                       </td>
                       <td className={`whitespace-nowrap px-6 py-3.5 text-right font-bold tabular-nums ${isPositive ? "text-emerald-600" : "text-red-600"}`}>
-                        {isPositive ? "+" : "-"}${formatMoney(Math.abs(amount))}
+                        <span className="block">
+                          {isGlobal
+                            ? `${isPositive ? "+" : "-"}${formatAmount(usdToUsdt(Math.abs(amount), usdtRate))} USDT`
+                            : `${isPositive ? "+" : "-"}$${formatMoney(Math.abs(amount))}`}
+                        </span>
+                        {isGlobal ? (
+                          <span className="block text-[10px] font-normal text-slate-400">≈ {formatUsd(Math.abs(amount))} USD</span>
+                        ) : null}
                       </td>
-                      <td className="whitespace-nowrap px-6 py-3.5 text-right font-medium text-slate-900">${formatMoney(log.balanceAfter)}</td>
+                      <td className="whitespace-nowrap px-6 py-3.5 text-right font-medium text-slate-900">
+                        <span className="block">
+                          {isGlobal
+                            ? `${formatAmount(usdToUsdt(log.balanceAfter, usdtRate))} USDT`
+                            : `$${formatMoney(log.balanceAfter)}`}
+                        </span>
+                        {isGlobal ? (
+                          <span className="block text-[10px] font-normal text-slate-400">≈ {formatUsd(log.balanceAfter)} USD</span>
+                        ) : null}
+                      </td>
                       <td className="whitespace-nowrap px-6 py-3.5 text-xs text-slate-500 sm:text-sm">{log.referenceId || "—"}</td>
                     </tr>
                   );

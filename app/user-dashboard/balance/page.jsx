@@ -6,6 +6,8 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "@/app/Component/Auth/AuthProvider";
 import useSSE from "@/app/Component/Hooks/useSSE";
 import { formatDateTime } from "@/lib/dateFormat";
+import { useUserCurrency } from "../components/UserCurrencyProvider";
+import { formatAmount, formatUsd, getDepositDisplayAmounts, usdToUsdt } from "@/lib/currency";
 
 function SkeletonCard() {
   return (
@@ -100,6 +102,14 @@ export default function BalancePage() {
   const { user, loading: authLoading } = useAuth();
   const queryClient = useQueryClient();
   const uid = user?.uid;
+  const {
+    dashboard: currencyDashboard,
+    isLoading: currencyLoading,
+    isGlobal,
+    usdtRate,
+    conversionLabel,
+    toDisplayAmount,
+  } = useUserCurrency();
 
   const formatMoney = (val) => {
     const n = Number(val || 0);
@@ -158,7 +168,11 @@ export default function BalancePage() {
   });
   const manualLogs = manualLogsQuery.data || [];
 
-  const isLoading = authLoading || (dashboardQuery.isLoading && depositsQuery.isLoading);
+  const currencyPending = currencyLoading && !currencyDashboard;
+  const isLoading =
+    authLoading ||
+    currencyPending ||
+    (dashboardQuery.isLoading && depositsQuery.isLoading);
   const error = dashboardQuery.isError ? dashboardQuery.error.message : "";
 
   useSSE({
@@ -194,17 +208,25 @@ export default function BalancePage() {
     );
   }
 
-  const approvedDeposits = deposits.filter(d => d.status === "approved").reduce((s, d) => s + Number(d.amount), 0);
+  const approvedDepositRows = deposits.filter((d) => d.status === "approved");
+  const approvedDeposits = approvedDepositRows.reduce((s, d) => s + Number(d.amount), 0);
+  const approvedDepositsUSDT = approvedDepositRows.reduce(
+    (s, d) => s + getDepositDisplayAmounts(d, usdtRate).amountUSDT,
+    0
+  );
 
   const currentMonthName = new Date().toLocaleString("en-US", { month: "long" });
   const now = new Date();
-  const currentMonthDeposit = deposits
-    .filter((d) => {
-      if (d.status !== "approved" || !d.createdAt) return false;
-      const dt = new Date(d.createdAt);
-      return dt.getMonth() === now.getMonth() && dt.getFullYear() === now.getFullYear();
-    })
-    .reduce((s, d) => s + Number(d.amount || 0), 0);
+  const currentMonthRows = deposits.filter((d) => {
+    if (d.status !== "approved" || !d.createdAt) return false;
+    const dt = new Date(d.createdAt);
+    return dt.getMonth() === now.getMonth() && dt.getFullYear() === now.getFullYear();
+  });
+  const currentMonthDeposit = currentMonthRows.reduce((s, d) => s + Number(d.amount || 0), 0);
+  const currentMonthDepositUSDT = currentMonthRows.reduce(
+    (s, d) => s + getDepositDisplayAmounts(d, usdtRate).amountUSDT,
+    0
+  );
 
   const totalManualBalancePush = manualLogs
     .filter((l) => Number(l.amount) > 0)
@@ -212,6 +234,16 @@ export default function BalancePage() {
 
   const walletHistoryRows = walletLogs.slice(0, 5);
   const manualTopupRows = manualLogs.slice(0, 5);
+  const formatLogAmount = (val) => {
+    const abs = Math.abs(Number(val || 0));
+    if (isGlobal) return `${formatAmount(toDisplayAmount(abs))} USDT`;
+    return `$${formatMoney(abs)}`;
+  };
+  const logDateLabel = (createdAt, absUsd) => {
+    const base = formatDateTime(createdAt);
+    if (!isGlobal) return base;
+    return `${base || "—"} · ≈ ${formatUsd(absUsd)} USD`;
+  };
 
   const walletLogTypeMeta = (type) => {
     const meta = {
@@ -234,6 +266,11 @@ export default function BalancePage() {
           <p className="text-xs font-medium uppercase tracking-wider text-slate-500 sm:text-sm">Wallet</p>
           <h1 className="mt-0.5 text-xl font-bold tracking-tight text-slate-900 sm:text-2xl lg:text-3xl">Overview</h1>
           <p className="mt-1 text-xs text-slate-600 sm:text-sm">Summary of your financial activity within Adsbuzz.</p>
+          {isGlobal && (
+            <p className="mt-1.5 inline-flex flex-wrap items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-1 text-[11px] font-medium text-emerald-700">
+              Global Client · USDT Account · {conversionLabel}
+            </p>
+          )}
         </div>
         <button
           type="button"
@@ -260,26 +297,50 @@ export default function BalancePage() {
           icon={Wallet}
           iconClass="bg-blue-50 text-blue-600"
           label="Available Balance"
-          value={`$${formatMoney(dashboard.availableBalance)}`}
-          note="Current Wallet"
+          value={
+            isGlobal
+              ? `${formatAmount(usdToUsdt(dashboard.availableBalance, usdtRate))} USDT`
+              : `$${formatMoney(dashboard.availableBalance)}`
+          }
+          note={
+            isGlobal
+              ? `≈ ${formatUsd(dashboard.availableBalance)} USD · ${conversionLabel}`
+              : "Current Wallet"
+          }
           noteClass="text-emerald-600"
         />
         <SummaryCard
           icon={ArrowDownLeft}
           iconClass="bg-emerald-50 text-emerald-600"
           label="Total Deposited"
-          value={`$${formatMoney(approvedDeposits)}`}
+          value={
+            isGlobal
+              ? `${formatAmount(approvedDepositsUSDT)} USDT`
+              : `$${formatMoney(approvedDeposits)}`
+          }
           valueClass="text-emerald-700"
-          note="All approved deposits"
+          note={
+            isGlobal
+              ? `≈ ${formatUsd(approvedDeposits)} USD · All approved deposits`
+              : "All approved deposits"
+          }
           noteClass="text-emerald-600"
         />
         <SummaryCard
           icon={CalendarDays}
           iconClass="bg-orange-50 text-orange-600"
           label={`Current Month Deposit (${currentMonthName})`}
-          value={`$${formatMoney(currentMonthDeposit)}`}
+          value={
+            isGlobal
+              ? `${formatAmount(currentMonthDepositUSDT)} USDT`
+              : `$${formatMoney(currentMonthDeposit)}`
+          }
           valueClass="text-orange-700"
-          note={`Approved deposits in ${currentMonthName}`}
+          note={
+            isGlobal
+              ? `≈ ${formatUsd(currentMonthDeposit)} USD · Approved deposits in ${currentMonthName}`
+              : `Approved deposits in ${currentMonthName}`
+          }
           noteClass="text-orange-600"
           featured
         />
@@ -287,8 +348,16 @@ export default function BalancePage() {
           icon={PlusCircle}
           iconClass="bg-slate-100 text-slate-600"
           label="Total Manual Balance Push"
-          value={`$${formatMoney(totalManualBalancePush)}`}
-          note="Admin added balance"
+          value={
+            isGlobal
+              ? `${formatAmount(toDisplayAmount(totalManualBalancePush))} USDT`
+              : `$${formatMoney(totalManualBalancePush)}`
+          }
+          note={
+            isGlobal
+              ? `≈ ${formatUsd(totalManualBalancePush)} USD · Admin added balance`
+              : "Admin added balance"
+          }
         />
       </div>
 
@@ -302,11 +371,12 @@ export default function BalancePage() {
           {walletHistoryRows.map((l) => {
             const positive = Number(l.amount) >= 0;
             const meta = walletLogTypeMeta(l.type);
+            const absAmount = Math.abs(Number(l.amount || 0));
             return (
               <ActivityRow
                 key={l._id}
-                amount={`${positive ? "+" : "-"}$${formatMoney(Math.abs(Number(l.amount || 0)))}`}
-                date={formatDateTime(l.createdAt)}
+                amount={`${positive ? "+" : "-"}${formatLogAmount(absAmount)}`}
+                date={logDateLabel(l.createdAt, absAmount)}
                 badge={meta.label}
                 positive={positive}
                 badgeClass={meta.badgeClass}
@@ -323,11 +393,12 @@ export default function BalancePage() {
         >
           {manualTopupRows.map((l) => {
             const positive = Number(l.amount) >= 0;
+            const absAmount = Math.abs(Number(l.amount || 0));
             return (
               <ActivityRow
                 key={l._id}
-                amount={`${positive ? "+" : "-"}$${formatMoney(Math.abs(Number(l.amount || 0)))}`}
-                date={formatDateTime(l.createdAt)}
+                amount={`${positive ? "+" : "-"}${formatLogAmount(absAmount)}`}
+                date={logDateLabel(l.createdAt, absAmount)}
                 badge="Manual Topup"
                 positive={positive}
                 badgeClass="bg-amber-50 text-amber-700"

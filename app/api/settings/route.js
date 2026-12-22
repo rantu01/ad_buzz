@@ -13,6 +13,7 @@ export async function GET() {
             secondaryColor: settings.secondaryColor || "#F48E2B",
             logo: settings.logo || null,
             dollarRate: settings.dollarRate || null,
+            usdtRate: settings.usdtRate || 1,
           }
         : null,
     });

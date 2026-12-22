@@ -3,10 +3,17 @@
 import { useEffect, useRef, useState } from "react";
 import { useAdmin } from "../components/AdminProvider";
 import { useDepositAlerts } from "../components/DepositAlertProvider";
+import { useSettings } from "@/app/Component/Settings/SettingsProvider";
 import { hasPermission } from "@/lib/permissions";
 import Swal from "sweetalert2";
 import Pagination from "@/app/Component/Pagination";
 import { formatDate, formatDateTime, formatTime } from "@/lib/dateFormat";
+import {
+  formatAmount,
+  formatRate,
+  getDepositDisplayAmounts,
+  getUsdtRateFromSettings,
+} from "@/lib/currency";
 import {
   AlertCircle,
   BadgeCheck,
@@ -129,6 +136,14 @@ function NewBadge() {
   );
 }
 
+function GlobalBadge() {
+  return (
+    <span className="inline-flex shrink-0 items-center rounded-full border border-sky-200 bg-sky-50 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide text-sky-700">
+      Global · USDT
+    </span>
+  );
+}
+
 const CARD_TONES = {
   primary: { chip: "bg-primary-100 text-primary-700", value: "text-slate-900" },
   amber: { chip: "bg-amber-100 text-amber-700", value: "text-amber-600" },
@@ -141,6 +156,7 @@ function SummaryCard({
   count,
   amountUSD,
   amountBDT,
+  amountUSDT = 0,
   icon: Icon,
   tone = "primary",
   active = false,
@@ -185,6 +201,11 @@ function SummaryCard({
         <>
           <p className="mt-1.5 text-sm font-semibold text-slate-700 tabular-nums">${formatMoney(amountUSD)}</p>
           <p className="text-[11px] tabular-nums text-slate-400">BDT {formatMoney(amountBDT)}</p>
+          {Number(amountUSDT || 0) > 0 ? (
+            <p className="text-[11px] tabular-nums text-slate-500">
+              {formatAmount(amountUSDT)} USDT <span className="text-slate-400">Global</span>
+            </p>
+          ) : null}
         </>
       )}
       {hint ? <div className="mt-2">{hint}</div> : null}
@@ -295,6 +316,8 @@ function DetailField({ label, children, mono = false }) {
 
 export default function AdminDepositsPage() {
   const { profile } = useAdmin();
+  const settings = useSettings();
+  const usdtRate = getUsdtRateFromSettings(settings);
   const role = profile?.role || "customer";
   const canApprove = hasPermission(role, "approve_deposits");
   const canReject = hasPermission(role, "reject_deposits");
@@ -903,6 +926,8 @@ export default function AdminDepositsPage() {
   const rangeEnd = Math.min(safePage * ITEMS_PER_PAGE, total);
   const hasActiveFilters = Boolean(search || paymentMethod || dateFrom || dateTo || sort !== "newest");
   const isFirstLoad = loading && deposits.length === 0 && !error;
+  const detailDisplay = detailDeposit ? getDepositDisplayAmounts(detailDeposit, usdtRate) : null;
+  const detailIsGlobal = Boolean(detailDisplay?.isGlobal);
 
   const goToPage = (p) => {
     const next = Math.min(Math.max(1, p), totalPagesSafe);
@@ -1011,6 +1036,7 @@ export default function AdminDepositsPage() {
                 count={card.data?.count ?? 0}
                 amountUSD={card.data?.amountUSD ?? 0}
                 amountBDT={card.data?.amountBDT ?? 0}
+                amountUSDT={card.data?.amountUSDT ?? 0}
                 hint={card.key === "pending" ? pendingHint : null}
                 onClick={() => setStatusFilter(card.key)}
               />
@@ -1301,6 +1327,8 @@ export default function AdminDepositsPage() {
                     const pending = dep.status === "pending";
                     const recent = isNewDeposit(dep);
                     const flash = flashIds.has(String(dep._id));
+                    const display = getDepositDisplayAmounts(dep, usdtRate);
+                    const globalDeposit = display.isGlobal;
                     const customerLabel = dep.customerName || dep.email || dep.uid || "Unknown customer";
                     return (
                       <article
@@ -1316,6 +1344,7 @@ export default function AdminDepositsPage() {
                               <p className="truncate text-[13px] font-semibold text-slate-900" title={customerLabel}>
                                 {customerLabel}
                               </p>
+                              {globalDeposit ? <GlobalBadge /> : null}
                               {recent ? <NewBadge /> : null}
                             </div>
                             <p className="mt-0.5 truncate text-[11px] text-slate-500" title={dep.email || dep.uid || ""}>
@@ -1339,24 +1368,39 @@ export default function AdminDepositsPage() {
 
                         <div className="grid grid-cols-3 gap-2 rounded-xl bg-slate-50/80 px-2.5 py-2 text-[11px]">
                           <div className="min-w-0">
-                            <span className="block text-[10px] uppercase tracking-wide text-slate-400">Amount (BDT)</span>
+                            <span className="block text-[10px] uppercase tracking-wide text-slate-400">
+                              {globalDeposit ? "Amount (USDT)" : "Amount (BDT)"}
+                            </span>
                             <span className="block truncate font-semibold tabular-nums text-slate-900">
-                              {dep.amountBDT ? formatMoney(dep.amountBDT) : "—"}
+                              {globalDeposit
+                                ? `${formatAmount(display.amountUSDT)} USDT`
+                                : dep.amountBDT
+                                  ? formatMoney(dep.amountBDT)
+                                  : "—"}
                             </span>
                           </div>
                           <div className="min-w-0">
                             <span className="block text-[10px] uppercase tracking-wide text-slate-400">Credited (USD)</span>
                             <span className="block truncate font-semibold tabular-nums text-slate-700">
-                              ${formatMoney(dep.creditedUSD || dep.amount)}
+                              {globalDeposit
+                                ? `$${formatAmount(display.usdAmount)}`
+                                : `$${formatMoney(dep.creditedUSD || dep.amount)}`}
                             </span>
                           </div>
                           <div className="min-w-0">
-                            <span className="block text-[10px] uppercase tracking-wide text-slate-400">Account</span>
+                            <span className="block text-[10px] uppercase tracking-wide text-slate-400">
+                              {globalDeposit ? "Wallet address" : "Account"}
+                            </span>
                             <span className="block truncate text-slate-700" title={dep.account || ""}>
                               {dep.account || "—"}
                             </span>
                           </div>
                         </div>
+                        {globalDeposit ? (
+                          <p className="px-0.5 text-[10px] tabular-nums text-slate-500">
+                            ≈ ${formatAmount(display.usdAmount)} USD · 1 USDT = {formatRate(display.usdtRate)} USD
+                          </p>
+                        ) : null}
 
                         <div className="grid grid-cols-2 gap-2 rounded-xl bg-slate-50/80 px-2.5 py-2 text-[11px]">
                           <div className="min-w-0">
@@ -1364,6 +1408,11 @@ export default function AdminDepositsPage() {
                             <span className="block truncate font-medium text-slate-700" title={dep.paymentMethod || ""}>
                               {dep.paymentMethod || "—"}
                             </span>
+                            {globalDeposit && dep.network ? (
+                              <span className="block truncate text-[10px] text-slate-400" title={dep.network}>
+                                Network: {dep.network}
+                              </span>
+                            ) : null}
                           </div>
                           <div className="min-w-0">
                             <span className="block text-[10px] uppercase tracking-wide text-slate-400">Transaction ID</span>
@@ -1461,6 +1510,8 @@ export default function AdminDepositsPage() {
                         const recent = isNewDeposit(dep);
                         const highlighted = Boolean(highlightId) && String(dep._id) === String(highlightId);
                         const flash = flashIds.has(String(dep._id));
+                        const display = getDepositDisplayAmounts(dep, usdtRate);
+                        const globalDeposit = display.isGlobal;
                         const customerLabel = dep.customerName || dep.email || dep.uid || "Unknown customer";
                         const rowBg = highlighted
                           ? "bg-primary-100/60 hover:bg-primary-100/80"
@@ -1499,6 +1550,7 @@ export default function AdminDepositsPage() {
                                 >
                                   {customerLabel}
                                 </span>
+                                {globalDeposit ? <GlobalBadge /> : null}
                                 {recent ? <NewBadge /> : null}
                               </div>
                               <div
@@ -1509,17 +1561,38 @@ export default function AdminDepositsPage() {
                               </div>
                             </td>
                             <td className="whitespace-nowrap px-4 py-3 align-top">
-                              <div className="text-[13px] font-semibold tabular-nums text-slate-900">
-                                {dep.amountBDT ? `${formatMoney(dep.amountBDT)} BDT` : "—"}
-                              </div>
-                              <div className="text-[11px] tabular-nums text-slate-500">
-                                ${formatMoney(dep.creditedUSD || dep.amount)} credited
-                              </div>
+                              {globalDeposit ? (
+                                <>
+                                  <div className="text-[13px] font-semibold tabular-nums text-slate-900">
+                                    {formatAmount(display.amountUSDT)} USDT
+                                  </div>
+                                  <div className="text-[11px] tabular-nums text-slate-500">
+                                    ${formatAmount(display.usdAmount)} USD credited
+                                  </div>
+                                  <div className="text-[10px] tabular-nums text-slate-400">
+                                    1 USDT = {formatRate(display.usdtRate)} USD
+                                  </div>
+                                </>
+                              ) : (
+                                <>
+                                  <div className="text-[13px] font-semibold tabular-nums text-slate-900">
+                                    {dep.amountBDT ? `${formatMoney(dep.amountBDT)} BDT` : "—"}
+                                  </div>
+                                  <div className="text-[11px] tabular-nums text-slate-500">
+                                    ${formatMoney(dep.creditedUSD || dep.amount)} credited
+                                  </div>
+                                </>
+                              )}
                             </td>
                             <td className="px-4 py-3 align-top">
                               <div className="max-w-[130px] truncate text-[13px] font-medium text-slate-700" title={dep.paymentMethod || ""}>
                                 {dep.paymentMethod || "—"}
                               </div>
+                              {globalDeposit && dep.network ? (
+                                <div className="mt-0.5 max-w-[130px] truncate text-[11px] text-slate-500" title={dep.network}>
+                                  Network: {dep.network}
+                                </div>
+                              ) : null}
                               {dep.account ? (
                                 <div className="mt-0.5 max-w-[130px] truncate text-[11px] text-slate-400" title={dep.account}>
                                   {dep.account}
@@ -1612,6 +1685,7 @@ export default function AdminDepositsPage() {
                 </h2>
               </div>
               <div className="flex shrink-0 items-center gap-2">
+                {detailIsGlobal ? <GlobalBadge /> : null}
                 {detailDeposit ? <StatusBadge status={detailDeposit.status} /> : null}
                 <button
                   type="button"
@@ -1677,11 +1751,32 @@ export default function AdminDepositsPage() {
                         </span>
                       ) : null}
                     </DetailField>
-                    <DetailField label="Amount (BDT)">
-                      {detailDeposit.amountBDT ? formatMoney(detailDeposit.amountBDT) : null}
+                    {detailIsGlobal ? (
+                      <>
+                        <DetailField label="Amount (USDT)">
+                          {formatAmount(detailDisplay.amountUSDT)} USDT
+                        </DetailField>
+                        <DetailField label="Credited (USD)">
+                          ${formatAmount(detailDisplay.usdAmount)}
+                        </DetailField>
+                        <DetailField label="Network">{detailDeposit.network}</DetailField>
+                        <DetailField label="Conversion rate">
+                          1 USDT = {formatRate(detailDisplay.usdtRate)} USD
+                        </DetailField>
+                      </>
+                    ) : (
+                      <>
+                        <DetailField label="Amount (BDT)">
+                          {detailDeposit.amountBDT ? formatMoney(detailDeposit.amountBDT) : null}
+                        </DetailField>
+                        <DetailField label="Credited (USD)">
+                          ${formatMoney(detailDeposit.creditedUSD || detailDeposit.amount)}
+                        </DetailField>
+                      </>
+                    )}
+                    <DetailField label={detailIsGlobal ? "Wallet address" : "Account"}>
+                      {detailDeposit.account}
                     </DetailField>
-                    <DetailField label="Credited (USD)">${formatMoney(detailDeposit.creditedUSD || detailDeposit.amount)}</DetailField>
-                    <DetailField label="Account">{detailDeposit.account}</DetailField>
                     <DetailField label="Payment method">{detailDeposit.paymentMethod}</DetailField>
                     <DetailField label="Transaction ID" mono>
                       {detailDeposit.transactionRef ? (

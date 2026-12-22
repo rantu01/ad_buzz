@@ -6,6 +6,17 @@ import { getRoleByKey } from "@/lib/roleModel";
 import { deleteFirebaseAuthUser, updateFirebaseUserPassword } from "@/lib/firebaseAdmin";
 import { createBalanceLog } from "@/lib/balanceLog";
 import { initializeIndexes } from "@/lib/indexes";
+import { getSettings } from "@/lib/siteSettingsModel";
+import {
+  formatRate,
+  formatUsdt,
+  getUsdtRateFromSettings,
+  isGlobalClient,
+  isValidCustomerType,
+  normalizeCustomerType,
+  usdToUsdt,
+  usdtToUsd,
+} from "@/lib/currency";
 
 const ALLOWED_ROLES = [ROLES.ADMIN, ROLES.KEY_MANAGER, ROLES.ACCOUNTS_MANAGER];
 
@@ -92,6 +103,8 @@ export async function PATCH(request) {
       callerUid,
       role,
       availableBalance,
+      availableBalanceUSDT,
+      customerType,
       accountStatus,
       displayName,
       dollarRate,
@@ -132,6 +145,15 @@ export async function PATCH(request) {
       );
     }
 
+    const client = await clientPromise;
+    const db = client.db(process.env.MONGODB_DB_NAME || "ad_buzz");
+    const currentUser = await db.collection("users").findOne(
+      { uid },
+      { projection: { availableBalance: 1, email: 1, customerType: 1 } }
+    );
+    const settings = await getSettings();
+    const usdtRate = getUsdtRateFromSettings(settings);
+
     const update = { updatedAt: new Date() };
 
     if (typeof role === "string" && role) {
@@ -151,6 +173,43 @@ export async function PATCH(request) {
         );
       }
       update.role = role;
+    }
+
+    if (customerType !== undefined) {
+      if (!isValidCustomerType(customerType)) {
+        return NextResponse.json(
+          { success: false, message: "Invalid customer type." },
+          { status: 400 }
+        );
+      }
+      update.customerType = customerType;
+    }
+
+    const effectiveCustomerType = update.customerType || normalizeCustomerType(currentUser?.customerType);
+    const targetIsGlobal = isGlobalClient(effectiveCustomerType);
+
+    if (availableBalance !== undefined && availableBalanceUSDT !== undefined) {
+      return NextResponse.json(
+        { success: false, message: "Provide either availableBalance or availableBalanceUSDT, not both." },
+        { status: 400 }
+      );
+    }
+
+    if (availableBalanceUSDT !== undefined) {
+      if (!targetIsGlobal) {
+        return NextResponse.json(
+          { success: false, message: "availableBalanceUSDT is only supported for Global Clients." },
+          { status: 400 }
+        );
+      }
+      const numericUsdtBalance = Number(availableBalanceUSDT);
+      if (!Number.isFinite(numericUsdtBalance) || numericUsdtBalance < 0) {
+        return NextResponse.json(
+          { success: false, message: "availableBalanceUSDT must be a non-negative number." },
+          { status: 400 }
+        );
+      }
+      update.availableBalance = usdtToUsd(numericUsdtBalance, usdtRate);
     }
 
     if (availableBalance !== undefined) {
@@ -198,19 +257,10 @@ export async function PATCH(request) {
       }
     }
 
-    const client = await clientPromise;
-    const db = client.db(process.env.MONGODB_DB_NAME || "ad_buzz");
-
     let balanceBefore, userEmail;
-    if (update.availableBalance !== undefined) {
-      const currentUser = await db.collection("users").findOne(
-        { uid },
-        { projection: { availableBalance: 1, email: 1 } }
-      );
-      if (currentUser) {
-        balanceBefore = Number(currentUser.availableBalance || 0);
-        userEmail = currentUser.email;
-      }
+    if (update.availableBalance !== undefined && currentUser) {
+      balanceBefore = Number(currentUser.availableBalance || 0);
+      userEmail = currentUser.email;
     }
 
     await db.collection("users").updateOne({ uid }, { $set: update });
@@ -220,6 +270,15 @@ export async function PATCH(request) {
       const callerName = caller?.displayName || caller?.email || "Admin";
       const callerRoleLabel = ROLE_LABELS[callerRole] || callerRole || "Admin";
       const actorLabel = `${callerRoleLabel} (${caller?.email || callerName})`;
+      const metadata = { adjustedBy: callerUid, callerName, callerRole, callerEmail: caller?.email };
+      if (targetIsGlobal) {
+        metadata.currency = "USDT";
+        metadata.usdtRate = usdtRate;
+        metadata.balanceBeforeUSD = balanceBefore;
+        metadata.balanceAfterUSD = balanceAfter;
+        metadata.balanceBeforeUSDT = usdToUsdt(balanceBefore, usdtRate);
+        metadata.balanceAfterUSDT = usdToUsdt(balanceAfter, usdtRate);
+      }
       await createBalanceLog({
         uid,
         email: userEmail || "",
@@ -227,14 +286,34 @@ export async function PATCH(request) {
         amount: balanceAfter - balanceBefore,
         balanceBefore,
         balanceAfter,
-        description: `${actorLabel} manually adjusted the balance from $${balanceBefore.toFixed(2)} to $${balanceAfter.toFixed(2)}`,
+        description: targetIsGlobal
+          ? `${actorLabel} manually adjusted the balance from ${formatUsdt(usdToUsdt(balanceBefore, usdtRate))} to ${formatUsdt(usdToUsdt(balanceAfter, usdtRate))} (1 USDT = ${formatRate(usdtRate)} USD)`
+          : `${actorLabel} manually adjusted the balance from $${balanceBefore.toFixed(2)} to $${balanceAfter.toFixed(2)}`,
         referenceId: null,
         referenceType: null,
-        metadata: { adjustedBy: callerUid, callerName, callerRole, callerEmail: caller?.email },
+        metadata,
       });
     }
 
-    return NextResponse.json({ success: true, message: "User updated successfully." });
+    const finalCustomerType = update.customerType || normalizeCustomerType(currentUser?.customerType);
+    const finalBalance =
+      update.availableBalance !== undefined
+        ? Number(update.availableBalance)
+        : Number(currentUser?.availableBalance || 0);
+
+    return NextResponse.json({
+      success: true,
+      message: "User updated successfully.",
+      user: {
+        uid,
+        customerType: finalCustomerType,
+        availableBalance: finalBalance,
+        availableBalanceUSDT: isGlobalClient(finalCustomerType)
+          ? usdToUsdt(finalBalance, usdtRate)
+          : null,
+        usdtRate,
+      },
+    });
   } catch (error) {
     return NextResponse.json(
       { success: false, message: error.message || "User update failed." },

@@ -1,57 +1,161 @@
 import { NextResponse } from "next/server";
 import { createDeposit, getDepositsByUid, getPendingDepositState } from "@/lib/depositModel";
 import { createNotificationsForUids, createNotification } from "@/lib/notificationModel";
-import { getStaffUids } from "@/lib/userModel";
+import { getStaffUids, getUserByUid } from "@/lib/userModel";
+import { getSettings } from "@/lib/siteSettingsModel";
+import {
+  CUSTOMER_TYPE_GLOBAL,
+  MIN_DEPOSIT_BDT,
+  MIN_DEPOSIT_USDT,
+  formatUsd,
+  formatUsdt,
+  getDepositDisplayAmounts,
+  getUsdtRateFromSettings,
+  isGlobalClient,
+  round2,
+} from "@/lib/currency";
 import { emitToChannel, emitToUser } from "@/lib/sseManager";
 
 export async function POST(request) {
   try {
     const body = await request.json();
-    const { uid, email, amount, account, amountBDT, transactionRef, creditedUSD, paymentMethod, screenshot } = body;
+    const {
+      uid,
+      email,
+      amount,
+      account,
+      amountBDT,
+      transactionRef,
+      creditedUSD,
+      paymentMethod,
+      screenshot,
+      amountUSDT,
+      network,
+      currency,
+    } = body;
 
-    if (!uid || !email || !amount) {
-      return NextResponse.json(
-        { success: false, message: "Missing required fields" },
-        { status: 400 }
-      );
+    const [user, settings] = await Promise.all([getUserByUid(uid), getSettings()]);
+    const isGlobal = isGlobalClient(user?.customerType);
+
+    let deposit;
+
+    if (isGlobal) {
+      if (!uid || !email) {
+        return NextResponse.json(
+          { success: false, message: "Missing required fields" },
+          { status: 400 }
+        );
+      }
+      if (currency && currency !== "USDT") {
+        return NextResponse.json(
+          { success: false, message: "Only USDT deposits are supported for Global Clients" },
+          { status: 400 }
+        );
+      }
+      const numAmountUSDT = Number(amountUSDT);
+      if (amountUSDT === undefined || amountUSDT === null || amountUSDT === "" || !Number.isFinite(numAmountUSDT) || numAmountUSDT <= 0) {
+        return NextResponse.json(
+          { success: false, message: "Amount must be greater than 0" },
+          { status: 400 }
+        );
+      }
+      if (numAmountUSDT < MIN_DEPOSIT_USDT) {
+        return NextResponse.json(
+          { success: false, message: `Minimum deposit amount is ${MIN_DEPOSIT_USDT} USDT` },
+          { status: 400 }
+        );
+      }
+      if (!account || typeof account !== "string" || !account.trim()) {
+        return NextResponse.json(
+          { success: false, message: "Crypto wallet address is required" },
+          { status: 400 }
+        );
+      }
+      if (!paymentMethod || typeof paymentMethod !== "string" || !paymentMethod.trim()) {
+        return NextResponse.json(
+          { success: false, message: "Payment method is required" },
+          { status: 400 }
+        );
+      }
+      if (!screenshot || typeof screenshot !== "string" || !screenshot.startsWith("data:image")) {
+        return NextResponse.json(
+          { success: false, message: "Payment screenshot is required" },
+          { status: 400 }
+        );
+      }
+
+      const usdtRate = getUsdtRateFromSettings(settings);
+      const roundedUSDT = round2(numAmountUSDT);
+      const creditedUSDAmount = round2(roundedUSDT * usdtRate);
+      deposit = await createDeposit({
+        uid,
+        email,
+        amount: creditedUSDAmount,
+        amountBDT: null,
+        account: account.trim(),
+        transactionRef,
+        creditedUSD: creditedUSDAmount,
+        paymentMethod: paymentMethod.trim(),
+        screenshotBase64: screenshot,
+        customerType: CUSTOMER_TYPE_GLOBAL,
+        currency: "USDT",
+        amountUSDT: roundedUSDT,
+        usdtRate,
+        network: network ? String(network).trim() : null,
+      });
+    } else {
+      if (!uid || !email || !amount) {
+        return NextResponse.json(
+          { success: false, message: "Missing required fields" },
+          { status: 400 }
+        );
+      }
+
+      const numAmount = Number(amount);
+      if (numAmount <= 0) {
+        return NextResponse.json(
+          { success: false, message: "Amount must be greater than 0" },
+          { status: 400 }
+        );
+      }
+
+      const numAmountBDT = Number(amountBDT);
+      if (!Number.isFinite(numAmountBDT) || numAmountBDT < MIN_DEPOSIT_BDT) {
+        return NextResponse.json(
+          { success: false, message: `Minimum deposit amount is ${MIN_DEPOSIT_BDT} BDT` },
+          { status: 400 }
+        );
+      }
+
+      if (!screenshot || typeof screenshot !== "string" || !screenshot.startsWith("data:image")) {
+        return NextResponse.json(
+          { success: false, message: "Payment screenshot is required" },
+          { status: 400 }
+        );
+      }
+
+      deposit = await createDeposit({
+        uid,
+        email,
+        amount: numAmount,
+        amountBDT,
+        account,
+        transactionRef,
+        creditedUSD,
+        paymentMethod,
+        screenshotBase64: screenshot,
+      });
     }
-
-    const numAmount = Number(amount);
-    if (numAmount <= 0) {
-      return NextResponse.json(
-        { success: false, message: "Amount must be greater than 0" },
-        { status: 400 }
-      );
-    }
-
-    const MIN_DEPOSIT_BDT = 1000;
-    const numAmountBDT = Number(amountBDT);
-    if (!Number.isFinite(numAmountBDT) || numAmountBDT < MIN_DEPOSIT_BDT) {
-      return NextResponse.json(
-        { success: false, message: `Minimum deposit amount is ${MIN_DEPOSIT_BDT} BDT` },
-        { status: 400 }
-      );
-    }
-
-    if (!screenshot || typeof screenshot !== "string" || !screenshot.startsWith("data:image")) {
-      return NextResponse.json(
-        { success: false, message: "Payment screenshot is required" },
-        { status: 400 }
-      );
-    }
-
-    const deposit = await createDeposit({
-      uid, email, amount: numAmount,
-      amountBDT, account, transactionRef, creditedUSD, paymentMethod,
-      screenshotBase64: screenshot,
-    });
 
     // Notify all connected staff in real time + persist a notification log
     // for every staff member and for the customer (Pending stage). Never
     // fail the deposit itself because the notification fan-out failed.
     try {
       const state = await getPendingDepositState();
-      const amountLabel = `$${Number(deposit.creditedUSD || deposit.amount || 0).toFixed(2)}`;
+      const display = getDepositDisplayAmounts(deposit, getUsdtRateFromSettings(settings));
+      const amountLabel = display.isGlobal
+        ? `${formatUsdt(display.amountUSDT)} (≈ ${formatUsd(display.usdAmount)})`
+        : `$${Number(deposit.creditedUSD || deposit.amount || 0).toFixed(2)}`;
       const staffUids = await getStaffUids();
       if (staffUids.length > 0) {
         const created = await createNotificationsForUids(staffUids, {
@@ -79,16 +183,24 @@ export async function POST(request) {
         refId: String(deposit._id),
       });
       emitToUser(deposit.uid, "notify", { notification: customerNotif || { title: "Deposit submitted" } });
+      const eventDeposit = {
+        _id: String(deposit._id),
+        email: deposit.email,
+        amount: deposit.amount,
+        amountBDT: deposit.amountBDT,
+        creditedUSD: deposit.creditedUSD,
+        transactionRef: deposit.transactionRef,
+        createdAt: deposit.createdAt,
+      };
+      if (isGlobal) {
+        eventDeposit.customerType = deposit.customerType;
+        eventDeposit.currency = deposit.currency;
+        eventDeposit.amountUSDT = deposit.amountUSDT;
+        eventDeposit.usdtRate = deposit.usdtRate;
+        eventDeposit.network = deposit.network;
+      }
       emitToChannel("admin:deposits", "deposit.created", {
-        deposit: {
-          _id: String(deposit._id),
-          email: deposit.email,
-          amount: deposit.amount,
-          amountBDT: deposit.amountBDT,
-          creditedUSD: deposit.creditedUSD,
-          transactionRef: deposit.transactionRef,
-          createdAt: deposit.createdAt,
-        },
+        deposit: eventDeposit,
         pending: state.pending,
       });
     } catch { /* notification is best-effort */ }

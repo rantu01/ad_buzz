@@ -4,6 +4,8 @@ import { memo, useCallback, useEffect, useState } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useAuth } from "@/app/Component/Auth/AuthProvider";
 import { formatDateTime } from "@/lib/dateFormat";
+import { useUserCurrency } from "../components/UserCurrencyProvider";
+import { formatAmount, formatUsd, usdToUsdt } from "@/lib/currency";
 
 function SkeletonRow() {
   return (
@@ -51,24 +53,47 @@ const formatMoney = (val) => {
   return n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 };
 
-const LogRow = memo(function LogRow({ log }) {
+function displayAmountProps(log, isGlobal, usdtRate) {
+  const rawAmount = Number(log.amount || 0);
+  const isPositive = rawAmount >= 0;
+  const absAmount = Math.abs(rawAmount);
+  const balanceAfter = Number(log.balanceAfter || 0);
+  return {
+    isPositive,
+    amountMain: isGlobal
+      ? `${isPositive ? "+" : "-"}${formatAmount(usdToUsdt(absAmount, usdtRate))} USDT`
+      : `${isPositive ? "+" : ""}$${formatMoney(rawAmount)}`,
+    amountUsdHint: isGlobal ? `≈ ${formatUsd(absAmount)} USD` : "",
+    balanceMain: isGlobal
+      ? `${formatAmount(usdToUsdt(balanceAfter, usdtRate))} USDT`
+      : `$${formatMoney(balanceAfter)}`,
+    balanceUsdHint: isGlobal ? `≈ ${formatUsd(balanceAfter)} USD` : "",
+  };
+}
+
+const LogRow = memo(function LogRow({ log, isGlobal, usdtRate }) {
+  const view = displayAmountProps(log, isGlobal, usdtRate);
   return (
     <tr key={log._id} className="hover:bg-slate-50/50 transition">
       <td className="px-4 py-3 sm:px-6 sm:py-3.5 text-xs text-slate-500 whitespace-nowrap sm:text-sm">{formatDateTime(log.createdAt)}</td>
       <td className="px-4 py-3 sm:px-6 sm:py-3.5">
         <span className={`px-2.5 py-0.5 rounded-full text-xs font-medium capitalize ${log.type === 'deposit' ? 'bg-emerald-50 text-emerald-700' : log.type === 'withdrawal' ? 'bg-red-50 text-red-700' : log.type === 'payment' ? 'bg-blue-50 text-blue-700' : 'bg-slate-50 text-slate-600'}`}>{log.type}</span>
       </td>
-      <td className={`px-4 py-3 sm:px-6 sm:py-3.5 text-right font-bold whitespace-nowrap sm:text-sm ${Number(log.amount) >= 0 ? 'text-emerald-600' : 'text-red-600'}`}>
-        {Number(log.amount) >= 0 ? '+' : ''}${formatMoney(log.amount)}
+      <td className={`px-4 py-3 sm:px-6 sm:py-3.5 text-right font-bold whitespace-nowrap sm:text-sm ${view.isPositive ? 'text-emerald-600' : 'text-red-600'}`}>
+        <span className="block">{view.amountMain}</span>
+        {view.amountUsdHint ? <span className="block text-[10px] font-normal text-slate-400 tabular-nums">{view.amountUsdHint}</span> : null}
       </td>
-      <td className="px-4 py-3 sm:px-6 sm:py-3.5 text-right text-slate-900 font-medium whitespace-nowrap sm:text-sm">${formatMoney(log.balanceAfter)}</td>
+      <td className="px-4 py-3 sm:px-6 sm:py-3.5 text-right text-slate-900 font-medium whitespace-nowrap sm:text-sm">
+        <span className="block">{view.balanceMain}</span>
+        {view.balanceUsdHint ? <span className="block text-[10px] font-normal text-slate-400 tabular-nums">{view.balanceUsdHint}</span> : null}
+      </td>
       <td className="px-4 py-3 sm:px-6 sm:py-3.5 text-xs text-slate-500 hidden md:table-cell max-w-[250px] truncate sm:text-sm">{log.description || '-'}</td>
     </tr>
   );
 });
 
-function LogCard({ log }) {
-  const isPositive = Number(log.amount) >= 0;
+function LogCard({ log, isGlobal, usdtRate }) {
+  const view = displayAmountProps(log, isGlobal, usdtRate);
   const badgeClass = log.type === 'deposit' ? 'bg-emerald-50 text-emerald-700' : log.type === 'withdrawal' ? 'bg-red-50 text-red-700' : log.type === 'payment' ? 'bg-blue-50 text-blue-700' : 'bg-slate-50 text-slate-600';
   return (
     <article className="p-3.5 space-y-2.5">
@@ -78,13 +103,17 @@ function LogCard({ log }) {
         </div>
         <div className="flex shrink-0 items-end gap-2">
           <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-medium capitalize ${badgeClass}`}>{log.type}</span>
-          <span className={`text-right font-bold tabular-nums text-[13px] sm:text-base ${isPositive ? 'text-emerald-600' : 'text-red-600'}`}>{isPositive ? '+' : ''}${formatMoney(log.amount)}</span>
+          <span className="text-right">
+            <span className={`block font-bold tabular-nums text-[13px] sm:text-base ${view.isPositive ? 'text-emerald-600' : 'text-red-600'}`}>{view.amountMain}</span>
+            {view.amountUsdHint ? <span className="block text-[10px] text-slate-400 tabular-nums">{view.amountUsdHint}</span> : null}
+          </span>
         </div>
       </div>
       <div className="grid grid-cols-3 gap-2 rounded-lg bg-slate-50/80 px-2.5 py-2 text-[11px]">
         <div>
           <span className="block text-[10px] text-slate-400 uppercase tracking-wide">Balance After</span>
-          <span className="font-semibold text-slate-900 tabular-nums">${formatMoney(log.balanceAfter)}</span>
+          <span className="block font-semibold text-slate-900 tabular-nums">{view.balanceMain}</span>
+          {view.balanceUsdHint ? <span className="block text-[10px] text-slate-400 tabular-nums">{view.balanceUsdHint}</span> : null}
         </div>
         <div>
           <span className="block text-[10px] text-slate-400 uppercase tracking-wide">Type</span>
@@ -101,6 +130,7 @@ function LogCard({ log }) {
 
 export default function BalanceHistoryPage() {
   const { user, loading: authLoading } = useAuth();
+  const { dashboard, isLoading: currencyLoading, isGlobal, usdtRate, conversionLabel } = useUserCurrency();
   const [logs, setLogs] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState("");
@@ -131,7 +161,8 @@ export default function BalanceHistoryPage() {
 
   useEffect(() => { loadLogs(); }, [loadLogs]);
 
-  if (authLoading) return <div className="max-w-7xl mx-auto px-4 py-10 text-slate-600 font-medium">Loading...</div>;
+  const currencyPending = currencyLoading && !dashboard;
+  if (authLoading || currencyPending) return <div className="max-w-7xl mx-auto px-4 py-10 text-slate-600 font-medium">Loading...</div>;
 
   return (
     <div className="min-w-0 space-y-6 sm:space-y-8">
@@ -140,6 +171,11 @@ export default function BalanceHistoryPage() {
           <p className="text-xs font-semibold uppercase tracking-wider text-slate-500 sm:text-sm">Wallet</p>
           <h1 className="text-xl font-bold text-slate-900 sm:text-2xl mt-0.5">Wallet Balance History</h1>
           <p className="text-xs text-slate-600 mt-1 sm:text-sm">Complete transaction history ({totalLogs} entries).</p>
+          {isGlobal && (
+            <p className="mt-1.5 inline-flex flex-wrap items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-1 text-[11px] font-medium text-emerald-700">
+              USDT Account · {conversionLabel}
+            </p>
+          )}
         </div>
         <div className="min-w-[150px] w-full sm:w-auto">
           <select value={typeFilter} onChange={(e) => { setTypeFilter(e.target.value); setPage(1); }}
@@ -171,7 +207,7 @@ export default function BalanceHistoryPage() {
           ) : logs.length === 0 ? (
             <div className="px-4 py-10 sm:px-6 sm:py-12 text-center text-slate-500">No balance logs found.</div>
           ) : (
-            logs.map((log) => <LogCard key={log._id} log={log} />)
+            logs.map((log) => <LogCard key={log._id} log={log} isGlobal={isGlobal} usdtRate={usdtRate} />)
           )}
         </div>
 
@@ -193,7 +229,7 @@ export default function BalanceHistoryPage() {
               ) : logs.length === 0 ? (
                 <tr><td colSpan={5} className="px-4 py-8 sm:px-6 sm:py-10 text-center text-slate-500">No balance logs found.</td></tr>
               ) : logs.map((log) => (
-                <LogRow key={log._id} log={log} />
+                <LogRow key={log._id} log={log} isGlobal={isGlobal} usdtRate={usdtRate} />
               ))}
             </tbody>
           </table>

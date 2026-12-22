@@ -13,7 +13,7 @@ export async function GET(request, { params }) {
     }
 
     const { id } = await params;
-    const refund = await getUserRefundById(auth.uid, id);
+    const refund = await getUserRefundById(auth.uid, id, { user: auth.user });
     if (!refund) {
       return NextResponse.json(
         { success: false, message: "Refund request not found." },

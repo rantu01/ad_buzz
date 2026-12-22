@@ -5,6 +5,8 @@ import { useAuth } from "@/app/Component/Auth/AuthProvider";
 import { useSettings } from "@/app/Component/Settings/SettingsProvider";
 import Swal from "sweetalert2";
 import { formatDate } from "@/lib/dateFormat";
+import { useUserCurrency } from "../components/UserCurrencyProvider";
+import { formatAmount, formatUsd, usdToUsdt } from "@/lib/currency";
 
 function SkeletonProfile() {
   return (
@@ -58,6 +60,15 @@ function SkeletonProfile() {
 export default function ProfilePage() {
   const { user, loading: authLoading } = useAuth();
   const settings = useSettings();
+  const {
+    dashboard,
+    isLoading: currencyLoading,
+    isGlobal,
+    usdtRate,
+    conversionLabel,
+    customerTypeMeta,
+    accountCurrency,
+  } = useUserCurrency();
   const fileInputRef = useRef(null);
   const [profile, setProfile] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -160,7 +171,7 @@ export default function ProfilePage() {
 
   if (authLoading) return <div className="py-10 text-slate-600 font-medium">Loading profile...</div>;
 
-  if (isLoading) return <SkeletonProfile />;
+  if (isLoading || (currencyLoading && !dashboard)) return <SkeletonProfile />;
 
   return (
     <div className="min-w-0 space-y-5 sm:space-y-6">
@@ -250,6 +261,21 @@ export default function ProfilePage() {
             <h3 className="mb-4 text-sm font-bold text-slate-900">Account Details</h3>
             <div className="space-y-3 text-sm">
               <div className="flex justify-between gap-3">
+                <span className="text-slate-500">Client Plan</span>
+                <span className="text-right font-medium text-slate-700">{customerTypeMeta.plan}</span>
+              </div>
+              <div className="flex justify-between gap-3">
+                <span className="text-slate-500">Customer Type</span>
+                <span className="font-medium text-slate-700">{customerTypeMeta.label}</span>
+              </div>
+              <div className="flex justify-between gap-3">
+                <span className="text-slate-500">Account Currency</span>
+                <span className="font-medium text-slate-700">
+                  {accountCurrency}
+                  {isGlobal ? <span className="block text-[11px] font-normal text-slate-400">{conversionLabel}</span> : null}
+                </span>
+              </div>
+              <div className="flex justify-between gap-3">
                 <span className="text-slate-500">Joined</span>
                 <span className="font-medium text-slate-700">{profile?.createdAt ? formatDate(profile.createdAt) : "N/A"}</span>
               </div>
@@ -260,7 +286,16 @@ export default function ProfilePage() {
               {profile?.availableBalance !== undefined && (
                 <div className="flex justify-between gap-3">
                   <span className="text-slate-500">Balance</span>
-                  <span className="font-medium text-emerald-700">${Number(profile.availableBalance || 0).toLocaleString(undefined, { minimumFractionDigits: 2 })}</span>
+                  {isGlobal ? (
+                    <span className="text-right font-medium text-emerald-700">
+                      {formatAmount(usdToUsdt(profile.availableBalance, usdtRate))} USDT
+                      <span className="block text-[11px] font-normal text-slate-400">
+                        ≈ {formatUsd(profile.availableBalance)} USD
+                      </span>
+                    </span>
+                  ) : (
+                    <span className="font-medium text-emerald-700">${Number(profile.availableBalance || 0).toLocaleString(undefined, { minimumFractionDigits: 2 })}</span>
+                  )}
                 </div>
               )}
             </div>

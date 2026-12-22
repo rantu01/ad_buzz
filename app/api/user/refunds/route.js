@@ -51,6 +51,7 @@ export async function GET(request) {
       dateTo: searchParams.get("dateTo"),
       page: searchParams.get("page"),
       limit: searchParams.get("limit"),
+      user: auth.user,
     });
 
     return NextResponse.json({ success: true, ...result });

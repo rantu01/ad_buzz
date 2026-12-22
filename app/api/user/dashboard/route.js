@@ -1,6 +1,12 @@
 import { NextResponse } from "next/server";
 import clientPromise from "@/lib/mongodb";
 import { USER_PROJECTION } from "@/lib/projections";
+import { getSettings } from "@/lib/siteSettingsModel";
+import {
+  getAccountCurrency,
+  getUsdtRateFromSettings,
+  normalizeCustomerType,
+} from "@/lib/currency";
 
 export async function GET(request) {
   try {
@@ -17,7 +23,11 @@ export async function GET(request) {
     const client = await clientPromise;
     const db = client.db(process.env.MONGODB_DB_NAME || "ad_buzz");
 
-    const user = await db.collection("users").findOne({ uid }, { projection: USER_PROJECTION });
+    const [user, settings] = await Promise.all([
+      db.collection("users").findOne({ uid }, { projection: USER_PROJECTION }),
+      getSettings(),
+    ]);
+    const customerType = normalizeCustomerType(user?.customerType);
 
     return NextResponse.json({
       success: true,
@@ -28,6 +38,9 @@ export async function GET(request) {
         role: user?.role || "customer",
         accountStatus: user?.accountStatus || "active",
         accountType: user?.accountType || "main",
+        customerType,
+        accountCurrency: getAccountCurrency(customerType),
+        usdtRate: getUsdtRateFromSettings(settings),
         isDemoAccount: Boolean(user?.isDemoAccount || user?.accountType === "demo"),
         displayName: user?.displayName || "",
         email: user?.email || "",

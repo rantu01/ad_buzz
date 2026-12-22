@@ -24,6 +24,8 @@ import { authFetch } from "@/lib/authFetch";
 import NewTicketModal from "@/app/user-dashboard/support-tickets/NewTicketModal";
 import AdAccountTable from "./AdAccountTable";
 import BMAccessModal from "./BMAccessModal";
+import { useUserCurrency } from "../components/UserCurrencyProvider";
+import { formatAmount, formatUsd, usdToUsdt, usdtToUsd } from "@/lib/currency";
 
 const MENU_WIDTH = 224;
 const MENU_HEIGHT = 310;
@@ -60,6 +62,13 @@ export default function AdAccountPage() {
 
   const settings = useSettings();
   const defaultDollarRate = settings?.dollarRate || 129;
+  const {
+    dashboard: currencyDashboard,
+    isLoading: currencyLoading,
+    isGlobal,
+    usdtRate,
+    conversionLabel,
+  } = useUserCurrency();
 
   const [topUpModal, setTopUpModal] = useState(null);
   const [topUpAmount, setTopUpAmount] = useState("");
@@ -93,7 +102,7 @@ export default function AdAccountPage() {
     // Realtime updates arrive via SSE row-level patches (useAdAccountRealtime).
   });
   const adAccounts = adAccountsQuery.data || [];
-  const isLoading = authLoading || !uid;
+  const isLoading = authLoading || !uid || (currencyLoading && !currencyDashboard);
 
   const dashboardQuery = useQuery({
     queryKey: ["user", "dashboard", uid],
@@ -242,13 +251,22 @@ export default function AdAccountPage() {
 
   const handleTopUp = async () => {
     if (topUpLoading) return;
-    const amount = Number(topUpAmount);
+    const displayAmount = Number(topUpAmount);
+    if (!displayAmount || displayAmount <= 0) {
+      setTopUpError(isGlobal ? "Enter a valid positive USDT amount" : "Enter a valid positive amount");
+      return;
+    }
+    const amount = isGlobal ? usdtToUsd(displayAmount, usdtRate) : displayAmount;
     if (!amount || amount <= 0) {
-      setTopUpError("Enter a valid positive amount");
+      setTopUpError(isGlobal ? "Enter a valid positive USDT amount" : "Enter a valid positive amount");
       return;
     }
     if (amount > walletBalance) {
-      setTopUpError(`Insufficient balance. Wallet: $${formatMoney(walletBalance)}`);
+      setTopUpError(
+        isGlobal
+          ? `Insufficient balance. Wallet: ${formatAmount(usdToUsdt(walletBalance, usdtRate))} USDT (≈ ${formatUsd(walletBalance)} USD)`
+          : `Insufficient balance. Wallet: $${formatMoney(walletBalance)}`
+      );
       return;
     }
     setTopUpLoading(true);
@@ -487,9 +505,16 @@ export default function AdAccountPage() {
                 <svg className="w-4 h-4 sm:w-5 sm:h-5" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24"><path d="M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z" /></svg>
               </span>
             </div>
-            <div className="text-lg sm:text-2xl lg:text-3xl font-bold text-slate-900 mt-2 sm:mt-3.5 tabular-nums break-words">${formatMoney(walletBalance)}</div>
+            <div className="text-lg sm:text-2xl lg:text-3xl font-bold text-slate-900 mt-2 sm:mt-3.5 tabular-nums break-words">
+              {isGlobal ? `${formatAmount(usdToUsdt(walletBalance, usdtRate))} USDT` : `$${formatMoney(walletBalance)}`}
+            </div>
+            {isGlobal ? (
+              <div className="mt-0.5 text-[10px] sm:text-xs text-slate-500 tabular-nums">≈ {formatUsd(walletBalance)} USD</div>
+            ) : null}
           </div>
-          <div className="mt-2.5 sm:mt-4 text-[10px] sm:text-xs font-medium text-blue-600 bg-blue-50/50 py-1 sm:py-1.5 px-2 sm:px-3 rounded-md w-max max-w-full truncate">Available for top-up</div>
+          <div className="mt-2.5 sm:mt-4 text-[10px] sm:text-xs font-medium text-blue-600 bg-blue-50/50 py-1 sm:py-1.5 px-2 sm:px-3 rounded-md w-max max-w-full truncate">
+            {isGlobal ? `Available · ${conversionLabel}` : "Available for top-up"}
+          </div>
         </div>
 
         <div className="bg-white rounded-xl sm:rounded-2xl border border-slate-200 p-3 sm:p-4 lg:p-6 shadow-sm flex flex-col justify-between transition-all duration-200 hover:border-slate-300 hover:shadow-md">
@@ -523,14 +548,20 @@ export default function AdAccountPage() {
           <div className="absolute top-0 right-0 w-20 h-20 sm:w-24 sm:h-24 bg-amber-500/5 rounded-full -mr-5 -mt-5"></div>
           <div>
             <div className="flex items-start justify-between gap-2">
-              <span className="text-[10px] sm:text-xs font-semibold text-amber-600 uppercase tracking-wider leading-tight">Conversion Rate</span>
+              <span className="text-[10px] sm:text-xs font-semibold text-amber-600 uppercase tracking-wider leading-tight">
+                {isGlobal ? "USDT Rate" : "Conversion Rate"}
+              </span>
               <span className="p-1.5 sm:p-2 bg-amber-50 rounded-lg text-amber-600 shrink-0">
                 <svg className="w-4 h-4 sm:w-5 sm:h-5" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24"><path d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" /></svg>
               </span>
             </div>
-            <div className="text-base sm:text-xl lg:text-2xl font-bold text-slate-900 mt-2 sm:mt-3.5 tabular-nums leading-snug">{effectiveRate} BDT = 1 USD</div>
+            <div className="text-base sm:text-xl lg:text-2xl font-bold text-slate-900 mt-2 sm:mt-3.5 tabular-nums leading-snug">
+              {isGlobal ? conversionLabel : `${effectiveRate} BDT = 1 USD`}
+            </div>
           </div>
-          <div className="mt-2.5 sm:mt-4 text-[10px] sm:text-xs font-semibold text-amber-700 bg-amber-50 py-1 sm:py-1.5 px-2 sm:px-3 rounded-md w-max max-w-full truncate">Spend In {monthLabels.previousLabel}</div>
+          <div className="mt-2.5 sm:mt-4 text-[10px] sm:text-xs font-semibold text-amber-700 bg-amber-50 py-1 sm:py-1.5 px-2 sm:px-3 rounded-md w-max max-w-full truncate">
+            {isGlobal ? "Spend in USD" : `Spend In ${monthLabels.previousLabel}`}
+          </div>
         </div>
       </div>
 
@@ -565,17 +596,26 @@ export default function AdAccountPage() {
                   <span className="text-slate-900 font-medium truncate ml-4">{topUpModal.name}</span>
                 </div>
                 <div className="flex justify-between text-sm mb-2">
-                  <span className="text-slate-500">Current Budget</span>
+                  <span className="text-slate-500">{isGlobal ? "Current Budget (USD)" : "Current Budget"}</span>
                   <span className="text-slate-900 font-medium">${formatMoney(Number(topUpModal.metaSpendCap || topUpModal.spendCap || 0))}</span>
                 </div>
                 <div className="flex justify-between text-sm">
                   <span className="text-slate-500">Wallet Balance</span>
-                  <span className="text-blue-600 font-semibold">${formatMoney(walletBalance)}</span>
+                  {isGlobal ? (
+                    <span className="text-right text-blue-600 font-semibold">
+                      {formatAmount(usdToUsdt(walletBalance, usdtRate))} USDT
+                      <span className="block text-[11px] font-normal text-slate-500">≈ {formatUsd(walletBalance)} USD</span>
+                    </span>
+                  ) : (
+                    <span className="text-blue-600 font-semibold">${formatMoney(walletBalance)}</span>
+                  )}
                 </div>
               </div>
 
               <div>
-                <label className="block text-sm font-medium text-slate-700 mb-1">Amount ($)</label>
+                <label className="block text-sm font-medium text-slate-700 mb-1">
+                  {isGlobal ? "Amount (USDT)" : "Amount ($)"}
+                </label>
                 <input
                   type="number"
                   step="0.01"
@@ -585,10 +625,16 @@ export default function AdAccountPage() {
                   onChange={(e) => setTopUpAmount(e.target.value)}
                   className="w-full rounded-xl border border-slate-200 px-4 py-3 text-slate-900 text-sm focus:outline-none focus:ring-2 focus:ring-orange-500/30 focus:border-orange-500"
                 />
+                {isGlobal ? (
+                  <p className="mt-1.5 text-xs text-slate-500">
+                    {conversionLabel} · Ad account budgets are maintained in USD.
+                  </p>
+                ) : null}
               </div>
 
               {Number(topUpAmount) > 0 && (() => {
-                const amt = Number(topUpAmount);
+                const displayAmt = Number(topUpAmount);
+                const amt = isGlobal ? usdtToUsd(displayAmt, usdtRate) : displayAmt;
                 const curBudget = Number(topUpModal.metaSpendCap || topUpModal.spendCap || 0);
                 const newBudget = curBudget + amt;
                 const newWallet = walletBalance - amt;
@@ -600,13 +646,34 @@ export default function AdAccountPage() {
                       <span className="text-slate-800 font-medium">${formatMoney(curBudget)}</span>
                     </div>
                     <div className="flex justify-between text-sm">
-                      <span className="text-slate-600">Top-Up Amount</span>
-                      <span className="text-emerald-600 font-semibold">+${formatMoney(amt)}</span>
+                      <span className="text-slate-600">{isGlobal ? "Top-Up Amount (USDT)" : "Top-Up Amount"}</span>
+                      {isGlobal ? (
+                        <span className="text-right text-emerald-600 font-semibold">
+                          +{formatAmount(displayAmt)} USDT
+                          <span className="block text-[11px] font-normal text-slate-500">≈ +{formatUsd(amt)} USD</span>
+                        </span>
+                      ) : (
+                        <span className="text-emerald-600 font-semibold">+${formatMoney(amt)}</span>
+                      )}
                     </div>
+                    {isGlobal ? (
+                      <div className="flex justify-between text-sm">
+                        <span className="text-slate-600">Budget Credit (USD)</span>
+                        <span className="text-slate-800 font-medium">+${formatMoney(amt)}</span>
+                      </div>
+                    ) : null}
                     <div className="flex justify-between text-sm border-t border-blue-200 pt-2">
                       <span className="text-slate-800 font-semibold">New Budget</span>
                       <span className="text-slate-900 font-bold">${formatMoney(newBudget)}</span>
                     </div>
+                    {isGlobal ? (
+                      <div className="flex justify-between text-sm border-t border-blue-200 pt-2">
+                        <span className="text-slate-600">Remaining Wallet</span>
+                        <span className={newWallet >= 0 ? "text-blue-600 font-semibold" : "text-red-600 font-semibold"}>
+                          {formatAmount(usdToUsdt(newWallet, usdtRate))} USDT
+                        </span>
+                      </div>
+                    ) : null}
                     {/* <div className="flex justify-between text-sm border-t border-blue-200 pt-2">
                       <span className="text-slate-600">Wallet Balance</span>
                       <span className="text-slate-800 font-medium">${formatMoney(walletBalance)}</span>

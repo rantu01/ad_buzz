@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import clientPromise from "@/lib/mongodb";
 import { getNextNumericId, formatUserId } from "@/lib/userModel";
+import { CUSTOMER_TYPE_BDT, isValidCustomerType } from "@/lib/currency";
 
 const DB_NAME = process.env.MONGODB_DB_NAME || "ad_buzz";
 const FIREBASE_API_KEY = process.env.NEXT_PUBLIC_FIREBASE_API_KEY;
@@ -8,7 +9,7 @@ const FIREBASE_API_KEY = process.env.NEXT_PUBLIC_FIREBASE_API_KEY;
 export async function POST(request) {
   try {
     const body = await request.json();
-    const { email, password, displayName, role, groupName } = body;
+    const { email, password, displayName, role, groupName, customerType } = body;
 
     if (!email || !password) {
       return NextResponse.json(
@@ -27,6 +28,17 @@ export async function POST(request) {
     if (password.length < 6) {
       return NextResponse.json(
         { success: false, message: "Password must be at least 6 characters." },
+        { status: 400 }
+      );
+    }
+
+    const requestedCustomerType =
+      customerType === undefined || customerType === null || customerType === ""
+        ? CUSTOMER_TYPE_BDT
+        : customerType;
+    if (!isValidCustomerType(requestedCustomerType)) {
+      return NextResponse.json(
+        { success: false, message: "Invalid customer type." },
         { status: 400 }
       );
     }
@@ -80,6 +92,7 @@ export async function POST(request) {
       displayName: displayName || "",
       phoneNumber: "",
       role: role || "customer",
+      customerType: requestedCustomerType,
       availableBalance: 0,
       totalEarned: 0,
       accountStatus: "active",
@@ -95,7 +108,21 @@ export async function POST(request) {
     return NextResponse.json({
       success: true,
       message: "User created successfully.",
-      user: { uid, email, displayName: displayName || "", customId },
+      user: {
+        uid,
+        email: email.trim().toLowerCase(),
+        displayName: displayName || "",
+        customId,
+        role: userDoc.role,
+        customerType: userDoc.customerType,
+        availableBalance: 0,
+        totalEarned: 0,
+        accountStatus: "active",
+        isFrozen: false,
+        groupName: userDoc.groupName,
+        createdAt: now,
+        updatedAt: now,
+      },
     });
   } catch (error) {
     return NextResponse.json(

@@ -27,6 +27,13 @@ import {
 } from "lucide-react";
 import { useNotices } from "@/app/Component/Notices/NoticeProvider";
 import { formatNoticeDate } from "@/lib/noticeConstants";
+import { useUserCurrency } from "./components/UserCurrencyProvider";
+import {
+  formatAmount,
+  formatUsd,
+  getDepositDisplayAmounts,
+  usdToUsdt,
+} from "@/lib/currency";
 
 const AD_ACCOUNTS_PAGE_SIZE = 4;
 const ACTIVITY_PAGE_SIZE = 4;
@@ -382,6 +389,13 @@ export default function UserDashboardPage() {
   const [walletPage, setWalletPage] = useState(1);
   const { ticketUnread } = useUserAlerts();
   const { counts, refresh: refreshNotices } = useNotices();
+  const {
+    dashboard: currencyDashboard,
+    isLoading: currencyLoading,
+    isGlobal,
+    usdtRate,
+    conversionLabel,
+  } = useUserCurrency();
 
   // Fetch unread/pending-acknowledgement notices for the widget preview
   const [unreadNotices, setUnreadNotices] = useState([]);
@@ -487,7 +501,11 @@ export default function UserDashboardPage() {
 
   const userDollarRate = dashboard?.dollarRate || null;
   const effectiveRate = userDollarRate || defaultDollarRate;
-  const isLoading = loading || (dashboardQuery.isLoading && depositsQuery.isLoading && adAccountsQuery.isLoading);
+  const currencyPending = currencyLoading && !currencyDashboard;
+  const isLoading =
+    loading ||
+    currencyPending ||
+    (dashboardQuery.isLoading && depositsQuery.isLoading && adAccountsQuery.isLoading);
   const error = dashboardQuery.isError ? dashboardQuery.error.message : "";
 
   useAdAccountRealtime({
@@ -594,14 +612,18 @@ export default function UserDashboardPage() {
   const infoRequests = requests.filter((request) => request.status === "more_info_required");
 
   const activity = [
-    ...deposits.map((deposit) => ({
-      _id: deposit._id,
-      label: "Deposit",
-      detail: `${deposit.transactionRef || (deposit.paymentMethod || "bank transfer").replace(/_/g, " ")} · ${formatDate(deposit.createdAt)}`,
-      amount: Number(deposit.creditedUSD ?? deposit.amount ?? 0),
-      createdAt: deposit.createdAt,
-      href: "/user-dashboard/Payment-History",
-    })),
+    ...deposits.map((deposit) => {
+      const display = getDepositDisplayAmounts(deposit, usdtRate);
+      return {
+        _id: deposit._id,
+        label: "Deposit",
+        detail: `${deposit.transactionRef || (deposit.paymentMethod || "bank transfer").replace(/_/g, " ")} · ${formatDate(deposit.createdAt)}`,
+        amount: Number(deposit.creditedUSD ?? deposit.amount ?? 0),
+        usdtAmount: display.isGlobal ? display.amountUSDT : null,
+        createdAt: deposit.createdAt,
+        href: "/user-dashboard/Payment-History",
+      };
+    }),
     ...balanceLogs.filter((log) => log.type === "ad_account_topup").map((log) => ({
       _id: log._id,
       label: "Top-up",
@@ -688,7 +710,18 @@ export default function UserDashboardPage() {
                 <svg className="w-4 h-4 sm:w-5 sm:h-5" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24"><path d="M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z" /></svg>
               </span>
             </div>
-            <div className="text-lg sm:text-2xl lg:text-3xl font-bold text-slate-900 mt-2 sm:mt-3.5 tabular-nums break-words">${formatMoney(dashboard.availableBalance)}</div>
+            {isGlobal ? (
+              <>
+                <div className="text-lg sm:text-2xl lg:text-3xl font-bold text-slate-900 mt-2 sm:mt-3.5 tabular-nums break-words">
+                  {formatAmount(usdToUsdt(dashboard.availableBalance, usdtRate))} <span className="text-xs sm:text-base lg:text-lg text-slate-500 font-semibold">USDT</span>
+                </div>
+                <div className="mt-0.5 sm:mt-1 text-[10px] sm:text-xs text-slate-500 tabular-nums" title={conversionLabel}>
+                  ≈ {formatUsd(dashboard.availableBalance)} USD
+                </div>
+              </>
+            ) : (
+              <div className="text-lg sm:text-2xl lg:text-3xl font-bold text-slate-900 mt-2 sm:mt-3.5 tabular-nums break-words">${formatMoney(dashboard.availableBalance)}</div>
+            )}
           </div>
           <div className="mt-2.5 sm:mt-4 text-[10px] sm:text-xs font-medium text-blue-600 bg-blue-50/50 py-1 sm:py-1.5 px-2 sm:px-3 rounded-md w-max max-w-full truncate">Available for top-up</div>
         </div>
@@ -728,9 +761,13 @@ export default function UserDashboardPage() {
                 <svg className="w-4 h-4 sm:w-5 sm:h-5" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24"><path d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" /></svg>
               </span>
             </div>
-            <div className="text-base sm:text-xl lg:text-2xl font-bold text-slate-900 mt-2 sm:mt-3.5 tabular-nums leading-snug">{effectiveRate} BDT = 1 USD</div>
+            <div className="text-base sm:text-xl lg:text-2xl font-bold text-slate-900 mt-2 sm:mt-3.5 tabular-nums leading-snug">
+              {isGlobal ? conversionLabel : `${effectiveRate} BDT = 1 USD`}
+            </div>
           </div>
-          <div className="mt-2.5 sm:mt-4 text-[10px] sm:text-xs font-semibold text-amber-700 bg-amber-50 py-1 sm:py-1.5 px-2 sm:px-3 rounded-md w-max max-w-full truncate">Exchange Rate</div>
+          <div className="mt-2.5 sm:mt-4 text-[10px] sm:text-xs font-semibold text-amber-700 bg-amber-50 py-1 sm:py-1.5 px-2 sm:px-3 rounded-md w-max max-w-full truncate">
+            {isGlobal ? "USDT Rate" : "Exchange Rate"}
+          </div>
         </div>
       </div>
 
@@ -924,7 +961,16 @@ export default function UserDashboardPage() {
                       <span className="mt-0.5 block truncate text-[11px] text-slate-500">{item.detail}</span>
                     </span>
                   </span>
-                  <span className="shrink-0 text-xs font-semibold text-emerald-600 tabular-nums">${formatMoney(item.amount)}</span>
+                  {isGlobal ? (
+                    <span
+                      className="shrink-0 text-right text-xs font-semibold text-emerald-600 tabular-nums"
+                      title={`≈ ${formatUsd(item.amount)} USD`}
+                    >
+                      {formatAmount(item.usdtAmount ?? usdToUsdt(item.amount, usdtRate))} USDT
+                    </span>
+                  ) : (
+                    <span className="shrink-0 text-xs font-semibold text-emerald-600 tabular-nums">${formatMoney(item.amount)}</span>
+                  )}
                 </button>
               ))
             )}
@@ -1005,14 +1051,28 @@ export default function UserDashboardPage() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-50">
-                  {pagedDeposits.map((deposit) => (
-                    <tr key={deposit._id} className="hover:bg-slate-50/50 transition-colors">
-                      <td className="py-2.5 pr-3 text-xs text-slate-500 whitespace-nowrap">{formatDate(deposit.createdAt)}</td>
-                      <td className="py-2.5 pr-3 text-right font-semibold text-slate-900 whitespace-nowrap tabular-nums">${formatMoney(deposit.amount)}</td>
-                      <td className="py-2.5 pr-3 text-xs text-slate-600 capitalize whitespace-nowrap">{(deposit.paymentMethod || "bank_transfer").replace(/_/g, " ")}</td>
-                      <td className="py-2.5">{statusBadge(deposit.status)}</td>
-                    </tr>
-                  ))}
+                  {pagedDeposits.map((deposit) => {
+                    const display = getDepositDisplayAmounts(deposit, usdtRate);
+                    return (
+                      <tr key={deposit._id} className="hover:bg-slate-50/50 transition-colors">
+                        <td className="py-2.5 pr-3 text-xs text-slate-500 whitespace-nowrap">{formatDate(deposit.createdAt)}</td>
+                        <td className="py-2.5 pr-3 text-right font-semibold text-slate-900 whitespace-nowrap tabular-nums">
+                          {isGlobal ? (
+                            <>
+                              <span className="block">{formatAmount(display.amountUSDT)} USDT</span>
+                              <span className="block text-[10px] font-normal text-slate-400">
+                                ≈ {formatUsd(display.usdAmount)} USD
+                              </span>
+                            </>
+                          ) : (
+                            `$${formatMoney(deposit.amount)}`
+                          )}
+                        </td>
+                        <td className="py-2.5 pr-3 text-xs text-slate-600 capitalize whitespace-nowrap">{(deposit.paymentMethod || "bank_transfer").replace(/_/g, " ")}</td>
+                        <td className="py-2.5">{statusBadge(deposit.status)}</td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
@@ -1061,9 +1121,18 @@ export default function UserDashboardPage() {
                         <span className="mt-0.5 block truncate text-[11px] text-slate-500">{log.description || formatDate(log.createdAt)}</span>
                       </span>
                     </span>
-                    <span className={`shrink-0 text-xs font-semibold tabular-nums ${isCredit ? "text-emerald-600" : "text-rose-600"}`}>
-                      {isCredit ? "+" : "-"} ${formatMoney(Math.abs(Number(log.amount || 0)))}
-                    </span>
+                    {isGlobal ? (
+                      <span
+                        className={`shrink-0 text-right text-xs font-semibold tabular-nums ${isCredit ? "text-emerald-600" : "text-rose-600"}`}
+                        title={`≈ ${formatUsd(Math.abs(Number(log.amount || 0)))} USD`}
+                      >
+                        {isCredit ? "+" : "-"} {formatAmount(usdToUsdt(Math.abs(Number(log.amount || 0)), usdtRate))} USDT
+                      </span>
+                    ) : (
+                      <span className={`shrink-0 text-xs font-semibold tabular-nums ${isCredit ? "text-emerald-600" : "text-rose-600"}`}>
+                        {isCredit ? "+" : "-"} ${formatMoney(Math.abs(Number(log.amount || 0)))}
+                      </span>
+                    )}
                   </button>
                 );
               })}

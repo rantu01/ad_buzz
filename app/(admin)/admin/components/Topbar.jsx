@@ -12,6 +12,11 @@ import { useNotifications } from "./NotificationProvider";
 import NotificationBell from "@/app/Component/Notifications/NotificationBell";
 import { formatDateTime } from "@/lib/dateFormat";
 import { ROLE_LABELS } from "@/lib/rbacCatalog";
+import {
+    formatAmount,
+    getDepositDisplayAmounts,
+    getUsdtRateFromSettings,
+} from "@/lib/currency";
 
 export default function DashboardTopbar({ onToggle, isOverview = false }) {
     const router = useRouter();
@@ -20,6 +25,7 @@ export default function DashboardTopbar({ onToggle, isOverview = false }) {
     const [avatarState, setAvatarState] = useState({ uid: null, url: "" });
     const avatarUrl = avatarState.uid === user?.uid ? avatarState.url : "";
     const settings = useSettings();
+    const usdtRate = getUsdtRateFromSettings(settings);
     const { unread: notifUnread, items: notifItems, markRead: markNotifRead, markReadByRef: markNotifReadByRef, markAllRead: markAllNotifRead, soundOn, toggleSound, refresh: refreshNotifs } = useNotifications();
     const { canView: canViewDeposits, pending: pendingDeposits, items: depositItems } = useDepositAlerts();
     const [depositOpen, setDepositOpen] = useState(false);
@@ -200,7 +206,9 @@ export default function DashboardTopbar({ onToggle, isOverview = false }) {
                                         <div className="max-h-80 overflow-y-auto">
                                             {depositItems.length === 0 ? (
                                                 <p className="px-4 py-8 text-center text-sm text-slate-400">No pending deposits.</p>
-                                            ) : depositItems.map((d) => (
+                                            ) : depositItems.map((d) => {
+                                                const display = getDepositDisplayAmounts(d, usdtRate);
+                                                return (
                                                 <button
                                                     key={String(d._id)}
                                                     type="button"
@@ -212,10 +220,13 @@ export default function DashboardTopbar({ onToggle, isOverview = false }) {
                                                     </span>
                                                     <span className="min-w-0 flex-1">
                                                         <span className="block truncate text-sm font-semibold text-slate-900">
-                                                            ${Number(d.creditedUSD || d.amount || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                                            {display.isGlobal
+                                                                ? `${formatAmount(display.amountUSDT)} USDT`
+                                                                : `$${Number(d.creditedUSD || d.amount || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
                                                             <span className="ml-1 font-normal text-slate-500">from {d.email || "user"}</span>
                                                         </span>
                                                         <span className="block truncate text-xs text-slate-500">
+                                                            {display.isGlobal ? `≈ $${formatAmount(display.usdAmount)} USD · ` : ""}
                                                             {d.transactionRef ? `Trx: ${d.transactionRef} · ` : ""}{formatDateTime(d.createdAt)}
                                                         </span>
                                                     </span>
@@ -223,7 +234,8 @@ export default function DashboardTopbar({ onToggle, isOverview = false }) {
                                                         Pending
                                                     </span>
                                                 </button>
-                                            ))}
+                                                );
+                                            })}
                                         </div>
                                         <button
                                             type="button"

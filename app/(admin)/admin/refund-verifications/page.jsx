@@ -32,6 +32,7 @@ import {
   XCircle,
 } from "lucide-react";
 import { useAuth } from "@/app/Component/Auth/AuthProvider";
+import { useSettings } from "@/app/Component/Settings/SettingsProvider";
 import { useAdmin } from "../components/AdminProvider";
 import ModalFrame from "@/app/Component/ModalFrame";
 import Pagination from "@/app/Component/Pagination";
@@ -40,6 +41,17 @@ import useSSE from "@/app/Component/Hooks/useSSE";
 import { authFetch, authJson } from "@/lib/authFetch";
 import { formatDate, formatDateTime, formatTime } from "@/lib/dateFormat";
 import { PERMISSIONS, ROLES, hasPermission } from "@/lib/permissions";
+import {
+  formatAmount,
+  formatConversionLabel,
+  formatRate,
+  formatUsd,
+  getCustomerTypeMeta,
+  getDepositDisplayAmounts,
+  getUsdtRateFromSettings,
+  isGlobalClient,
+  usdToUsdt,
+} from "@/lib/currency";
 import {
   MAX_ADMIN_NOTE_LENGTH,
   MAX_REJECTION_REASON_LENGTH,
@@ -134,9 +146,25 @@ function refundDestination(refund) {
   return refund?.destination || refund?.bankDetails || null;
 }
 
+function isCryptoDestination(destination) {
+  return Boolean(
+    destination &&
+      (destination.paymentMethodType === "crypto-wallet" ||
+        destination.type === "crypto-wallet" ||
+        (destination.address && destination.network))
+  );
+}
+
 function destinationName(refund) {
   const destination = refundDestination(refund);
   if (destination) {
+    if (isCryptoDestination(destination)) {
+      return (
+        destination.bankName ||
+        destination.walletName ||
+        (destination.network ? `Crypto Wallet (${destination.network})` : "Crypto Wallet")
+      );
+    }
     return destination.walletName || destination.bankName || destination.accountName || "";
   }
   if (refund?.type === REFUND_TYPES.ONE_DEPOSIT) {
@@ -148,6 +176,11 @@ function destinationName(refund) {
 function destinationSubtitle(refund) {
   const destination = refundDestination(refund);
   if (destination) {
+    if (isCryptoDestination(destination)) {
+      return [destination.network, destination.address || destination.accountNumber]
+        .filter(Boolean)
+        .join(" · ");
+    }
     const parts = [];
     const name = destination.walletName || destination.bankName || "";
     if (destination.accountName && destination.accountName !== name) {
@@ -165,9 +198,35 @@ function destinationSubtitle(refund) {
   return "";
 }
 
+function refundIsGlobal(refund, client = null) {
+  const type = refund?.customerType || client?.customerType;
+  if (type) return isGlobalClient(type);
+  return refund?.accountCurrency === "USDT" || client?.accountCurrency === "USDT";
+}
+
+function getRefundCustomerMeta(refund, client = null) {
+  return getCustomerTypeMeta(refund?.customerType || client?.customerType);
+}
+
+function formatRefundAmount(usd, globalAccount, usdtRate) {
+  const amount = Number(usd || 0);
+  if (!globalAccount) return `$${formatMoney(amount)}`;
+  return `${formatAmount(usdToUsdt(amount, usdtRate))} USDT`;
+}
+
+function refundUsdHint(usd, globalAccount) {
+  if (!globalAccount) return "";
+  return ` (≈ ${formatUsd(Number(usd || 0))} USD)`;
+}
+
 // Live eligibility warnings shown to the admin before approving. The server
 // revalidates all of these atomically, so these are advisory only.
-function getDepositWarnings(refund, liveDeposit, detailLoaded = true) {
+function getDepositWarnings(
+  refund,
+  liveDeposit,
+  detailLoaded = true,
+  { global = false, usdtRate = 1 } = {}
+) {
   if (!refund || refund.type !== REFUND_TYPES.ONE_DEPOSIT || !detailLoaded) return [];
   const warnings = [];
   if (!liveDeposit) {
@@ -183,7 +242,15 @@ function getDepositWarnings(refund, liveDeposit, detailLoaded = true) {
   }
   if (toCents(liveDeposit.refundableAmount) !== toCents(refund.amount)) {
     warnings.push(
-      `The deposit's refundable amount is now $${formatMoney(liveDeposit.refundableAmount)} (claimed $${formatMoney(refund.amount)}). Approval requires the exact amount.`
+      `The deposit's refundable amount is now ${formatRefundAmount(
+        liveDeposit.refundableAmount,
+        global,
+        usdtRate
+      )}${refundUsdHint(liveDeposit.refundableAmount, global)} (claimed ${formatRefundAmount(
+        refund.amount,
+        global,
+        usdtRate
+      )}${refundUsdHint(refund.amount, global)}). Approval requires the exact amount.`
     );
   }
   return warnings;
@@ -333,6 +400,8 @@ function RefundDetailModal({
   });
 
   const detail = detailQuery.data || null;
+  const settings = useSettings();
+  const usdtRate = getUsdtRateFromSettings(settings);
   const refund = detail?.refund || initialRefund;
   const client = detail?.client || null;
   const liveDeposit = detail?.liveDeposit || null;
@@ -342,10 +411,25 @@ function RefundDetailModal({
   const approved = refund.status === "approved";
   const rejected = refund.status === "rejected";
   const destination = refundDestination(refund);
+  const destinationIsCrypto = isCryptoDestination(destination);
   const deposit = refund.depositDetails;
   const proof = refund.proof;
   const hasProof = Boolean(refund.hasProof || proof?.available);
-  const depositWarnings = getDepositWarnings(refund, liveDeposit, detailLoaded);
+  const globalAccount = refundIsGlobal(refund, client);
+  const customerMeta = getRefundCustomerMeta(refund, client);
+  const accountCurrency = client?.accountCurrency || refund.accountCurrency || customerMeta.currency;
+  const formatClaimAmount = (usd) => formatRefundAmount(usd, globalAccount, usdtRate);
+  const usdHint = (usd) => refundUsdHint(usd, globalAccount);
+  const depositDisplay = deposit ? getDepositDisplayAmounts(deposit, usdtRate) : null;
+  const depositRate = depositDisplay?.usdtRate || usdtRate;
+  const depositGlobal = Boolean(depositDisplay?.isGlobal);
+  const liveDepositDisplay = liveDeposit ? getDepositDisplayAmounts(liveDeposit, usdtRate) : null;
+  const liveDepositGlobal = Boolean(liveDepositDisplay?.isGlobal);
+  const liveDepositRate = liveDepositDisplay?.usdtRate || usdtRate;
+  const depositWarnings = getDepositWarnings(refund, liveDeposit, detailLoaded, {
+    global: globalAccount,
+    usdtRate,
+  });
   const clientBalance = client
     ? roundMoney(client.walletBalance ?? 0)
     : detailLoaded
@@ -432,16 +516,18 @@ function RefundDetailModal({
             <Hourglass size={15} className="mt-0.5 shrink-0" aria-hidden="true" />
             <p>
               <span className="font-semibold">Awaiting decision.</span> Approving this request
-              deducts ${formatMoney(refund.amount)} from the client&apos;s wallet balance. Rejecting
-              it makes no deduction and releases the held ${formatMoney(refund.amount)}.
+              deducts {formatClaimAmount(refund.amount)}
+              {usdHint(refund.amount)} from the client&apos;s wallet balance. Rejecting
+              it makes no deduction and releases the held {formatClaimAmount(refund.amount)}
+              {usdHint(refund.amount)}.
             </p>
           </div>
         ) : approved ? (
           <div className="flex items-start gap-2.5 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-3 text-xs text-emerald-900">
             <BadgeCheck size={15} className="mt-0.5 shrink-0" aria-hidden="true" />
             <p>
-              <span className="font-semibold">Refund approved.</span> ${formatMoney(refund.amount)}{" "}
-              was deducted from the client&apos;s wallet balance
+              <span className="font-semibold">Refund approved.</span> {formatClaimAmount(refund.amount)}
+              {usdHint(refund.amount)} was deducted from the client&apos;s wallet balance
               {refund.approvedAt ? ` on ${formatDateTime(refund.approvedAt)}` : ""}
               {refund.approverName || refund.approverEmail
                 ? ` by ${[refund.approverName, refund.approverEmail].filter(Boolean).join(" · ")}`
@@ -454,8 +540,8 @@ function RefundDetailModal({
             <XCircle size={15} className="mt-0.5 shrink-0" aria-hidden="true" />
             <p>
               <span className="font-semibold">Refund rejected.</span> No wallet deduction was made
-              and the held ${formatMoney(refund.amount)} was released back to the client&apos;s
-              available refund amount
+              and the held {formatClaimAmount(refund.amount)}{usdHint(refund.amount)} was released
+              back to the client&apos;s available refund amount
               {refund.rejectedAt ? ` on ${formatDateTime(refund.rejectedAt)}` : ""}.
             </p>
           </div>
@@ -469,8 +555,13 @@ function RefundDetailModal({
                 Refund amount
               </p>
               <p className="mt-0.5 text-2xl font-bold tabular-nums tracking-tight text-slate-900">
-                ${formatMoney(refund.amount)}
+                {formatClaimAmount(refund.amount)}
               </p>
+              {globalAccount ? (
+                <p className="mt-0.5 text-[11px] tabular-nums text-slate-500">
+                  ≈ {formatUsd(refund.amount)} USD · {formatConversionLabel(usdtRate)}
+                </p>
+              ) : null}
             </div>
             <TypeBadge type={refund.type} label={refund.typeLabel} />
           </div>
@@ -536,6 +627,11 @@ function RefundDetailModal({
               <dl className="mt-2.5 grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-3">
                 <DetailField label="Client name">{client.displayName || refund.clientName}</DetailField>
                 <DetailField label="Email">{client.email || refund.clientEmail}</DetailField>
+                <DetailField label="Customer type">
+                  {customerMeta.label}{" "}
+                  <span className="text-slate-400">· {customerMeta.plan}</span>
+                </DetailField>
+                <DetailField label="Account currency">{accountCurrency}</DetailField>
                 <DetailField label="Custom ID">{client.customId || refund.clientCustomId}</DetailField>
                 <DetailField label="UID" mono>
                   <span className="inline-flex items-center gap-1">
@@ -566,24 +662,39 @@ function RefundDetailModal({
                     Wallet balance
                   </span>
                   <span className="mt-0.5 block text-sm font-bold tabular-nums text-slate-900">
-                    ${formatMoney(clientBalance)}
+                    {formatRefundAmount(clientBalance, globalAccount, usdtRate)}
                   </span>
+                  {globalAccount ? (
+                    <span className="block text-[10px] tabular-nums text-slate-400">
+                      ≈ {formatUsd(clientBalance)} USD
+                    </span>
+                  ) : null}
                 </div>
                 <div className="rounded-lg border border-amber-200 bg-amber-50/70 px-3 py-2">
                   <span className="block text-[10px] font-semibold uppercase tracking-wide text-amber-600">
                     Pending claims
                   </span>
                   <span className="mt-0.5 block text-sm font-bold tabular-nums text-amber-800">
-                    ${formatMoney(client.pendingRefundAmount)}
+                    {formatRefundAmount(client.pendingRefundAmount, globalAccount, usdtRate)}
                   </span>
+                  {globalAccount ? (
+                    <span className="block text-[10px] tabular-nums text-amber-700/70">
+                      ≈ {formatUsd(client.pendingRefundAmount)} USD
+                    </span>
+                  ) : null}
                 </div>
                 <div className="rounded-lg border border-emerald-200 bg-emerald-50/70 px-3 py-2">
                   <span className="block text-[10px] font-semibold uppercase tracking-wide text-emerald-600">
                     Available refund amount
                   </span>
                   <span className="mt-0.5 block text-sm font-bold tabular-nums text-emerald-800">
-                    ${formatMoney(client.availableRefundAmount)}
+                    {formatRefundAmount(client.availableRefundAmount, globalAccount, usdtRate)}
                   </span>
+                  {globalAccount ? (
+                    <span className="block text-[10px] tabular-nums text-emerald-700/70">
+                      ≈ {formatUsd(client.availableRefundAmount)} USD
+                    </span>
+                  ) : null}
                 </div>
               </div>
 
@@ -597,9 +708,11 @@ function RefundDetailModal({
                   <AlertTriangle size={14} className="mt-0.5 shrink-0" aria-hidden="true" />
                   <p>
                     <span className="font-semibold">Insufficient wallet balance.</span> The client
-                    currently has ${formatMoney(client.walletBalance)}, which is less than this
-                    refund amount of ${formatMoney(refund.amount)}. Approval will be blocked until
-                    the balance is topped up.
+                    currently has {formatRefundAmount(client.walletBalance, globalAccount, usdtRate)}
+                    {usdHint(client.walletBalance)}, which is less than this refund amount of{" "}
+                    {formatRefundAmount(refund.amount, globalAccount, usdtRate)}
+                    {usdHint(refund.amount)}. Approval will be blocked until the balance is topped
+                    up.
                   </p>
                 </div>
               ) : null}
@@ -630,20 +743,41 @@ function RefundDetailModal({
               Refund destination
             </h3>
             <dl className="mt-2.5 grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-3">
-              <DetailField label="Account type">
-                {destination.paymentMethodType === "mobile-banking" || destination.walletName
-                  ? "Mobile Banking"
-                  : "Bank Account"}
-              </DetailField>
-              <DetailField label={destination.walletName ? "Wallet name" : "Bank name"}>
-                {destination.walletName || destination.bankName}
-              </DetailField>
-              <DetailField label="Account holder">{destination.accountName}</DetailField>
-              <DetailField label={destination.walletNo ? "Wallet number" : "Account number"} mono>
-                {destination.walletNo || destination.accountNumber}
-              </DetailField>
-              <DetailField label="Branch">{destination.branch}</DetailField>
-              <DetailField label="Reference">{destination.referenceId}</DetailField>
+              {destinationIsCrypto ? (
+                <>
+                  <DetailField label="Account type">Crypto Wallet</DetailField>
+                  <DetailField label="Network">{destination.network}</DetailField>
+                  <DetailField label="Currency">
+                    {destination.currency || "USDT"}
+                  </DetailField>
+                  <DetailField label="Wallet address" mono>
+                    {destination.address || destination.accountNumber}
+                  </DetailField>
+                  <DetailField label="Reference">{destination.referenceId}</DetailField>
+                  {destination.paymentInstructions ? (
+                    <DetailField label="Payment instructions">
+                      {destination.paymentInstructions}
+                    </DetailField>
+                  ) : null}
+                </>
+              ) : (
+                <>
+                  <DetailField label="Account type">
+                    {destination.paymentMethodType === "mobile-banking" || destination.walletName
+                      ? "Mobile Banking"
+                      : "Bank Account"}
+                  </DetailField>
+                  <DetailField label={destination.walletName ? "Wallet name" : "Bank name"}>
+                    {destination.walletName || destination.bankName}
+                  </DetailField>
+                  <DetailField label="Account holder">{destination.accountName}</DetailField>
+                  <DetailField label={destination.walletNo ? "Wallet number" : "Account number"} mono>
+                    {destination.walletNo || destination.accountNumber}
+                  </DetailField>
+                  <DetailField label="Branch">{destination.branch}</DetailField>
+                  <DetailField label="Reference">{destination.referenceId}</DetailField>
+                </>
+              )}
             </dl>
           </section>
         ) : null}
@@ -658,16 +792,32 @@ function RefundDetailModal({
                   {deposit.transactionRef}
                 </DetailField>
                 <DetailField label="Payment method">{deposit.paymentMethod}</DetailField>
-                <DetailField label="Account">{deposit.account}</DetailField>
-                <DetailField label="Deposit amount">${formatMoney(deposit.amount)}</DetailField>
+                <DetailField label={depositGlobal ? "Wallet address" : "Account"}>
+                  {deposit.account}
+                </DetailField>
+                <DetailField label={depositGlobal ? "Deposit amount (USDT)" : "Deposit amount"}>
+                  {depositGlobal
+                    ? `${formatAmount(depositDisplay.amountUSDT)} USDT (≈ ${formatUsd(depositDisplay.usdAmount)} USD)`
+                    : `$${formatMoney(deposit.amount)}`}
+                </DetailField>
                 <DetailField label="Credited (USD)">
                   {deposit.creditedUSD != null ? `$${formatMoney(deposit.creditedUSD)}` : "—"}
                 </DetailField>
                 <DetailField label="Refundable amount">
                   {deposit.refundableAmount != null
-                    ? `$${formatMoney(deposit.refundableAmount)}`
+                    ? depositGlobal
+                      ? `${formatAmount(usdToUsdt(deposit.refundableAmount, depositRate))} USDT (≈ ${formatUsd(deposit.refundableAmount)} USD)`
+                      : `$${formatMoney(deposit.refundableAmount)}`
                     : "—"}
                 </DetailField>
+                {depositGlobal && deposit.network ? (
+                  <DetailField label="Network">{deposit.network}</DetailField>
+                ) : null}
+                {depositGlobal ? (
+                  <DetailField label="Conversion rate">
+                    1 USDT = {formatRate(depositRate)} USD
+                  </DetailField>
+                ) : null}
                 <DetailField label="Deposit status">{deposit.status}</DetailField>
                 <DetailField label="Approved at">{formatDateTime(deposit.approvedAt)}</DetailField>
               </dl>
@@ -695,8 +845,10 @@ function RefundDetailModal({
                       <CheckCircle2 size={13} aria-hidden="true" /> Live deposit verified
                     </span>
                     <span className="tabular-nums">
-                      Status: {liveDeposit.status} · Refundable: $
-                      {formatMoney(liveDeposit.refundableAmount)}
+                      Status: {liveDeposit.status} · Refundable:{" "}
+                      {liveDepositGlobal
+                        ? `${formatAmount(usdToUsdt(liveDeposit.refundableAmount, liveDepositRate))} USDT (≈ ${formatUsd(liveDeposit.refundableAmount)} USD)`
+                        : `$${formatMoney(liveDeposit.refundableAmount)}`}
                     </span>
                   </p>
                 ) : null}
@@ -791,6 +943,8 @@ function RefundDetailModal({
 
 function ApproveRefundModal({ initialRefund, user, onClose, onApproved }) {
   const queryClient = useQueryClient();
+  const settings = useSettings();
+  const usdtRate = getUsdtRateFromSettings(settings);
   const [selectedFile, setSelectedFile] = useState(null);
   const [previewUrl, setPreviewUrl] = useState("");
   const [proofMeta, setProofMeta] = useState(null);
@@ -846,7 +1000,15 @@ function ApproveRefundModal({ initialRefund, user, onClose, onApproved }) {
     ? detailQuery.error?.message || "Failed to load live refund details."
     : "";
 
-  const depositWarnings = getDepositWarnings(refund, liveDeposit, detailLoaded);
+  const globalAccount = refundIsGlobal(refund, client);
+  const customerMeta = getRefundCustomerMeta(refund, client);
+  const accountCurrency = client?.accountCurrency || refund.accountCurrency || customerMeta.currency;
+  const formatClaimAmount = (usd) => formatRefundAmount(usd, globalAccount, usdtRate);
+  const usdHint = (usd) => refundUsdHint(usd, globalAccount);
+  const depositWarnings = getDepositWarnings(refund, liveDeposit, detailLoaded, {
+    global: globalAccount,
+    usdtRate,
+  });
   const clientBalance = client ? roundMoney(client.walletBalance ?? 0) : null;
   const balanceAfter =
     clientBalance != null ? roundMoney(clientBalance - Number(refund.amount || 0)) : null;
@@ -964,14 +1126,15 @@ function ApproveRefundModal({ initialRefund, user, onClose, onApproved }) {
     }
 
     submitLockRef.current = true;
-    const amountLabel = formatMoney(refund.amount);
+    const amountLabel = formatClaimAmount(refund.amount);
+    const amountUsdHint = usdHint(refund.amount);
     const clientName =
       client?.displayName || client?.email || refund.clientName || refund.clientEmail || "the client";
 
     const confirmed = await Swal.fire({
       icon: "warning",
       title: "Approve this refund?",
-      text: `Refund ${refund.requestId || ""} of $${amountLabel} for ${clientName} will be approved. $${amountLabel} will be deducted from the client's wallet balance immediately. This action cannot be undone.`,
+      text: `Refund ${refund.requestId || ""} of ${amountLabel}${amountUsdHint} for ${clientName} will be approved. ${amountLabel}${amountUsdHint} will be deducted from the client's wallet balance immediately. This action cannot be undone.`,
       showCancelButton: true,
       confirmButtonText: "Approve & Deduct",
       cancelButtonText: "Cancel",
@@ -1013,9 +1176,9 @@ function ApproveRefundModal({ initialRefund, user, onClose, onApproved }) {
         title: "Refund approved",
         text: `${
           refund.requestId ? `Refund ${refund.requestId} was approved.` : "The refund was approved."
-        } $${amountLabel} was deducted from the client's wallet.${
+        } ${amountLabel}${amountUsdHint} was deducted from the client's wallet.${
           data.walletBalanceAfter != null
-            ? ` New wallet balance: $${formatMoney(data.walletBalanceAfter)}.`
+            ? ` New wallet balance: ${formatRefundAmount(data.walletBalanceAfter, globalAccount, usdtRate)}${usdHint(data.walletBalanceAfter)}.`
             : ""
         }`,
         confirmButtonColor: "#059669",
@@ -1096,6 +1259,9 @@ function ApproveRefundModal({ initialRefund, user, onClose, onApproved }) {
                 <p className="truncate text-xs text-slate-500">
                   {client?.email || refund.clientEmail || "—"}
                 </p>
+                <p className="mt-0.5 truncate text-[11px] text-slate-500">
+                  {customerMeta.label} · {customerMeta.plan} · {accountCurrency}
+                </p>
               </div>
               <TypeBadge type={refund.type} label={refund.typeLabel} />
             </div>
@@ -1105,8 +1271,13 @@ function ApproveRefundModal({ initialRefund, user, onClose, onApproved }) {
                   Amount to deduct
                 </p>
                 <p className="mt-0.5 text-2xl font-bold tabular-nums tracking-tight text-slate-900">
-                  ${formatMoney(refund.amount)}
+                  {formatClaimAmount(refund.amount)}
                 </p>
+                {globalAccount ? (
+                  <p className="mt-0.5 text-[11px] tabular-nums text-slate-500">
+                    ≈ {formatUsd(refund.amount)} USD · {formatConversionLabel(usdtRate)}
+                  </p>
+                ) : null}
               </div>
               <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-[11px] sm:grid-cols-2">
                 <div>
@@ -1148,16 +1319,26 @@ function ApproveRefundModal({ initialRefund, user, onClose, onApproved }) {
                       Current wallet
                     </span>
                     <span className="mt-0.5 block text-sm font-bold tabular-nums text-slate-900">
-                      ${formatMoney(client.walletBalance)}
+                      {formatRefundAmount(client.walletBalance, globalAccount, usdtRate)}
                     </span>
+                    {globalAccount ? (
+                      <span className="block text-[10px] tabular-nums text-slate-400">
+                        ≈ {formatUsd(client.walletBalance)} USD
+                      </span>
+                    ) : null}
                   </div>
                   <div className="rounded-lg border border-slate-200 bg-slate-50/80 px-3 py-2">
                     <span className="block text-[10px] font-semibold uppercase tracking-wide text-slate-400">
                       Deduction
                     </span>
                     <span className="mt-0.5 block text-sm font-bold tabular-nums text-red-600">
-                      −${formatMoney(refund.amount)}
+                      −{formatRefundAmount(refund.amount, globalAccount, usdtRate)}
                     </span>
+                    {globalAccount ? (
+                      <span className="block text-[10px] tabular-nums text-red-500/70">
+                        ≈ {formatUsd(refund.amount)} USD
+                      </span>
+                    ) : null}
                   </div>
                   <div
                     className={`rounded-lg border px-3 py-2 ${
@@ -1178,22 +1359,35 @@ function ApproveRefundModal({ initialRefund, user, onClose, onApproved }) {
                         insufficientBalance ? "text-red-700" : "text-emerald-800"
                       }`}
                     >
-                      ${formatMoney(balanceAfter)}
+                      {formatRefundAmount(balanceAfter, globalAccount, usdtRate)}
                     </span>
+                    {globalAccount ? (
+                      <span
+                        className={`block text-[10px] tabular-nums ${
+                          insufficientBalance ? "text-red-500/70" : "text-emerald-600/70"
+                        }`}
+                      >
+                        ≈ {formatUsd(balanceAfter)} USD
+                      </span>
+                    ) : null}
                   </div>
                 </div>
                 <p className="mt-2 text-[11px] text-slate-500">
-                  Client currently has ${formatMoney(client.pendingRefundAmount)} in pending claims
-                  and ${formatMoney(client.availableRefundAmount)} available for new refund requests.
+                  Client currently has {formatClaimAmount(client.pendingRefundAmount)}
+                  {usdHint(client.pendingRefundAmount)} in pending claims and{" "}
+                  {formatClaimAmount(client.availableRefundAmount)}
+                  {usdHint(client.availableRefundAmount)} available for new refund requests.
                 </p>
                 {insufficientBalance ? (
                   <div className="mt-2.5 flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2.5 text-xs text-red-800">
                     <AlertTriangle size={14} className="mt-0.5 shrink-0" aria-hidden="true" />
                     <p>
                       <span className="font-semibold">Insufficient wallet balance.</span> The client
-                      currently has ${formatMoney(client.walletBalance)}, which is less than the
-                      refund amount of ${formatMoney(refund.amount)}. The server will reject this
-                      approval until the balance is topped up.
+                      currently has {formatRefundAmount(client.walletBalance, globalAccount, usdtRate)}
+                      {usdHint(client.walletBalance)}, which is less than the refund amount of{" "}
+                      {formatClaimAmount(refund.amount)}
+                      {usdHint(refund.amount)}. The server will reject this approval until the
+                      balance is topped up.
                     </p>
                   </div>
                 ) : null}
@@ -1387,7 +1581,7 @@ function ApproveRefundModal({ initialRefund, user, onClose, onApproved }) {
             ) : (
               <>
                 <CheckCircle2 size={15} aria-hidden="true" />
-                Approve &amp; Deduct ${formatMoney(refund.amount)}
+                Approve &amp; Deduct {formatClaimAmount(refund.amount)}
               </>
             )}
           </button>
@@ -1403,6 +1597,8 @@ function ApproveRefundModal({ initialRefund, user, onClose, onApproved }) {
 
 function RejectRefundModal({ initialRefund, user, onClose, onRejected }) {
   const queryClient = useQueryClient();
+  const settings = useSettings();
+  const usdtRate = getUsdtRateFromSettings(settings);
   const [reason, setReason] = useState("");
   const [note, setNote] = useState("");
   const [reasonError, setReasonError] = useState("");
@@ -1413,6 +1609,10 @@ function RejectRefundModal({ initialRefund, user, onClose, onRejected }) {
 
   const refund = initialRefund;
   const clientName = refund.clientName || refund.clientEmail || "Client";
+  const globalAccount = refundIsGlobal(refund, null);
+  const customerMeta = getRefundCustomerMeta(refund, null);
+  const formatClaimAmount = (usd) => formatRefundAmount(usd, globalAccount, usdtRate);
+  const usdHint = (usd) => refundUsdHint(usd, globalAccount);
 
   const requestClose = () => {
     if (submitting) return;
@@ -1447,11 +1647,12 @@ function RejectRefundModal({ initialRefund, user, onClose, onRejected }) {
     }
 
     submitLockRef.current = true;
-    const amountLabel = formatMoney(refund.amount);
+    const amountLabel = formatClaimAmount(refund.amount);
+    const amountUsdHint = usdHint(refund.amount);
     const confirmed = await Swal.fire({
       icon: "warning",
       title: "Reject this refund request?",
-      text: `Refund ${refund.requestId || ""} of $${amountLabel} for ${clientName} will be rejected. No money will be deducted from the client's wallet, and the held $${amountLabel} will be released for future refund requests.`,
+      text: `Refund ${refund.requestId || ""} of ${amountLabel}${amountUsdHint} for ${clientName} will be rejected. No money will be deducted from the client's wallet, and the held ${amountLabel}${amountUsdHint} will be released for future refund requests.`,
       showCancelButton: true,
       confirmButtonText: "Reject Request",
       cancelButtonText: "Keep Pending",
@@ -1495,7 +1696,7 @@ function RejectRefundModal({ initialRefund, user, onClose, onRejected }) {
         title: "Refund rejected",
         text: `${
           refund.requestId ? `Refund ${refund.requestId} was rejected.` : "The refund was rejected."
-        } No wallet balance was deducted and the held $${amountLabel} was released.`,
+        } No wallet balance was deducted and the held ${amountLabel}${amountUsdHint} was released.`,
         confirmButtonColor: "#dc2626",
       });
     } catch (error) {
@@ -1541,14 +1742,22 @@ function RejectRefundModal({ initialRefund, user, onClose, onRejected }) {
               <div className="min-w-0">
                 <p className="truncate text-sm font-semibold text-slate-900">{clientName}</p>
                 <p className="truncate text-xs text-slate-500">{refund.clientEmail || "—"}</p>
+                <p className="truncate text-[11px] text-slate-500">
+                  {customerMeta.label} · {customerMeta.plan}
+                </p>
                 <p className="mt-1 font-mono text-[11px] text-slate-500">
                   {refund.requestId || "—"}
                 </p>
               </div>
               <div className="shrink-0 text-right">
                 <p className="text-lg font-bold tabular-nums text-slate-900">
-                  ${formatMoney(refund.amount)}
+                  {formatClaimAmount(refund.amount)}
                 </p>
+                {globalAccount ? (
+                  <p className="text-[10px] tabular-nums text-slate-500">
+                    ≈ {formatUsd(refund.amount)} USD
+                  </p>
+                ) : null}
                 <TypeBadge type={refund.type} label={refund.typeLabel} />
               </div>
             </div>
@@ -1558,8 +1767,8 @@ function RejectRefundModal({ initialRefund, user, onClose, onRejected }) {
             <Info size={15} className="mt-0.5 shrink-0" aria-hidden="true" />
             <p>
               <span className="font-semibold">No wallet deduction.</span> The client&apos;s wallet
-              balance stays unchanged and the held ${formatMoney(refund.amount)} becomes available
-              for future refund requests.
+              balance stays unchanged and the held {formatClaimAmount(refund.amount)}
+              {usdHint(refund.amount)} becomes available for future refund requests.
             </p>
           </div>
 
@@ -1758,6 +1967,8 @@ function RefundQueueSkeleton() {
 export default function AdminRefundVerificationsPage() {
   const { user, loading: authLoading } = useAuth();
   const { profile, loading: adminLoading, access } = useAdmin();
+  const settings = useSettings();
+  const usdtRate = getUsdtRateFromSettings(settings);
   const queryClient = useQueryClient();
   const seenRefundNotificationsRef = useRef(new Set());
 
@@ -1978,16 +2189,19 @@ export default function AdminRefundVerificationsPage() {
 
   const handleApproved = (data) => {
     const refund = data?.refund || approveTarget || {};
+    const globalAccount = refundIsGlobal(refund, null);
     const requestId = refund.requestId || "";
-    const amountLabel = formatMoney(refund.amount ?? approveTarget?.amount ?? 0);
+    const approvedAmount = refund.amount ?? approveTarget?.amount ?? 0;
+    const amountLabel = formatRefundAmount(approvedAmount, globalAccount, usdtRate);
+    const amountUsdHint = refundUsdHint(approvedAmount, globalAccount);
     const clientName =
       refund.clientName || refund.clientEmail || approveTarget?.clientName || "the client";
     setApproveTarget(null);
     setDetailRefund(null);
     setNotice(
-      `${requestId ? `Refund ${requestId}` : "Refund request"} approved. $${amountLabel} was deducted from ${clientName}'s wallet${
+      `${requestId ? `Refund ${requestId}` : "Refund request"} approved. ${amountLabel}${amountUsdHint} was deducted from ${clientName}'s wallet${
         data?.walletBalanceAfter != null
-          ? ` (new balance: $${formatMoney(data.walletBalanceAfter)})`
+          ? ` (new balance: ${formatRefundAmount(data.walletBalanceAfter, globalAccount, usdtRate)}${refundUsdHint(data.walletBalanceAfter, globalAccount)})`
           : ""
       }.`
     );
@@ -2097,7 +2311,7 @@ export default function AdminRefundVerificationsPage() {
           prominent
           loading={statsLoading}
           value={statsLoading ? "—" : counts.pending.toLocaleString()}
-          hint={`$${formatMoney(stats.pendingAmount)} awaiting review`}
+          hint={`$${formatMoney(stats.pendingAmount)} (USD equivalent) awaiting review`}
         />
         <StatCard
           label="Approved Refunds"
@@ -2105,7 +2319,7 @@ export default function AdminRefundVerificationsPage() {
           tone="emerald"
           loading={statsLoading}
           value={statsLoading ? "—" : counts.approved.toLocaleString()}
-          hint={`$${formatMoney(stats.approvedAmount)} deducted in total`}
+          hint={`$${formatMoney(stats.approvedAmount)} (USD equivalent) deducted in total`}
         />
         <StatCard
           label="Rejected Refunds"
@@ -2113,7 +2327,7 @@ export default function AdminRefundVerificationsPage() {
           tone="red"
           loading={statsLoading}
           value={statsLoading ? "—" : counts.rejected.toLocaleString()}
-          hint={`$${formatMoney(stats.rejectedAmount)} released, no deduction`}
+          hint={`$${formatMoney(stats.rejectedAmount)} (USD equivalent) released, no deduction`}
         />
         <StatCard
           label="Total Claims"
@@ -2121,7 +2335,7 @@ export default function AdminRefundVerificationsPage() {
           tone="slate"
           loading={statsLoading}
           value={statsLoading ? "—" : counts.all.toLocaleString()}
-          hint={`$${formatMoney(stats.totalAmount)} requested overall`}
+          hint={`$${formatMoney(stats.totalAmount)} (USD equivalent) requested overall`}
         />
       </section>
 
@@ -2408,6 +2622,8 @@ export default function AdminRefundVerificationsPage() {
                 const resolvedAt = refund.submittedAt || refund.createdAt;
                 const destName = destinationName(refund);
                 const destSub = destinationSubtitle(refund);
+                const globalAccount = refundIsGlobal(refund, null);
+                const customerMeta = getRefundCustomerMeta(refund, null);
                 return (
                   <article
                     key={refund._id}
@@ -2434,6 +2650,9 @@ export default function AdminRefundVerificationsPage() {
                         <p className="truncate text-[11px] text-slate-500">
                           {refund.clientEmail || "—"}
                         </p>
+                        <p className="truncate text-[10px] text-slate-400">
+                          {customerMeta.label} · {customerMeta.plan}
+                        </p>
                       </div>
                       <StatusBadge status={refund.status} label={refund.statusLabel} />
                     </div>
@@ -2444,8 +2663,13 @@ export default function AdminRefundVerificationsPage() {
                           Amount
                         </span>
                         <span className="block truncate font-bold tabular-nums text-slate-900">
-                          ${formatMoney(refund.amount)}
+                          {formatRefundAmount(refund.amount, globalAccount, usdtRate)}
                         </span>
+                        {globalAccount ? (
+                          <span className="block truncate text-[10px] tabular-nums text-slate-400">
+                            ≈ {formatUsd(refund.amount)} USD
+                          </span>
+                        ) : null}
                       </div>
                       <div className="min-w-0">
                         <span className="block text-[10px] uppercase tracking-wide text-slate-400">
@@ -2556,6 +2780,8 @@ export default function AdminRefundVerificationsPage() {
                     const destName = destinationName(refund);
                     const destSub = destinationSubtitle(refund);
                     const idLabel = refund.requestId || "refund";
+                    const globalAccount = refundIsGlobal(refund, null);
+                    const customerMeta = getRefundCustomerMeta(refund, null);
                     return (
                       <tr
                         key={refund._id}
@@ -2603,6 +2829,9 @@ export default function AdminRefundVerificationsPage() {
                           >
                             {refund.clientEmail || "—"}
                           </div>
+                          <div className="max-w-[190px] truncate text-[10px] text-slate-400">
+                            {customerMeta.label} · {customerMeta.plan}
+                          </div>
                           {refund.clientCustomId ? (
                             <div className="mt-0.5 font-mono text-[10px] text-slate-400">
                               {refund.clientCustomId}
@@ -2611,8 +2840,13 @@ export default function AdminRefundVerificationsPage() {
                         </td>
                         <td className="whitespace-nowrap px-4 py-3 text-right align-top">
                           <div className="text-[13px] font-bold tabular-nums text-slate-900">
-                            ${formatMoney(refund.amount)}
+                            {formatRefundAmount(refund.amount, globalAccount, usdtRate)}
                           </div>
+                          {globalAccount ? (
+                            <div className="text-[10px] tabular-nums text-slate-400">
+                              ≈ {formatUsd(refund.amount)} USD
+                            </div>
+                          ) : null}
                           <div
                             className="mt-0.5 ml-auto max-w-[120px] truncate text-[11px] text-slate-400"
                             title={refund.paymentMethod || ""}

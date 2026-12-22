@@ -7,6 +7,15 @@ import { sendDepositApproved, sendDepositRejected } from "@/lib/whatsappService"
 import { ROLE_LABELS } from "@/lib/permissions";
 import { createNotificationsForUids, createNotification } from "@/lib/notificationModel";
 import { emitToChannel, emitToUser } from "@/lib/sseManager";
+import { getSettings } from "@/lib/siteSettingsModel";
+import {
+  formatUsd,
+  formatUsdt,
+  getDepositDisplayAmounts,
+  getUsdtRateFromSettings,
+  isGlobalDeposit,
+  usdToUsdt,
+} from "@/lib/currency";
 
 export async function GET(request) {
   try {
@@ -97,6 +106,12 @@ export async function PATCH(request) {
     }
 
     let updatedUser = user;
+    const depositIsGlobal = isGlobalDeposit(deposit);
+    let depositDisplay = null;
+    if (depositIsGlobal) {
+      const settings = await getSettings();
+      depositDisplay = getDepositDisplayAmounts(deposit, getUsdtRateFromSettings(settings));
+    }
 
     if (status === "approved") {
       const balanceBefore = Number(user.availableBalance || 0);
@@ -110,6 +125,17 @@ export async function PATCH(request) {
       const approverRoleLabel = effectiveRole ? (ROLE_LABELS[effectiveRole] || effectiveRole) : "Unknown";
       const actorLabel = effectiveEmail ? `${approverRoleLabel} (${effectiveEmail})` : approverRoleLabel;
 
+      const logMetadata = {
+        approverUid,
+        approverRole: effectiveRole,
+        approverEmail: effectiveEmail,
+      };
+      if (depositIsGlobal) {
+        logMetadata.currency = "USDT";
+        logMetadata.amountUSDT = depositDisplay.amountUSDT;
+        logMetadata.amountUSD = deposit.amount;
+        logMetadata.usdtRate = depositDisplay.usdtRate;
+      }
       await createBalanceLog({
         uid: deposit.uid,
         email: deposit.email || user.email,
@@ -117,10 +143,12 @@ export async function PATCH(request) {
         amount: deposit.amount,
         balanceBefore,
         balanceAfter: Number(updatedUser?.availableBalance || 0),
-        description: `${actorLabel} approved deposit: $${deposit.amount}`,
+        description: depositIsGlobal
+          ? `${actorLabel} approved deposit: ${formatUsdt(depositDisplay.amountUSDT)} (≈ ${formatUsd(depositDisplay.usdAmount)} USD)`
+          : `${actorLabel} approved deposit: $${deposit.amount}`,
         referenceId: depositId,
         referenceType: "deposit",
-        metadata: { approverUid, approverRole: effectiveRole, approverEmail: effectiveEmail },
+        metadata: logMetadata,
       });
     }
 
@@ -130,7 +158,9 @@ export async function PATCH(request) {
     // every staff badge/list drops it immediately (best-effort).
     try {
       const state = await getPendingDepositState();
-      const amountLabel = `$${Number(deposit.creditedUSD ?? deposit.amount ?? 0).toFixed(2)}`;
+      const amountLabel = depositIsGlobal
+        ? `${formatUsdt(depositDisplay.amountUSDT)} (≈ ${formatUsd(depositDisplay.usdAmount)} USD)`
+        : `$${Number(deposit.creditedUSD ?? deposit.amount ?? 0).toFixed(2)}`;
       const approved = status === "approved";
       // Persistent logs + live push for the customer (Approved/Failed stage).
       const customerNotif = await createNotification({
@@ -167,14 +197,22 @@ export async function PATCH(request) {
           emitToUser(staffUid, "notify", { notification: byId.get(staffUid) || { title: `Deposit ${status}` } });
         }
       }
+      const eventDeposit = {
+        _id: String(result?._id || depositId),
+        email: result?.email || deposit.email,
+        amount: result?.amount ?? deposit.amount,
+        status,
+        createdAt: result?.createdAt || deposit.createdAt,
+      };
+      if (depositIsGlobal) {
+        eventDeposit.customerType = result?.customerType || deposit.customerType;
+        eventDeposit.currency = result?.currency || deposit.currency;
+        eventDeposit.amountUSDT = result?.amountUSDT ?? deposit.amountUSDT;
+        eventDeposit.usdtRate = result?.usdtRate ?? deposit.usdtRate;
+        eventDeposit.network = result?.network ?? deposit.network;
+      }
       emitToChannel("admin:deposits", "deposit.updated", {
-        deposit: {
-          _id: String(result?._id || depositId),
-          email: result?.email || deposit.email,
-          amount: result?.amount ?? deposit.amount,
-          status,
-          createdAt: result?.createdAt || deposit.createdAt,
-        },
+        deposit: eventDeposit,
         pending: state.pending,
       });
     } catch { /* badge reconciles via polling fallback */ }
@@ -182,7 +220,19 @@ export async function PATCH(request) {
     const wsSettings = await getWhatsAppSettings();
     if (wsSettings?.enabled && user?.phoneNumber) {
       const name = user.displayName || user.email || "User";
-      if (status === "approved" && wsSettings.notifyOnDeposit !== false) {
+      if (depositIsGlobal) {
+        const rate = depositDisplay.usdtRate;
+        const amountLabel = `${formatUsdt(depositDisplay.amountUSDT)} (≈ ${formatUsd(depositDisplay.usdAmount)} USD)`;
+        const balanceLabel = `${formatUsdt(usdToUsdt(updatedUser?.availableBalance || 0, rate))} (≈ ${formatUsd(updatedUser?.availableBalance || 0)} USD)`;
+        if (status === "approved" && wsSettings.notifyOnDeposit !== false) {
+          sendDepositApproved(user.phoneNumber, name, deposit.amount, updatedUser?.availableBalance || 0, {
+            amountLabel,
+            balanceLabel,
+          }).catch(() => {});
+        } else if (status === "rejected" && wsSettings.notifyOnDeposit !== false) {
+          sendDepositRejected(user.phoneNumber, name, deposit.amount, rejectionReason, { amountLabel }).catch(() => {});
+        }
+      } else if (status === "approved" && wsSettings.notifyOnDeposit !== false) {
         sendDepositApproved(user.phoneNumber, name, deposit.amount, updatedUser?.availableBalance || 0).catch(() => {});
       } else if (status === "rejected" && wsSettings.notifyOnDeposit !== false) {
         sendDepositRejected(user.phoneNumber, name, deposit.amount, rejectionReason).catch(() => {});

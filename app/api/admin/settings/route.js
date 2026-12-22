@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { getSettings, upsertSettings } from "@/lib/siteSettingsModel";
 import { getUserByUid } from "@/lib/userModel";
 import { ROLES } from "@/lib/permissions";
+import { validateUsdtRate } from "@/lib/currency";
 
 async function isAdmin(callerUid) {
   if (!callerUid) return false;
@@ -47,9 +48,25 @@ export async function PUT(request) {
     if (authError) return authError;
 
     const body = await request.json();
-    const { siteName, primaryColor, secondaryColor, logo, dollarRate } = body;
+    const { siteName, primaryColor, secondaryColor, logo, dollarRate, usdtRate } = body;
 
-    const result = await upsertSettings({ siteName, primaryColor, secondaryColor, logo, dollarRate });
+    let normalizedUsdtRate;
+    if (usdtRate !== undefined) {
+      const validation = validateUsdtRate(usdtRate);
+      if (!validation.ok) {
+        return NextResponse.json({ success: false, message: validation.message }, { status: 400 });
+      }
+      normalizedUsdtRate = validation.value;
+    }
+
+    const result = await upsertSettings({
+      siteName,
+      primaryColor,
+      secondaryColor,
+      logo,
+      dollarRate,
+      usdtRate: normalizedUsdtRate,
+    });
 
     return NextResponse.json({ success: true, settings: result });
   } catch (error) {
