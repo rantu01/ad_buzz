@@ -9,13 +9,18 @@ import Pagination from "@/app/Component/Pagination";
 import { formatDate, formatDateTime, formatTime, formatMonthYear, formatWeekdayDate } from "@/lib/dateFormat";
 import { HighlightedName, HighlightedGroupNo } from "@/app/Component/UserIdentity";
 import { ChevronLeft, ChevronRight, CalendarDays, CalendarRange, ChartColumn, Table, AlertCircle } from "lucide-react";
+import CalendarMonthPicker from "@/app/Component/CalendarPicker/CalendarMonthPicker";
+import CalendarDayPicker from "@/app/Component/CalendarPicker/CalendarDayPicker";
 
 const ITEMS_PER_PAGE = 20;
 
+// Role metrics for display — includes new "Support Executives" category
+// Matches the grouping logic from Reports Overview (normalizeRole in dashboard-summary/route.js)
 const ROLE_METRICS = [
-  { key: "admin", label: "Topup By Admin" },
-  { key: "key_manager", label: "Topup By Key Manager" },
-  { key: "accounts_manager", label: "Topup By Accounts Manager" },
+  { key: "admin", label: "Topup By Admin", color: "#135B9A" },
+  { key: "key_manager", label: "Topup By Key Manager", color: "#10B981" },
+  { key: "accounts_manager", label: "Topup By Accounts Manager", color: "#3B82F6" },
+  { key: "support_executive", label: "Topup By Support Executives", color: "#8B5CF6" },
 ];
 
 function getUsername(email) {
@@ -45,6 +50,33 @@ function parsePerformer(desc) {
 const labelToRole = Object.fromEntries(
   Object.entries(ROLE_LABELS).map(([k, v]) => [v, k])
 );
+
+// normalizeRole mirrors the logic in dashboard-summary/route.js
+// Groups all staff roles except key_manager and accounts_manager into "support_executive"
+function normalizeRole(raw) {
+  const r = String(raw || "").trim().toLowerCase();
+  if (!r) return "unknown";
+  if (["customer", "client", "user"].includes(r)) return "client";
+  if (r === "admin") return "admin";
+  if (["key_manager", "keymanager", "key-manager"].includes(r)) return "key_manager";
+  if (
+    ["accounts_manager", "account_manager", "accountsmanager", "accounts-manager", "account-manager"].includes(r)
+  )
+    return "accounts_manager";
+  // All other staff roles (director, hr, approval_manager, support_executive, technical_manager, etc.)
+  // are grouped under "Support Executives"
+  if (
+    [
+      "director",
+      "hr",
+      "approval_manager",
+      "support_executive",
+      "technical_manager",
+    ].includes(r)
+  )
+    return "support_executive";
+  return "other";
+}
 
 function startOfDay(d) {
   return new Date(d.getFullYear(), d.getMonth(), d.getDate());
@@ -89,11 +121,11 @@ function SummaryCard({ label, value, sub, icon, accentColor }) {
   );
 }
 
-function StatCard({ label, value, sub }) {
+function StatCard({ label, value, sub, accentColor }) {
   return (
     <article className="rounded-xl sm:rounded-2xl border border-slate-200 bg-white p-3 sm:p-4 lg:p-5 min-w-0 shrink-0">
       <p className="text-[11px] sm:text-[13px] lg:text-sm text-slate-500 truncate">{label}</p>
-      <p className="text-base sm:text-xl lg:text-2xl font-bold text-slate-900 tabular-nums break-words mt-1">{value}</p>
+      <p className="text-base sm:text-xl lg:text-2xl font-bold text-slate-900 tabular-nums break-words mt-1" style={{ color: accentColor }}>{value}</p>
       {sub ? <p className="text-[11px] sm:text-[13px] text-slate-400 mt-1 truncate">{sub}</p> : null}
     </article>
   );
@@ -143,6 +175,8 @@ function TopUpInsightsPageInner() {
   const isAdmin = role === ROLES.ADMIN;
 
   const today = new Date();
+  const todayStart = startOfDay(today);
+  const currentMonthStart = startOfMonth(today);
 
   const [selectedDay, setSelectedDay] = useState(() => startOfDay(today));
   const [selectedMonth, setSelectedMonth] = useState(() => startOfMonth(today));
@@ -248,7 +282,7 @@ function TopUpInsightsPageInner() {
           <div className="flex items-end gap-2 sm:gap-3 h-52 sm:h-64 lg:h-72">
             {Array.from({ length: 12 }).map((_, i) => (
               <div key={i} className="flex-1 h-full flex items-end">
-                <div className="w-full rounded-t-md bg-slate-100" style={{ height: `${25 + ((i * 37) % 60)}%` }} />
+                <div className="w-full rounded-t-md bg-slate-100 animate-pulse" style={{ height: `${25 + ((i * 37) % 60)}%` }} />
               </div>
             ))}
           </div>
@@ -261,7 +295,7 @@ function TopUpInsightsPageInner() {
             </article>
           ))}
         </div>
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 sm:gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-4">
           {Array.from({ length: 4 }).map((_, i) => (
             <article key={i} className="rounded-xl sm:rounded-2xl border border-slate-200 bg-white p-3 sm:p-4 lg:p-5 animate-pulse">
               <p className="text-[11px] sm:text-[13px] text-slate-400 h-3 w-3/4" />
@@ -299,6 +333,8 @@ function TopUpInsightsPageInner() {
         const parsed = parsePerformer(item.description);
         roleKey = parsed ? (labelToRole[parsed.label] || "unknown") : "unknown";
       }
+      // Normalize to our display categories
+      roleKey = normalizeRole(roleKey);
       if (!byRole[roleKey]) byRole[roleKey] = { count: 0, amount: 0 };
       byRole[roleKey].count += 1;
       byRole[roleKey].amount += Number(item.amount || 0);
@@ -309,12 +345,12 @@ function TopUpInsightsPageInner() {
   const dayStart = startOfDay(selectedDay);
   const dayAmount = dayItems.reduce((s, i) => s + Number(i.amount || 0), 0);
   const dayStats = computeStats(dayItems);
-  const canNextDay = dayStart.getTime() < startOfDay(today).getTime();
+  const canNextDay = dayStart.getTime() < todayStart.getTime();
 
   const monthStart = startOfMonth(selectedMonth);
   const monthAmount = monthItems.reduce((s, i) => s + Number(i.amount || 0), 0);
   const monthStats = computeStats(monthItems);
-  const canNextMonth = monthStart.getTime() < startOfMonth(today).getTime();
+  const canNextMonth = monthStart.getTime() < currentMonthStart.getTime();
 
   const itemsByDayOfMonth = {};
   for (const item of monthItems) {
@@ -336,6 +372,7 @@ function TopUpInsightsPageInner() {
       admin: stats.admin?.amount || 0,
       keyManager: stats.key_manager?.amount || 0,
       accountsManager: stats.accounts_manager?.amount || 0,
+      supportExecutive: stats.support_executive?.amount || 0,
     });
   }
 
@@ -473,74 +510,52 @@ function TopUpInsightsPageInner() {
         </div>
       </section>
 
-      {/* Day-wise Topup Insights */}
-      <section className="space-y-3 sm:space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2 className="text-lg font-semibold text-slate-800 flex items-center gap-2">
-            <CalendarDays size={18} className="text-slate-400" /> Day-wise Topup Insights
-          </h2>
-          <div className="flex items-center gap-2 shrink-0">
-            <button onClick={() => { setSelectedDay((d) => addDays(d, -1)); setPage(1); }} className="border border-slate-200 text-slate-600 rounded-lg p-2 hover:bg-slate-50 transition min-h-[44px] min-w-[44px] flex items-center justify-center" aria-label="Previous day">
-              <ChevronLeft size={16} />
-            </button>
-            <span className="text-sm font-medium text-slate-700 min-w-[220px] text-center hidden sm:inline">{fmtDay(selectedDay)}</span>
-            <span className="text-sm font-medium text-slate-700 sm:hidden text-center w-[120px]">{formatDayHeader(selectedDay)}</span>
-            <button onClick={() => { if (canNextDay) { setSelectedDay((d) => addDays(d, 1)); setPage(1); } }} disabled={!canNextDay} className="border border-slate-200 text-slate-600 rounded-lg p-2 hover:bg-slate-50 transition disabled:opacity-40 disabled:cursor-not-allowed min-h-[44px] min-w-[44px] flex items-center justify-center" aria-label="Next day">
-              <ChevronRight size={16} />
-            </button>
-          </div>
-        </div>
-        <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-2.5 sm:gap-4">
-          <StatCard label="Total Transactions" value={dayItems.length.toLocaleString()} />
-          <StatCard label="Total Amount (USD)" value={`$${formatMoney(dayAmount)}`} />
-          {ROLE_METRICS.map((m) => (
-            <StatCard
-              key={m.key}
-              label={m.label}
-              value={`$${formatMoney(dayStats[m.key]?.amount || 0)}`}
-              sub={`${dayStats[m.key]?.count || 0} transactions`}
-            />
-          ))}
-        </div>
-      </section>
-
-      {/* Month-wise Topup Insights */}
+      {/* ============================================================
+         1. Month-wise Topup Insights (with calendar month picker)
+         ============================================================ */}
       <section className="space-y-3 sm:space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 className="text-lg font-semibold text-slate-800 flex items-center gap-2">
             <CalendarRange size={18} className="text-slate-400" /> Month-wise Topup Insights
           </h2>
           <div className="flex items-center gap-2 shrink-0">
-            <button onClick={() => { setSelectedMonth((m) => addMonths(m, -1)); setPage(1); setDatePage(1); }} className="border border-slate-200 text-slate-600 rounded-lg p-2 hover:bg-slate-50 transition min-h-[44px] min-w-[44px] flex items-center justify-center" aria-label="Previous month">
-              <ChevronLeft size={16} />
-            </button>
-            <span className="text-sm font-medium text-slate-700 min-w-[180px] text-center hidden sm:inline">{fmtMonth(selectedMonth)}</span>
-            <span className="text-sm font-medium text-slate-700 sm:hidden text-center w-[120px]">{formatMonthHeader(selectedMonth)}</span>
-            <button onClick={() => { if (canNextMonth) { setSelectedMonth((m) => addMonths(m, 1)); setPage(1); setDatePage(1); } }} disabled={!canNextMonth} className="border border-slate-200 text-slate-600 rounded-lg p-2 hover:bg-slate-50 transition disabled:opacity-40 disabled:cursor-not-allowed min-h-[44px] min-w-[44px] flex items-center justify-center" aria-label="Next month">
-              <ChevronRight size={16} />
-            </button>
+            <CalendarMonthPicker
+              value={selectedMonth}
+              onChange={(d) => { setSelectedMonth(d); setPage(1); setDatePage(1); }}
+              maxDate={currentMonthStart}
+              label="Select month"
+              className="w-auto"
+            />
           </div>
         </div>
-        <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-2.5 sm:gap-4">
-          <StatCard label="Total Transactions" value={monthItems.length.toLocaleString()} />
-          <StatCard label="Total Amount (USD)" value={`$${formatMoney(monthAmount)}`} />
+        <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-2.5 sm:gap-4">
+          <StatCard label="Total Transactions" value={monthItems.length.toLocaleString()} accentColor={accent} />
+          <StatCard label="Total Amount (USD)" value={`$${formatMoney(monthAmount)}`} accentColor={accent} />
+          
+          {/* Average Daily Sell moved to 3rd position */}
+          <StatCard
+            label="Average Daily Sell"
+            value={avgDailySell === null ? "—" : `$${formatMoney(avgDailySell)}`}
+            sub={entryDays > 1 ? `${entryDays} active days` : entryDays === 1 ? "1 active day — needs 2+" : "No active days"}
+            accentColor="#F48E2B"
+          />
+
+          {/* Role breakdown cards */}
           {ROLE_METRICS.map((m) => (
             <StatCard
               key={m.key}
               label={m.label}
               value={`$${formatMoney(monthStats[m.key]?.amount || 0)}`}
               sub={`${monthStats[m.key]?.count || 0} transactions`}
+              accentColor={m.color}
             />
           ))}
-          <StatCard
-            label="Average Daily Sell"
-            value={avgDailySell === null ? "—" : `$${formatMoney(avgDailySell)}`}
-            sub={entryDays > 1 ? `${entryDays} active days` : entryDays === 1 ? "1 active day — needs 2+" : "No active days"}
-          />
         </div>
       </section>
 
-      {/* Date-wise Transaction Summary */}
+      {/* ============================================================
+         2. Date-wise Transaction Summary (for selected month)
+         ============================================================ */}
       <section className="space-y-3 sm:space-y-4">
         <div>
           <h2 className="text-lg font-semibold text-slate-800 flex items-center gap-2 mb-1">
@@ -566,7 +581,7 @@ function TopUpInsightsPageInner() {
                       <div className="text-[11px] text-slate-400">{row.count.toLocaleString()} txns</div>
                     </div>
                   </div>
-                  <div className="grid grid-cols-3 gap-2 rounded-lg bg-slate-50/80 px-2.5 py-2 text-[11px]">
+                  <div className="grid grid-cols-4 gap-2 rounded-lg bg-slate-50/80 px-2.5 py-2 text-[11px]">
                     <div>
                       <span className="block text-[10px] text-slate-400 uppercase tracking-wide">Admin</span>
                       <span className="font-semibold text-slate-900 tabular-nums">${formatMoney(row.admin)}</span>
@@ -575,9 +590,13 @@ function TopUpInsightsPageInner() {
                       <span className="block text-[10px] text-slate-400 uppercase tracking-wide">Key Manager</span>
                       <span className="font-medium text-slate-700 tabular-nums">${formatMoney(row.keyManager)}</span>
                     </div>
-                    <div className="text-right">
+                    <div>
                       <span className="block text-[10px] text-slate-400 uppercase tracking-wide">Acc. Manager</span>
                       <span className="font-medium text-slate-700 tabular-nums">${formatMoney(row.accountsManager)}</span>
+                    </div>
+                    <div className="text-right">
+                      <span className="block text-[10px] text-slate-400 uppercase tracking-wide">Support Exec.</span>
+                      <span className="font-medium text-slate-700 tabular-nums">${formatMoney(row.supportExecutive)}</span>
                     </div>
                   </div>
                 </article>
@@ -587,7 +606,7 @@ function TopUpInsightsPageInner() {
 
           {/* Desktop Table View (md+) */}
           <div className="hidden md:block overflow-x-auto">
-            <table className="w-full min-w-[900px] text-xs sm:text-sm">
+            <table className="w-full min-w-[1000px] text-xs sm:text-sm">
               <thead>
                 <tr className="bg-slate-50 border-b border-slate-200">
                   <th className="text-left px-3 sm:px-4 py-2.5 sm:py-3 font-semibold text-slate-700 whitespace-nowrap">Date</th>
@@ -596,6 +615,7 @@ function TopUpInsightsPageInner() {
                   <th className="text-right px-3 sm:px-4 py-2.5 sm:py-3 font-semibold text-slate-700 whitespace-nowrap">Topup By Admin</th>
                   <th className="text-right px-3 sm:px-4 py-2.5 sm:py-3 font-semibold text-slate-700 whitespace-nowrap">Topup By Key Manager</th>
                   <th className="text-right px-3 sm:px-4 py-2.5 sm:py-3 font-semibold text-slate-700 whitespace-nowrap">Topup By Account Manager</th>
+                  <th className="text-right px-3 sm:px-4 py-2.5 sm:py-3 font-semibold text-slate-700 whitespace-nowrap">Topup By Support Executives</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -610,6 +630,7 @@ function TopUpInsightsPageInner() {
                     <td className="px-3 sm:px-4 py-2.5 sm:py-3 text-right text-slate-700 tabular-nums whitespace-nowrap">${formatMoney(row.admin)}</td>
                     <td className="px-3 sm:px-4 py-2.5 sm:py-3 text-right text-slate-700 tabular-nums whitespace-nowrap">${formatMoney(row.keyManager)}</td>
                     <td className="px-3 sm:px-4 py-2.5 sm:py-3 text-right text-slate-700 tabular-nums whitespace-nowrap">${formatMoney(row.accountsManager)}</td>
+                    <td className="px-3 sm:px-4 py-2.5 sm:py-3 text-right text-slate-700 tabular-nums whitespace-nowrap">${formatMoney(row.supportExecutive)}</td>
                   </tr>
                 ))}
               </tbody>
@@ -621,6 +642,7 @@ function TopUpInsightsPageInner() {
                   <td className="px-3 sm:px-4 py-2.5 sm:py-3 text-right text-slate-800 tabular-nums whitespace-nowrap">${formatMoney(monthStats.admin?.amount || 0)}</td>
                   <td className="px-3 sm:px-4 py-2.5 sm:py-3 text-right text-slate-800 tabular-nums whitespace-nowrap">${formatMoney(monthStats.key_manager?.amount || 0)}</td>
                   <td className="px-3 sm:px-4 py-2.5 sm:py-3 text-right text-slate-800 tabular-nums whitespace-nowrap">${formatMoney(monthStats.accounts_manager?.amount || 0)}</td>
+                  <td className="px-3 sm:px-4 py-2.5 sm:py-3 text-right text-slate-800 tabular-nums whitespace-nowrap">${formatMoney(monthStats.support_executive?.amount || 0)}</td>
                 </tr>
               </tfoot>
             </table>
@@ -629,7 +651,42 @@ function TopUpInsightsPageInner() {
         <Pagination page={safeDatePage} totalPages={dateTotalPages} onPageChange={setDatePage} />
       </section>
 
-      {/* Transaction Summary */}
+      {/* ============================================================
+         3. Day-wise Topup Insights (with calendar day picker)
+         ============================================================ */}
+      <section className="space-y-3 sm:space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 className="text-lg font-semibold text-slate-800 flex items-center gap-2">
+            <CalendarDays size={18} className="text-slate-400" /> Day-wise Topup Insights
+          </h2>
+          <div className="flex items-center gap-2 shrink-0">
+            <CalendarDayPicker
+              value={selectedDay}
+              onChange={(d) => { setSelectedDay(d); setPage(1); }}
+              maxDate={todayStart}
+              label="Select date"
+              className="w-auto"
+            />
+          </div>
+        </div>
+        <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-2.5 sm:gap-4">
+          <StatCard label="Total Transactions" value={dayItems.length.toLocaleString()} accentColor={accent} />
+          <StatCard label="Total Amount (USD)" value={`$${formatMoney(dayAmount)}`} accentColor={accent} />
+          {ROLE_METRICS.map((m) => (
+            <StatCard
+              key={m.key}
+              label={m.label}
+              value={`$${formatMoney(dayStats[m.key]?.amount || 0)}`}
+              sub={`${dayStats[m.key]?.count || 0} transactions`}
+              accentColor={m.color}
+            />
+          ))}
+        </div>
+      </section>
+
+      {/* ============================================================
+         4. Transaction Summary (with records below)
+         ============================================================ */}
       <section className="space-y-3 sm:space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 className="text-lg font-semibold text-slate-800">Transaction Summary</h2>
