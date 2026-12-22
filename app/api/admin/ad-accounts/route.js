@@ -140,9 +140,29 @@ export async function GET(request) {
       }
     }
 
+    const assignedUids = [...new Set(allAccounts.map((acc) => acc.uid).filter(Boolean))];
+    const usersList = assignedUids.length
+      ? await db
+          .collection("users")
+          .find(
+            { uid: { $in: assignedUids } },
+            { projection: { uid: 1, displayName: 1, email: 1, customId: 1, groupName: 1, nicheId: 1 } }
+          )
+          .toArray()
+          .catch((userErr) => {
+            console.error("[admin/ad-accounts] User lookup failed, continuing without enriched user fields:", userErr.message);
+            return [];
+          })
+      : [];
+    const userByUid = {};
+    for (const u of usersList) {
+      if (u.uid) userByUid[u.uid] = u;
+    }
+
     adAccounts = adAccounts.map((acc) => {
       const meta = acc.metaAccountId ? metaByAccountId[acc.metaAccountId] : null;
       const stats = topUpMap[acc._id.toString()] || { thisMonth: 0, lastMonth: 0, lastTopupDate: null };
+      const assignedUser = acc.uid ? userByUid[acc.uid] || null : null;
       // Remaining Balance keeps its existing business meaning:
       // Meta spend_cap minus Meta amount_spent. null when Meta state is
       // missing (rendered as N/A, never confused with $0).
@@ -151,6 +171,10 @@ export async function GET(request) {
         : null;
       return {
         ...acc,
+        userDisplayName: assignedUser?.displayName || "",
+        userCustomId: assignedUser?.customId || "",
+        userGroupName: assignedUser?.groupName || "",
+        userNicheId: assignedUser?.nicheId || assignedUser?.customId || assignedUser?.groupName || "",
         metaSpendCap: meta?.spendCap ?? acc.spendCap ?? 0,
         metaBalance: meta?.balance ?? null,
         metaAmountSpent: meta?.amountSpent ?? null,

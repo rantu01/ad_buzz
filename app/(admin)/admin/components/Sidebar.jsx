@@ -151,7 +151,7 @@ const NAV_STRUCTURE = [
     icon: BarChart3,
     children: [
       { label: "Overview", href: "/admin/reports/overview", key: "reports", icon: BarChart3 },
-      { label: "Ad Accounts Overview", href: "/admin/ad-accounts", key: "ad-accounts", icon: Megaphone },
+      { label: "Ad Account Management", href: "/admin/ad-accounts", key: "ad-accounts", icon: Megaphone },
       { label: "Ad Accounts Summary", href: "/admin/ad-accounts/summary", key: "ad-accounts", icon: Layers },
       { label: "Topup Summary", href: "/admin/top-up-insights/summary", key: "top-up-insights", icon: TrendingUp },
       { label: "Topup Insights", href: "/admin/top-up-insights", key: "top-up-insights", icon: BarChart3 },
