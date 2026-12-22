@@ -2,7 +2,7 @@
 
 import { useEffect, useState, useCallback } from "react";
 import Swal from "sweetalert2";
-import { MessageSquare, Send, CheckCircle, XCircle, Clock, Settings, Phone, Bell, AlertTriangle } from "lucide-react";
+import { MessageSquare, Send, CheckCircle, XCircle, Clock, Settings, Phone, Bell, AlertTriangle, RefreshCw } from "lucide-react";
 import { formatDateTime } from "@/lib/dateFormat";
 
 export default function WhatsAppSettingsPage() {
@@ -11,6 +11,7 @@ export default function WhatsAppSettingsPage() {
   const [saving, setSaving] = useState(false);
   const [logs, setLogs] = useState([]);
   const [activeTab, setActiveTab] = useState("settings");
+  const [connectionTest, setConnectionTest] = useState(null);
 
   const loadSettings = useCallback(async () => {
     try { const res = await fetch("/api/admin/whatsapp"); const data = await res.json(); if (data.success) setSettings(data.settings); } finally { setLoading(false); }
@@ -33,9 +34,37 @@ export default function WhatsAppSettingsPage() {
     try {
       const res = await fetch("/api/admin/whatsapp", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
       const data = await res.json();
-      if (data.success) { await Swal.fire({ icon: "success", title: "Settings saved", timer: 1000, showConfirmButton: false }); loadSettings(); }
+      if (data.success) {
+        setConnectionTest(data.connectionTest || null);
+        await Swal.fire({ icon: "success", title: "Settings saved", timer: 1000, showConfirmButton: false });
+        loadSettings();
+      }
       else { await Swal.fire({ icon: "error", title: "Failed", text: data.message }); }
     } catch (err) { await Swal.fire({ icon: "error", title: "Error", text: err.message }); } finally { setSaving(false); }
+  };
+
+  const handleTestConnection = async () => {
+    if (!settings?.phoneNumberId || !settings?.hasAccessToken) {
+      await Swal.fire({ icon: "warning", title: "Missing Credentials", text: "Please configure Phone Number ID and Access Token first." });
+      return;
+    }
+    setSaving(true);
+    try {
+      const res = await fetch("/api/admin/whatsapp/connection", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+      });
+      const data = await res.json();
+      setConnectionTest(data);
+      if (!data.success) {
+        await Swal.fire({ icon: "error", title: "Connection Failed", text: data.message });
+      }
+    } catch (err) {
+      setConnectionTest({ success: false, message: err.message });
+      await Swal.fire({ icon: "error", title: "Error", text: err.message });
+    } finally {
+      setSaving(false);
+    }
   };
 
   const handleTestSend = async () => {
@@ -86,13 +115,36 @@ export default function WhatsAppSettingsPage() {
               <h3 className="text-sm font-semibold text-slate-700 flex items-center gap-2"><Phone size={16} /> API Configuration</h3>
               <div><label className="block text-sm font-medium text-slate-700 mb-1.5">Phone Number ID</label><input name="phoneNumberId" defaultValue={settings?.phoneNumberId || ""} placeholder="123456789012345" className="w-full border border-slate-200 rounded-lg px-3 py-2.5 text-sm bg-white" /></div>
               <div><label className="block text-sm font-medium text-slate-700 mb-1.5">Business Account ID (WABA ID)</label><input name="businessAccountId" defaultValue={settings?.businessAccountId || ""} placeholder="123456789012345" className="w-full border border-slate-200 rounded-lg px-3 py-2.5 text-sm bg-white" /></div>
-              <div><label className="block text-sm font-medium text-slate-700 mb-1.5">Access Token {settings?.hasAccessToken && <span className="ml-2 inline-flex items-center gap-1 text-xs text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded-full"><CheckCircle size={12} /> Configured</span>}</label><textarea name="accessToken" rows={2} placeholder="EAAx..." className="w-full border border-slate-200 rounded-lg px-3 py-2.5 text-sm bg-white font-mono" defaultValue="" /></div>
+              <div><label className="block text-sm font-medium text-slate-700 mb-1.5">Access Token {settings?.hasAccessToken && <span className="ml-2 inline-flex items-center gap-1 text-xs text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded-full"><CheckCircle size={12} /> Configured</span>}</label><textarea name="accessToken" rows={2} placeholder="EAAx..." className="w-full border border-slate-200 rounded-lg px-3 py-2.5 text-sm bg-white font-mono" defaultValue="" /><p className="text-xs text-slate-400 mt-1">Leave blank to keep the existing token.</p></div>
+              <div className="flex items-center gap-3">
+                <button type="button" onClick={handleTestConnection} disabled={saving || !settings?.phoneNumberId || !settings?.hasAccessToken} className="border border-slate-200 text-slate-700 rounded-lg px-4 py-2.5 text-sm font-medium hover:bg-slate-50 transition disabled:opacity-50 flex items-center gap-2">
+                  <RefreshCw size={16} className={saving ? "animate-spin" : ""} /> {saving ? "Testing..." : "Test Connection"}
+                </button>
+                <span className="text-xs text-slate-400">Validates Phone Number ID and Access Token with Meta</span>
+              </div>
             </div>
+            {connectionTest && (
+              <div className={`rounded-lg p-4 text-sm ${connectionTest.success ? "bg-emerald-50 text-emerald-800 border border-emerald-200" : "bg-red-50 text-red-800 border border-red-200"}`}>
+                <div className="flex items-center gap-2 font-medium mb-1">
+                  {connectionTest.success ? <CheckCircle size={16} /> : <XCircle size={16} />}
+                  {connectionTest.success ? "Connection Successful" : "Connection Failed"}
+                </div>
+                <p className="text-xs opacity-80">{connectionTest.message}</p>
+                {connectionTest.data && (
+                  <div className="mt-2 text-xs opacity-70">
+                    <p>Phone Number ID: {connectionTest.data.phoneNumberId}</p>
+                    {connectionTest.data.verifiedName && <p>Verified Name: {connectionTest.data.verifiedName}</p>}
+                    {connectionTest.data.displayPhoneNumber && <p>Display Phone: {connectionTest.data.displayPhoneNumber}</p>}
+                    {connectionTest.data.qualityRating && <p>Quality Rating: {connectionTest.data.qualityRating}</p>}
+                  </div>
+                )}
+              </div>
+            )}
             <hr className="border-slate-200" />
             <div className="space-y-4">
               <h3 className="text-sm font-semibold text-slate-700 flex items-center gap-2"><Bell size={16} /> Notification Triggers</h3>
               <label className="flex items-center gap-3 cursor-pointer"><input type="checkbox" name="notifyDeposit" defaultChecked={settings?.notifyOnDeposit ?? true} className="w-4 h-4 rounded border-slate-300 text-[#E05305]" /><span className="text-sm text-slate-700">Deposit Approved / Rejected</span></label>
-              <label className="flex items-center gap-3 cursor-pointer"><input type="checkbox" name="notifyFreeze" defaultChecked={settings?.notifyOnBalanceFreeze ?? true} className="w-4 h-4 rounded border-slate-300 text-[#E05305]" /><span className="text-sm text-slate-700">Account Frozen</span></label>
+              <label className="flex items-center gap-3 cursor-pointer"><input type="checkbox" name="notifyFreeze" defaultChecked={settings?.notifyOnBalanceFreeze ?? true} className="w-4 h-4 rounded border-slate-300 text-[#E05305]" /><span className="text-sm text-slate-700">Account Frozen / Restored</span></label>
             </div>
             <button type="submit" disabled={saving} className="bg-[#E05305] text-white rounded-lg px-6 py-2.5 text-sm font-medium hover:bg-[#c84a04] transition disabled:opacity-50">{saving ? "Saving..." : "Save Settings"}</button>
           </form>

@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { getWhatsAppSettings, updateWhatsAppSettings, getNotificationLogs } from "@/lib/whatsappSettingsModel";
+import { testWhatsAppConnection } from "@/lib/whatsappService";
 
 export async function GET() {
   try {
@@ -36,6 +37,13 @@ export async function PUT(request) {
     if (notifyOnBalanceFreeze !== undefined) updates.notifyOnBalanceFreeze = Boolean(notifyOnBalanceFreeze);
 
     const result = await updateWhatsAppSettings(updates);
+
+    // Test connection if credentials were provided (similar to Meta API)
+    let connectionTest = null;
+    if ((accessToken || phoneNumberId) && result?.phoneNumberId && result?.accessToken) {
+      connectionTest = await testWhatsAppConnection();
+    }
+
     const safe = result
       ? {
           enabled: result.enabled || false,
@@ -48,7 +56,7 @@ export async function PUT(request) {
         }
       : null;
 
-    return NextResponse.json({ success: true, settings: safe });
+    return NextResponse.json({ success: true, settings: safe, connectionTest });
   } catch (error) {
     return NextResponse.json({ success: false, message: error.message }, { status: 500 });
   }
