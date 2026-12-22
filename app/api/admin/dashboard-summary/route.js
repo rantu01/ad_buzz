@@ -63,6 +63,10 @@ export async function GET() {
     const lastMonthStart = new Date(now.getFullYear(), now.getMonth() - 1, 1);
     const rangeStart = new Date(now.getFullYear(), now.getMonth() - 11, 1);
 
+    // Today's date range (start of today to end of today)
+    const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    const todayEnd = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+
     const [
       totalClients,
       adAccountStatus,
@@ -108,7 +112,7 @@ export async function GET() {
         ])
         .toArray(),
 
-      // Boxes 6–12 — lifetime / current-month / last-month / by-role in one
+      // Boxes 6–13 — lifetime / current-month / last-month / today / by-role in one
       // pass over balanceLogs (single source of top-up truth).
       db
         .collection("balanceLogs")
@@ -140,6 +144,26 @@ export async function GET() {
                 {
                   $group: {
                     _id: null,
+                    amount: { $sum: AMOUNT_EXPR },
+                    count: { $sum: 1 },
+                  },
+                },
+              ],
+              today: [
+                { $match: { createdAt: { $gte: todayStart, $lt: todayEnd } } },
+                {
+                  $group: {
+                    _id: null,
+                    amount: { $sum: AMOUNT_EXPR },
+                    count: { $sum: 1 },
+                  },
+                },
+              ],
+              todayByRole: [
+                { $match: { createdAt: { $gte: todayStart, $lt: todayEnd } } },
+                {
+                  $group: {
+                    _id: "$metadata.performedByRole",
                     amount: { $sum: AMOUNT_EXPR },
                     count: { $sum: 1 },
                   },
@@ -270,6 +294,8 @@ export async function GET() {
     const currentMonthCount = facet.currentMonth?.length ? Number(facet.currentMonth[0].count || 0) : 0;
     const lastMonthTopUp = facet.lastMonth?.length ? Number(facet.lastMonth[0].amount || 0) : 0;
     const lastMonthCount = facet.lastMonth?.length ? Number(facet.lastMonth[0].count || 0) : 0;
+    const todayTopUp = facet.today?.length ? Number(facet.today[0].amount || 0) : 0;
+    const todayCount = facet.today?.length ? Number(facet.today[0].count || 0) : 0;
 
     const byRole = {
       client: { amount: 0, count: 0 },
@@ -288,6 +314,26 @@ export async function GET() {
     const pct = (amount) => (lifetimeAmount > 0 ? (Number(amount || 0) / lifetimeAmount) * 100 : 0);
     for (const key of Object.keys(byRole)) {
       byRole[key].pct = pct(byRole[key].amount);
+    }
+
+    // ---- Today's role breakdown ----
+    const todayByRole = {
+      client: { amount: 0, count: 0, pct: 0 },
+      admin: { amount: 0, count: 0, pct: 0 },
+      supportExecutive: { amount: 0, count: 0, pct: 0 },
+      keyManager: { amount: 0, count: 0, pct: 0 },
+      accountManager: { amount: 0, count: 0, pct: 0 },
+      other: { amount: 0, count: 0, pct: 0 },
+    };
+    for (const row of facet.todayByRole || []) {
+      const bucket = normalizeRole(row._id);
+      if (!todayByRole[bucket]) todayByRole[bucket] = { amount: 0, count: 0, pct: 0 };
+      todayByRole[bucket].amount += Number(row.amount || 0);
+      todayByRole[bucket].count += Number(row.count || 0);
+    }
+    const todayPct = (amount) => (todayTopUp > 0 ? (Number(amount || 0) / todayTopUp) * 100 : 0);
+    for (const key of Object.keys(todayByRole)) {
+      todayByRole[key].pct = todayPct(todayByRole[key].amount);
     }
 
     // ---- Rolling 12-month series (zero-filled) ----
@@ -365,6 +411,9 @@ export async function GET() {
         currentMonthTopUpCount: currentMonthCount,
         currentMonth: { year: now.getFullYear(), month: now.getMonth() + 1 },
         lastMonth: { year: lastMonthStart.getFullYear(), month: lastMonthStart.getMonth() + 1 },
+        todayTopUp,
+        todayTopUpCount: todayCount,
+        todayByRole,
         byRole,
         paymentMethodsCount: Number(paymentMethodsCount || 0),
         approvedDeposits,

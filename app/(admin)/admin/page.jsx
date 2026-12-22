@@ -571,6 +571,17 @@ export default function DashboardPage() {
 
   const s = data?.summary || null;
 
+  // Today's sell insights data
+  const todayTopUp = s?.todayTopUp || 0;
+  const todayCount = s?.todayTopUpCount || 0;
+  const todayByRole = s?.todayByRole || {
+    client: { amount: 0, count: 0, pct: 0 },
+    admin: { amount: 0, count: 0, pct: 0 },
+    keyManager: { amount: 0, count: 0, pct: 0 },
+    accountManager: { amount: 0, count: 0, pct: 0 },
+    supportExecutive: { amount: 0, count: 0, pct: 0 },
+  };
+
   const chartSeries = useMemo(() => {
     const monthly = data?.monthly || [];
     return monthly.map((m) => ({
@@ -776,6 +787,76 @@ export default function DashboardPage() {
             Retry
           </button>
         </div>
+      ) : null}
+
+      {/* Today Sell Insights Section */}
+      {canTopup && !isInitialLoading ? (
+        <section aria-label="Today's sell insights">
+          <SectionHeading
+            title="Today Sell Insights"
+            description="Real-time top-up performance for today by role"
+            badge="7 metrics"
+          />
+          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-7 gap-2.5 sm:gap-4 mb-4 sm:mb-6">
+            {/* Card 1: Today Total Topup */}
+            <SummaryCard
+              icon={ArrowUpCircle}
+              label="Today Total Topup"
+              value={`$${formatMoney(todayTopUp)}`}
+              sub={`${formatInt(todayCount)} transactions`}
+              accent={accent}
+              featured
+            />
+            {/* Card 2: Today Total Transaction */}
+            <SummaryCard
+              icon={Banknote}
+              label="Today Total Transaction"
+              value={formatInt(todayCount)}
+              sub="Total transactions today"
+              accent="#1D4ED8"
+            />
+            {/* Card 3: Topup By User (Client) */}
+            <SummaryCard
+              icon={User}
+              label="Topup By User"
+              value={`$${formatMoney(todayByRole.client?.amount || 0)}`}
+              sub={`${formatPct(todayByRole.client?.pct || 0)} of today's total`}
+              accent={primary}
+            />
+            {/* Card 4: Topup By Admin */}
+            <SummaryCard
+              icon={ShieldCheck}
+              label="Topup By Admin"
+              value={`$${formatMoney(todayByRole.admin?.amount || 0)}`}
+              sub={`${formatPct(todayByRole.admin?.pct || 0)} of today's total`}
+              accent={accent}
+            />
+            {/* Card 5: Topup By Key Manager */}
+            <SummaryCard
+              icon={KeyRound}
+              label="Topup By Key Manager"
+              value={`$${formatMoney(todayByRole.keyManager?.amount || 0)}`}
+              sub={`${formatPct(todayByRole.keyManager?.pct || 0)} of today's total`}
+              accent="#059669"
+            />
+            {/* Card 6: Topup By Account Manager */}
+            <SummaryCard
+              icon={Briefcase}
+              label="Topup By Account Manager"
+              value={`$${formatMoney(todayByRole.accountManager?.amount || 0)}`}
+              sub={`${formatPct(todayByRole.accountManager?.pct || 0)} of today's total`}
+              accent="#0E4373"
+            />
+            {/* Card 7: Topup By Support Executive */}
+            <SummaryCard
+              icon={LifeBuoy}
+              label="Topup By Support Executive"
+              value={`$${formatMoney(todayByRole.supportExecutive?.amount || 0)}`}
+              sub={`${formatPct(todayByRole.supportExecutive?.pct || 0)} of today's total`}
+              accent="#D97706"
+            />
+          </div>
+        </section>
       ) : null}
 
       {isInitialLoading ? (
