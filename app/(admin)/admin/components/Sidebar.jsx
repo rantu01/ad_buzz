@@ -208,14 +208,14 @@ const NAV_STRUCTURE = [
     always: true,
   },
   // Existing unlisted items are preserved after the requested order.
-  {
-    type: "link",
-    label: "Internal Chat",
-    href: "/admin/internal-chat",
-    key: "internal-chat",
-    icon: MessageSquare,
-    always: true,
-  },
+  // {
+  //   type: "link",
+  //   label: "Internal Chat",
+  //   href: "/admin/internal-chat",
+  //   key: "internal-chat",
+  //   icon: MessageSquare,
+  //   always: true,
+  // },
   {
     type: "link",
     label: "Profile",
