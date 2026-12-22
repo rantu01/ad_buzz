@@ -27,6 +27,7 @@ import {
   MessageCircle,
   ClipboardList,
   Layers,
+  Wallet,
 } from "lucide-react";
 import { useSettings } from "@/app/Component/Settings/SettingsProvider";
 import { useAuth } from "@/app/Component/Auth/AuthProvider";
@@ -71,6 +72,14 @@ const NAV_STRUCTURE = [
     href: "/admin/user-management",
     key: "user-management",
     icon: Users,
+  },
+  {
+    type: "link",
+    label: "Wallets",
+    href: "/admin/wallets",
+    key: "wallets",
+    icon: Wallet,
+    prefix: true,
   },
   {
     type: "group",
@@ -559,7 +568,7 @@ export default function DashboardSidebar({ open, onClose, isOverview = false }) 
   };
 
   const renderNavItem = (item) => {
-    const active = matchesPath(pathname, item.href, false);
+    const active = matchesPath(pathname, item.href, Boolean(item.prefix));
     const Icon = item.icon || LayoutGrid;
     return (
       <Link

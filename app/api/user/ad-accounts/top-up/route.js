@@ -5,11 +5,12 @@ import { updateSpendCap } from "@/lib/metaApiService";
 import { ROLE_LABELS } from "@/lib/permissions";
 import { requireCustomer } from "@/lib/apiAuth";
 import { createNotificationsForUids } from "@/lib/notificationModel";
-import { getStaffUids } from "@/lib/userModel";
+import { getStaffUids, getUserByUid } from "@/lib/userModel";
 import { emitToUser } from "@/lib/sseManager";
 import { emitMetaAccountEvent } from "@/lib/metaEvents";
 import { roundCurrency2 } from "@/lib/accountMath";
 import { withTopUpLock, findIdempotentTopUp, resolveLiveSpendCapDollars } from "@/lib/topUpGuard";
+import { isWalletFrozen, hasWalletPermission } from "@/lib/walletConstants";
 
 const DB_NAME = process.env.MONGODB_DB_NAME || "ad_buzz";
 
@@ -82,6 +83,20 @@ export async function POST(request) {
           return NextResponse.json({ success: false, message: "User not found" }, { status: 404 });
         }
         return NextResponse.json({ success: false, message: "Insufficient wallet balance" }, { status: 400 });
+      }
+
+      // Enforce wallet permissions
+      if (isWalletFrozen(user)) {
+        return NextResponse.json(
+          { success: false, message: "Your wallet is frozen. Please contact support.", code: "WALLET_FROZEN" },
+          { status: 403 }
+        );
+      }
+      if (!hasWalletPermission(user, "topUp")) {
+        return NextResponse.json(
+          { success: false, message: "Ad account top-up is currently disabled for your wallet. Please contact support.", code: "TOPUP_DISABLED" },
+          { status: 403 }
+        );
       }
 
       const previousWalletBalance = roundCurrency2(Number(user.availableBalance || 0));

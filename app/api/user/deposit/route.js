@@ -15,6 +15,7 @@ import {
   round2,
 } from "@/lib/currency";
 import { emitToChannel, emitToUser } from "@/lib/sseManager";
+import { isWalletFrozen, hasWalletPermission } from "@/lib/walletConstants";
 
 export async function POST(request) {
   try {
@@ -35,6 +36,21 @@ export async function POST(request) {
     } = body;
 
     const [user, settings] = await Promise.all([getUserByUid(uid), getSettings()]);
+
+    // Enforce wallet permissions
+    if (isWalletFrozen(user)) {
+      return NextResponse.json(
+        { success: false, message: "Your wallet is frozen. Please contact support.", code: "WALLET_FROZEN" },
+        { status: 403 }
+      );
+    }
+    if (!hasWalletPermission(user, "deposit")) {
+      return NextResponse.json(
+        { success: false, message: "Deposits are currently disabled for your wallet. Please contact support.", code: "DEPOSIT_DISABLED" },
+        { status: 403 }
+      );
+    }
+
     const isGlobal = isGlobalClient(user?.customerType);
 
     let deposit;

@@ -188,7 +188,7 @@ export default function ReportInsightsOverviewPage() {
 
   const roleRows = [
     { key: "client", label: "By Client", color: accent },
-    { key: "admin", label: "By Admin", color: primary },
+    { key: "supportExecutive", label: "Support Executives", color: "#8B5CF6" },
     { key: "keyManager", label: "By Key Manager", color: "#10B981" },
     { key: "accountManager", label: "By Account Manager", color: "#3B82F6" },
   ].map((row) => {

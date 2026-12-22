@@ -6,6 +6,8 @@ import {
   getUserRefunds,
 } from "@/lib/refundModel";
 import { notifyRefundClaim } from "@/lib/refundNotifications";
+import { getUserByUid } from "@/lib/userModel";
+import { isWalletFrozen, hasWalletPermission } from "@/lib/walletConstants";
 
 function authError(auth) {
   return NextResponse.json(
@@ -64,6 +66,21 @@ export async function POST(request) {
   try {
     const auth = await requireCustomer(request);
     if (!auth.ok) return authError(auth);
+
+    // Enforce wallet permissions
+    const user = await getUserByUid(auth.uid);
+    if (isWalletFrozen(user)) {
+      return NextResponse.json(
+        { success: false, message: "Your wallet is frozen. Please contact support.", code: "WALLET_FROZEN" },
+        { status: 403 }
+      );
+    }
+    if (!hasWalletPermission(user, "refund")) {
+      return NextResponse.json(
+        { success: false, message: "Refund requests are currently disabled for your wallet. Please contact support.", code: "REFUND_DISABLED" },
+        { status: 403 }
+      );
+    }
 
     const body = await request.json().catch(() => null);
     if (!body || typeof body !== "object") {
