@@ -6,6 +6,8 @@ import { useNotificationSound } from "@/app/Component/Notifications/useNotificat
 import { useAdmin } from "./AdminProvider";
 import { useAuth } from "@/app/Component/Auth/AuthProvider";
 import { authFetch } from "@/lib/authFetch";
+import { adminFetch } from "@/lib/adminFetch";
+import { hasSectionPermission } from "@/lib/permissions";
 
 // Persistent notification-log provider for staff/admin. Single source of
 // truth is the authenticated GET /api/notifications (MongoDB); the client never derives
@@ -33,9 +35,15 @@ const POLL_MS = 60000;
 const DROPDOWN_LIMIT = 20;
 
 export default function NotificationProvider({ children }) {
-  const { profile } = useAdmin();
+  const { profile, access } = useAdmin();
   const { user } = useAuth();
   const uid = profile?.uid || null;
+  const canViewTickets = hasSectionPermission(
+    profile?.role || "customer",
+    "support_tickets",
+    "read",
+    access?.permissions
+  );
 
   const [unread, setUnread] = useState(0);
   const [requestUnread, setRequestUnread] = useState(0);
@@ -126,16 +134,16 @@ export default function NotificationProvider({ children }) {
     } catch {
       refresh();
     }
-    if (opts.ticketDbId) {
+    if (opts.ticketDbId && canViewTickets) {
       try {
-        await fetch("/api/admin/support-tickets/read", {
+        await adminFetch("/api/admin/support-tickets/read", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ uid, ticketIds: [String(opts.ticketDbId)] }),
         });
       } catch { /* ticket badge reconciles via its own provider */ }
     }
-  }, [uid, user, refresh]);
+  }, [uid, user, refresh, canViewTickets]);
 
   const markAllRead = useCallback(async () => {
     if (!uid) return;
@@ -156,14 +164,16 @@ export default function NotificationProvider({ children }) {
     }
     // Bell "mark all" also clears ticket markers so the sidebar ticket
     // badge stays in sync with what was just marked seen.
-    try {
-      await fetch("/api/admin/support-tickets/read", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ uid, all: true }),
-      });
-    } catch { /* ticket badge reconciles via its own provider */ }
-  }, [uid, user, applyState, refresh]);
+    if (canViewTickets) {
+      try {
+        await adminFetch("/api/admin/support-tickets/read", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ uid, all: true }),
+        });
+      } catch { /* ticket badge reconciles via its own provider */ }
+    }
+  }, [uid, user, applyState, refresh, canViewTickets]);
 
   // Mark every log row for one referenced item as read.
   const markReadByRef = useCallback(async (refType, refId) => {

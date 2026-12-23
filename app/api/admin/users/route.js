@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
+import { requireAdminSection } from "@/lib/apiAuth";
 import clientPromise from "@/lib/mongodb";
-import { getUserByUid } from "@/lib/userModel";
 import { ROLES, ROLE_LABELS } from "@/lib/permissions";
+import { isV2Permissions } from "@/lib/rbacCatalog";
 import { getRoleByKey } from "@/lib/roleModel";
 import { deleteFirebaseAuthUser, updateFirebaseUserPassword } from "@/lib/firebaseAdmin";
 import { createBalanceLog } from "@/lib/balanceLog";
@@ -20,16 +21,49 @@ import {
 
 const ALLOWED_ROLES = [ROLES.ADMIN, ROLES.KEY_MANAGER, ROLES.ACCOUNTS_MANAGER];
 
+// Minimal projection for dropdown selectors (used by ad-accounts, payment-methods, etc.)
+const USER_SELECTOR_PROJECTION = { _id: 1, uid: 1, displayName: 1, email: 1, role: 1, customerType: 1 };
+
 function escapeRegExp(value) {
   return String(value).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
 export async function GET(request) {
   try {
-    await initializeIndexes();
     const searchParams = request ? new URL(request.url).searchParams : null;
+    const scope = searchParams?.get("scope");
+    const isOptionsScope = scope === "options";
+    const isCountOnly = searchParams?.get("countOnly") === "1";
+
+    // Determine required permission based on scope.
+    // scope=options: minimal user list for dropdowns — allowed for user_management_read
+    // OR ad_accounts_update (assign ad accounts) OR payment_methods_update (assign payment methods)
+    let auth;
+    if (isOptionsScope) {
+      auth = await requireAdminSection(request, "user_management", "read", "view user options");
+      if (!auth.ok) {
+        // Also allow ad_accounts_update or payment_methods_update for cross-section lookups
+        const altAuth = await requireAdminSection(request, "ad_accounts", "update", "assign ad accounts");
+        if (!altAuth.ok) {
+          const payAuth = await requireAdminSection(request, "payment_methods", "update", "assign payment methods");
+          if (!payAuth.ok) {
+            return NextResponse.json({ success: false, message: auth.message }, { status: auth.status });
+          }
+          auth = payAuth;
+        } else {
+          auth = altAuth;
+        }
+      }
+    } else {
+      auth = await requireAdminSection(request, "user_management", "read", "view users");
+      if (!auth.ok) {
+        return NextResponse.json({ success: false, message: auth.message }, { status: auth.status });
+      }
+    }
+
+    await initializeIndexes();
     // Lightweight count for dashboard cards (no document download).
-    if (searchParams && searchParams.get("countOnly") === "1") {
+    if (isCountOnly) {
       const client = await clientPromise;
       const db = client.db(process.env.MONGODB_DB_NAME || "ad_buzz");
       const total = await db.collection("users").countDocuments({});
@@ -50,6 +84,18 @@ export async function GET(request) {
         { displayName: { $regex: q, $options: "i" } },
         { uid: { $regex: q, $options: "i" } },
       ];
+    }
+
+    // scope=options returns minimal fields for selectors (no pagination).
+    if (isOptionsScope) {
+      const users = await db
+        .collection("users")
+        .find(filter)
+        .project(USER_SELECTOR_PROJECTION)
+        .sort({ displayName: 1 })
+        .limit(2000)
+        .toArray();
+      return NextResponse.json({ success: true, users });
     }
 
     // Paged shape when ?page=&limit= are given; legacy capped list otherwise.
@@ -119,26 +165,26 @@ export async function PATCH(request) {
       );
     }
 
-    if (!callerUid) {
+    const auth = await requireAdminSection(request, "user_management", "update", "update users", {
+      legacyUid: callerUid,
+    });
+    if (!auth.ok) {
       return NextResponse.json(
-        { success: false, message: "callerUid is required." },
-        { status: 400 }
+        { success: false, message: auth.message },
+        { status: auth.status }
       );
     }
 
-    const caller = await getUserByUid(callerUid);
-    if (!caller) {
-      return NextResponse.json(
-        { success: false, message: "Caller not found." },
-        { status: 403 }
-      );
-    }
-
-    const callerRole = caller.role || "customer";
-    const isAdmin = callerRole === ROLES.ADMIN;
+    const caller = auth.user;
+    const callerRole = auth.role || "customer";
+    const isAdmin = callerRole === ROLES.ADMIN || callerRole === ROLES.DIRECTOR;
+    // Legacy roles keep their historical role allow-list; roles saved from
+    // the section editor are governed by the explicit section action above.
+    const storedPermissions = auth.overrides?.[auth.role] || [];
+    const explicitV2 = isV2Permissions(storedPermissions);
     const isManager = ALLOWED_ROLES.includes(callerRole);
 
-    if (!isAdmin && !isManager) {
+    if (!isAdmin && !isManager && !explicitV2) {
       return NextResponse.json(
         { success: false, message: "You do not have permission to update users." },
         { status: 403 }
@@ -334,23 +380,20 @@ export async function DELETE(request) {
       );
     }
 
-    if (!callerUid) {
+    const auth = await requireAdminSection(request, "user_management", "delete", "delete users", {
+      legacyUid: callerUid,
+    });
+    if (!auth.ok) {
       return NextResponse.json(
-        { success: false, message: "callerUid is required." },
-        { status: 400 }
+        { success: false, message: auth.message },
+        { status: auth.status }
       );
     }
 
-    const caller = await getUserByUid(callerUid);
-    if (!caller) {
-      return NextResponse.json(
-        { success: false, message: "Caller not found." },
-        { status: 403 }
-      );
-    }
-
-    const callerRole = caller.role || "customer";
-    if (callerRole !== ROLES.ADMIN) {
+    const callerRole = auth.role || "customer";
+    const storedPermissions = auth.overrides?.[auth.role] || [];
+    const explicitV2 = isV2Permissions(storedPermissions);
+    if (!explicitV2 && callerRole !== ROLES.ADMIN && callerRole !== ROLES.DIRECTOR) {
       return NextResponse.json(
         { success: false, message: "Only admins can delete users." },
         { status: 403 }

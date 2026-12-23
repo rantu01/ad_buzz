@@ -1,7 +1,6 @@
 import { NextResponse } from "next/server";
 import { getMetaCredentials } from "@/lib/advertising/credentials";
-import { requireStaff } from "@/lib/advertising/http";
-import { PERMISSIONS } from "@/lib/permissions";
+import { requireAdmin } from "@/lib/apiAuth";
 import { verifyVideoProxySig } from "@/lib/videoProxyAuth";
 import { fetchWithTimeout } from "@/lib/httpUtil";
 
@@ -20,7 +19,11 @@ export async function GET(request) {
 
     const signedValid = verifyVideoProxySig(videoUrl, exp, sig, { scope: "admin" });
     if (!signedValid) {
-      const auth = await requireStaff(request, PERMISSIONS.VIEW_AD_INSIGHTS);
+      const auth = await requireAdmin(
+        request,
+        ["advertising_campaigns_read", "advertising_performance_read"],
+        "view advertising videos"
+      );
       if (!auth.ok) {
         return NextResponse.json({ error: auth.message || "Unauthorized" }, { status: auth.status || 401 });
       }

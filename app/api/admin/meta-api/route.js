@@ -1,8 +1,7 @@
 import { NextResponse } from "next/server";
 import { getMetaSettings, updateMetaSettings } from "@/lib/metaSettingsModel";
 import { testConnection } from "@/lib/metaApiService";
-import { requireAdmin } from "@/lib/apiAuth";
-import { PERMISSIONS } from "@/lib/permissions";
+import { requireAdminSection } from "@/lib/apiAuth";
 
 function authFailureResponse(auth) {
   return NextResponse.json(
@@ -13,11 +12,7 @@ function authFailureResponse(auth) {
 
 export async function GET(request) {
   try {
-    const auth = await requireAdmin(
-      request,
-      [PERMISSIONS.VIEW_META_API, PERMISSIONS.MANAGE_META_API],
-      "view Meta API settings"
-    );
+    const auth = await requireAdminSection(request, "meta_api", "read", "view Meta API settings");
     if (!auth.ok) return authFailureResponse(auth);
 
     const settings = await getMetaSettings();
@@ -37,7 +32,7 @@ export async function GET(request) {
 
 export async function PUT(request) {
   try {
-    const auth = await requireAdmin(request, PERMISSIONS.MANAGE_META_API, "update Meta API settings");
+    const auth = await requireAdminSection(request, "meta_api", "update", "update Meta API settings");
     if (!auth.ok) return authFailureResponse(auth);
 
     const body = await request.json();

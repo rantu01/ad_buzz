@@ -1,6 +1,5 @@
 import { NextResponse } from "next/server";
-import { requireAdmin } from "@/lib/apiAuth";
-import { PERMISSIONS } from "@/lib/permissions";
+import { requireAdminSection } from "@/lib/apiAuth";
 import {
   approveRefundClaim,
   deleteRefundProof,
@@ -35,9 +34,10 @@ export async function POST(request, { params }) {
   let savedProof = null;
   let approvalCommitted = false;
   try {
-    const auth = await requireAdmin(
+    const auth = await requireAdminSection(
       request,
-      PERMISSIONS.APPROVE_DEPOSITS,
+      "refund_verifications",
+      "update",
       "approve refund requests"
     );
     if (!auth.ok) {

@@ -4,6 +4,8 @@ import { HighlightedName, HighlightedGroupNo } from "@/app/Component/UserIdentit
 import { useEffect, useState, useRef } from "react";
 import Swal from "sweetalert2";
 import { useAdmin } from "../components/AdminProvider";
+import { adminJson } from "@/lib/adminFetch";
+import { hasSectionPermission } from "@/lib/permissions";
 import { Plus, X, Trash2, Edit3, Users, Check, Building2, Smartphone, Search, CreditCard } from "lucide-react";
 import Pagination from "@/app/Component/Pagination";
 
@@ -15,7 +17,25 @@ const CRYPTO_NETWORK_OPTIONS = ["BSC (BEP20)", "TRX Tron (TRC20)", "ETH Ethereum
 const CRYPTO_CURRENCY_OPTIONS = ["USDT"];
 
 export default function PaymentMethodsPage() {
-  const { profile } = useAdmin();
+  const { profile, access } = useAdmin();
+  const role = profile?.role || "customer";
+
+  // Page visibility: require payment_methods_read
+  if (!hasSectionPermission(role, "payment_methods", "read", access?.permissions)) {
+    return (
+      <div className="flex items-center justify-center h-[60vh]">
+        <div className="text-center">
+          <p className="text-lg font-semibold text-slate-700">Access Denied</p>
+          <p className="mt-2 text-sm text-slate-500">You do not have permission to view Payment Methods.</p>
+        </div>
+      </div>
+    );
+  }
+
+  const canCreate = hasSectionPermission(role, "payment_methods", "create", access?.permissions);
+  const canUpdate = hasSectionPermission(role, "payment_methods", "update", access?.permissions);
+  const canDelete = hasSectionPermission(role, "payment_methods", "delete", access?.permissions);
+
   const [methods, setMethods] = useState([]);
   const [users, setUsers] = useState(null); // lazy: fetched only when assigning
   const [usersLoading, setUsersLoading] = useState(false);
@@ -59,9 +79,8 @@ export default function PaymentMethodsPage() {
     setLoading(true);
     setLoadError("");
     try {
-      const promise = fetch("/api/admin/payment-methods", { cache: "no-store" }).then(async (res) => {
-        const data = await res.json();
-        if (!res.ok || !data.success) throw new Error(data.message || "Failed to load payment methods.");
+      const promise = adminJson("/api/admin/payment-methods", { cache: "no-store" }).then(async ({ ok, data }) => {
+        if (!ok || !data.success) throw new Error(data.message || "Failed to load payment methods.");
         return data;
       });
       inflightRef.current = promise;
@@ -83,9 +102,9 @@ export default function PaymentMethodsPage() {
     if (users !== null || usersLoading) return;
     setUsersLoading(true);
     try {
-      const usersRes = await fetch("/api/admin/users?limit=1000");
-      const usersData = await usersRes.json();
-      setUsers(usersData.success ? usersData.users || [] : null);
+      // Use scope=options for minimal user list (cross-section lookup allowed for payment_methods_update)
+      const { ok, data } = await adminJson("/api/admin/users?scope=options");
+      setUsers(ok && data.success ? data.users || [] : null);
     } catch (err) {
       console.error(err);
       setUsers(null);
@@ -155,13 +174,12 @@ export default function PaymentMethodsPage() {
       }
       const url = "/api/admin/payment-methods";
       const method = editing ? "PUT" : "POST";
-      const res = await fetch(url, {
+      const { ok, data } = await adminJson(url, {
         method,
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
       });
-      const data = await res.json();
-      if (!res.ok || !data.success) throw new Error(data.message || "Failed to save.");
+      if (!ok || !data.success) throw new Error(data.message || "Failed to save.");
       Swal.fire({ icon: "success", title: editing ? "Updated" : "Added", timer: 1500, showConfirmButton: false });
       setShowAddModal(false);
       resetForm();
@@ -196,9 +214,8 @@ export default function PaymentMethodsPage() {
     });
     if (!result.isConfirmed) return;
     try {
-      const res = await fetch(`/api/admin/payment-methods?id=${id}`, { method: "DELETE" });
-      const data = await res.json();
-      if (!res.ok || !data.success) throw new Error(data.message || "Failed to delete.");
+      const { ok, data } = await adminJson(`/api/admin/payment-methods?id=${id}`, { method: "DELETE" });
+      if (!ok || !data.success) throw new Error(data.message || "Failed to delete.");
       Swal.fire({ icon: "success", title: "Removed", timer: 1500, showConfirmButton: false });
       setMethods((prev) => prev.filter((m) => String(m._id) !== String(id)));
     } catch (err) {
@@ -252,9 +269,8 @@ export default function PaymentMethodsPage() {
     // The list intentionally omits potentially large logos. Load the full
     // document only for the method the admin chose to edit.
     try {
-      const res = await fetch(`/api/admin/payment-methods?id=${encodeURIComponent(method._id)}`);
-      const data = await res.json();
-      if (!res.ok || !data.success) throw new Error(data.message || "Failed to load payment method.");
+      const { ok, data } = await adminJson(`/api/admin/payment-methods?id=${encodeURIComponent(method._id)}`);
+      if (!ok || !data.success) throw new Error(data.message || "Failed to load payment method.");
       const fullMethod = data.method;
       const logo = fullMethod.type === "mobile-banking" ? fullMethod.walletLogo : fullMethod.type === "crypto-wallet" ? fullMethod.walletLogo : fullMethod.logo;
       setLogoPreview(logo || null);
@@ -295,13 +311,12 @@ export default function PaymentMethodsPage() {
 
   async function handleAssign(methodId, uids) {
     try {
-      const res = await fetch("/api/admin/payment-methods/assign", {
+      const { ok, data } = await adminJson("/api/admin/payment-methods/assign", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ methodId, uids }),
       });
-      const data = await res.json();
-      if (!res.ok || !data.success) throw new Error(data.message || "Failed to assign.");
+      if (!ok || !data.success) throw new Error(data.message || "Failed to assign.");
       Swal.fire({ icon: "success", title: "Assigned", timer: 1500, showConfirmButton: false });
       setShowAssignModal(null);
       // Patch the assigned row's count in place (no user re-download).
@@ -331,11 +346,13 @@ export default function PaymentMethodsPage() {
           <h1 className="text-2xl font-semibold">Payment Gateways</h1>
           <p className="text-sm text-slate-500 mt-0.5">{methods.length} total methods</p>
         </div>
-        <button onClick={() => { resetForm(); setShowAddModal(true); }}
-          className="flex items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition-opacity hover:opacity-90"
-          style={{ backgroundColor: activeColor }}>
-          <Plus className="h-4 w-4" /> Add Payment Method
-        </button>
+        {canCreate && (
+          <button onClick={() => { resetForm(); setShowAddModal(true); }}
+            className="flex items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition-opacity hover:opacity-90"
+            style={{ backgroundColor: activeColor }}>
+            <Plus className="h-4 w-4" /> Add Payment Method
+          </button>
+        )}
       </div>
 
       {loading ? (
@@ -359,7 +376,7 @@ export default function PaymentMethodsPage() {
                 <Building2 size={20} /> Bank Accounts
               </h2>
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-                {paginatedBankMethods.map((method) => renderCard(method, openEdit, openAssign, handleDelete))}
+                {paginatedBankMethods.map((method) => renderCard(method, openEdit, openAssign, handleDelete, canUpdate, canDelete))}
               </div>
             </div>
           )}
@@ -370,7 +387,7 @@ export default function PaymentMethodsPage() {
                 <Smartphone size={20} /> Mobile Banking
               </h2>
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-                {paginatedMobileMethods.map((method) => renderCard(method, openEdit, openAssign, handleDelete))}
+                {paginatedMobileMethods.map((method) => renderCard(method, openEdit, openAssign, handleDelete, canUpdate, canDelete))}
               </div>
             </div>
           )}
@@ -380,11 +397,13 @@ export default function PaymentMethodsPage() {
         <div className="rounded-2xl border border-slate-200 bg-white p-12 shadow-sm text-center">
           <p className="text-lg font-semibold text-slate-700">No payment methods yet</p>
           <p className="mt-1 text-sm text-slate-500">Create payment methods and assign them to users</p>
-          <button onClick={() => { resetForm(); setShowAddModal(true); }}
-            className="mt-5 inline-flex items-center gap-2 rounded-xl px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition-opacity hover:opacity-90"
-            style={{ backgroundColor: activeColor }}>
-            <Plus className="h-4 w-4" /> Add Your First Method
-          </button>
+          {canCreate && (
+            <button onClick={() => { resetForm(); setShowAddModal(true); }}
+              className="mt-5 inline-flex items-center gap-2 rounded-xl px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition-opacity hover:opacity-90"
+              style={{ backgroundColor: activeColor }}>
+              <Plus className="h-4 w-4" /> Add Your First Method
+            </button>
+          )}
         </div>
       )}
 
@@ -552,7 +571,7 @@ export default function PaymentMethodsPage() {
   );
 }
 
-function renderCard(method, openEdit, openAssign, handleDelete) {
+function renderCard(method, openEdit, openAssign, handleDelete, canUpdate, canDelete) {
   const isMobile = method.type === "mobile-banking";
   const isCrypto = method.type === "crypto-wallet";
   const logo = isMobile ? method.walletLogo : isCrypto ? method.walletLogo : method.logo;
@@ -575,15 +594,21 @@ function renderCard(method, openEdit, openAssign, handleDelete) {
           <p className="text-xs text-slate-500">{method.shortCode || ""}</p>
         </div>
         <div className="flex gap-1">
-          <button onClick={() => openEdit(method)} className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700">
-            <Edit3 className="h-4 w-4" />
-          </button>
-          <button onClick={() => openAssign(method)} className="rounded-lg p-1.5 text-slate-400 hover:bg-blue-50 hover:text-blue-600">
-            <Users className="h-4 w-4" />
-          </button>
-          <button onClick={() => handleDelete(method._id)} className="rounded-lg p-1.5 text-slate-400 hover:bg-red-50 hover:text-red-500">
-            <Trash2 className="h-4 w-4" />
-          </button>
+          {canUpdate && (
+            <button onClick={() => openEdit(method)} className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700" title="Edit">
+              <Edit3 className="h-4 w-4" />
+            </button>
+          )}
+          {canUpdate && (
+            <button onClick={() => openAssign(method)} className="rounded-lg p-1.5 text-slate-400 hover:bg-blue-50 hover:text-blue-600" title="Assign">
+              <Users className="h-4 w-4" />
+            </button>
+          )}
+          {canDelete && (
+            <button onClick={() => handleDelete(method._id)} className="rounded-lg p-1.5 text-slate-400 hover:bg-red-50 hover:text-red-500" title="Delete">
+              <Trash2 className="h-4 w-4" />
+            </button>
+          )}
         </div>
       </div>
       <div className="space-y-2.5 border-t border-slate-100 pt-4">

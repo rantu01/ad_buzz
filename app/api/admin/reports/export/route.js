@@ -1,9 +1,14 @@
 import { NextResponse } from "next/server";
+import { requireAdminSection } from "@/lib/apiAuth";
 import { getFinancialReport, getUserActivityReport, getAdSpendReport, generateCSV, generatePDFHtml } from "@/lib/reportService";
 import { formatDate } from "@/lib/dateFormat";
 
 export async function GET(request) {
   try {
+    const auth = await requireAdminSection(request, "reports", "read", "export reports");
+    if (!auth.ok) {
+      return NextResponse.json({ success: false, message: auth.message }, { status: auth.status });
+    }
     const { searchParams } = new URL(request.url);
     const type = searchParams.get("type") || "financial";
     const format = searchParams.get("format") || "csv";

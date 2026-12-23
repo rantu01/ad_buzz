@@ -1,13 +1,12 @@
 import { NextResponse } from "next/server";
 import { ObjectId } from "mongodb";
-import { getAuthenticatedUser, requireAdmin } from "@/lib/apiAuth";
+import { requireAdminSection } from "@/lib/apiAuth";
 import {
   getAllPlatforms,
   getPlatformsCollection,
   savePlatformLogo,
   deletePlatformLogo,
 } from "@/lib/platformModel";
-import { hasPermission, isStaffRole, PERMISSIONS } from "@/lib/permissions";
 
 function unauthorized(auth) {
   return NextResponse.json({ success: false, message: auth.message }, { status: auth.status });
@@ -51,22 +50,6 @@ function hasUploadedFile(value) {
   return value && typeof value !== "string" && typeof value.arrayBuffer === "function";
 }
 
-async function requirePlatformRead(request) {
-  const auth = await getAuthenticatedUser(request);
-  if (!auth.ok) return auth;
-  if (!isStaffRole(auth.role)) {
-    return { ok: false, status: 403, message: "Admin access required." };
-  }
-  if (auth.role !== "admin" && auth.role !== "director") {
-    const canView = hasPermission(auth.role, PERMISSIONS.VIEW_AD_ACCOUNT_REQUESTS, auth.overrides);
-    const canManage = hasPermission(auth.role, PERMISSIONS.MANAGE_AD_ACCOUNT_REQUESTS, auth.overrides);
-    if (!canView && !canManage) {
-      return { ok: false, status: 403, message: "You do not have permission to manage platforms." };
-    }
-  }
-  return auth;
-}
-
 function normalizedStatus(value) {
   const status = String(value || "active").trim().toLowerCase();
   return ["active", "inactive"].includes(status) ? status : null;
@@ -80,11 +63,35 @@ function platformIdFilter(id) {
   return { _id: ObjectId.isValid(id) ? new ObjectId(id) : id };
 }
 
+// Minimal projection for dropdown selectors (used by ad-account-requests, etc.)
+const PLATFORM_SELECTOR_PROJECTION = { platformId: 1, platformName: 1, status: 1 };
+
 export async function GET(request) {
   try {
-    const auth = await requirePlatformRead(request);
-    if (!auth.ok) return unauthorized(auth);
-    return NextResponse.json({ success: true, platforms: await getAllPlatforms() });
+    const searchParams = request ? new URL(request.url).searchParams : null;
+    const isLookup = searchParams?.get("lookup") === "1";
+
+    // lookup=1 returns minimal fields for selectors — allowed for platforms_read
+    // OR ad_account_requests_read (cross-section lookup from ad account requests page)
+    let auth;
+    if (isLookup) {
+      auth = await requireAdminSection(request, "platforms", "read", "view platforms");
+      if (!auth.ok) {
+        const altAuth = await requireAdminSection(request, "ad_account_requests", "read", "view ad account requests");
+        if (!altAuth.ok) {
+          return NextResponse.json({ success: false, message: auth.message }, { status: auth.status });
+        }
+        auth = altAuth;
+      }
+    } else {
+      auth = await requireAdminSection(request, "platforms", "read", "view platforms");
+      if (!auth.ok) return unauthorized(auth);
+    }
+
+    const collection = await getPlatformsCollection();
+    const projection = isLookup ? PLATFORM_SELECTOR_PROJECTION : {};
+    const platforms = await collection.find({}).project(projection).sort({ platformName: 1 }).toArray();
+    return NextResponse.json({ success: true, platforms });
   } catch (error) {
     return NextResponse.json({ success: false, message: error.message || "Failed to load platforms." }, { status: 500 });
   }
@@ -92,7 +99,7 @@ export async function GET(request) {
 
 export async function POST(request) {
   try {
-    const auth = await requireAdmin(request, PERMISSIONS.MANAGE_AD_ACCOUNT_REQUESTS);
+    const auth = await requireAdminSection(request, "platforms", "create", "create platforms");
     if (!auth.ok) return unauthorized(auth);
     const { name, status, file } = await readPlatformPayload(request);
     if (!name || name.length > 120 || !normalizedStatus(status)) {
@@ -138,7 +145,7 @@ export async function POST(request) {
 
 export async function PUT(request) {
   try {
-    const auth = await requireAdmin(request, PERMISSIONS.MANAGE_AD_ACCOUNT_REQUESTS);
+    const auth = await requireAdminSection(request, "platforms", "update", "update platforms");
     if (!auth.ok) return unauthorized(auth);
     const { id, name, status, removeLogo, file } = await readPlatformPayload(request);
     if (!id || !name || name.length > 120 || !status) {
@@ -188,7 +195,7 @@ export async function PUT(request) {
 
 export async function DELETE(request) {
   try {
-    const auth = await requireAdmin(request, PERMISSIONS.MANAGE_AD_ACCOUNT_REQUESTS);
+    const auth = await requireAdminSection(request, "platforms", "delete", "delete platforms");
     if (!auth.ok) return unauthorized(auth);
     const id = new URL(request.url).searchParams.get("id") || "";
     if (!id) {

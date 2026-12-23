@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { requireAdminSection } from "@/lib/apiAuth";
 import clientPromise from "@/lib/mongodb";
 import { ObjectId } from "mongodb";
 import { initializeIndexes } from "@/lib/indexes";
@@ -40,6 +41,10 @@ const INSIGHT_LIST_PROJECTION = {
 
 export async function GET(request) {
   try {
+    const auth = await requireAdminSection(request, "top_up_insights", "read", "view top-up insights");
+    if (!auth.ok) {
+      return NextResponse.json({ success: false, message: auth.message }, { status: auth.status });
+    }
     const { searchParams } = new URL(request.url);
     const uid = searchParams.get("uid") || "all";
     const from = searchParams.get("from");

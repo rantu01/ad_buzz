@@ -1,5 +1,5 @@
-import { requireStaff, authFailure, handleError, readParams, dateInput, ok, fail } from "@/lib/advertising/http";
-import { PERMISSIONS } from "@/lib/permissions";
+import { authFailure, handleError, readParams, dateInput, ok, fail } from "@/lib/advertising/http";
+import { requireAdminSection } from "@/lib/apiAuth";
 import { getPerformanceBreakdowns } from "@/lib/advertising/service";
 
 export const dynamic = "force-dynamic";
@@ -8,7 +8,7 @@ export const dynamic = "force-dynamic";
 // performance endpoint so KPIs and the trend chart can render first.
 export async function GET(request) {
   try {
-    const auth = await requireStaff(request, PERMISSIONS.VIEW_AD_INSIGHTS);
+    const auth = await requireAdminSection(request, "advertising_performance", "read", "view advertising performance");
     if (!auth.ok) return authFailure(auth);
     const params = readParams(request);
     const data = await getPerformanceBreakdowns({

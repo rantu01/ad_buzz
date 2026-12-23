@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { requireAdminSection } from "@/lib/apiAuth";
 import {
   getAllPaymentMethods,
   getPaymentMethodById,
@@ -19,6 +20,10 @@ function invalidateMethodsCache() {
 
 export async function GET(request) {
   try {
+    const auth = await requireAdminSection(request, "payment_methods", "read", "view payment methods");
+    if (!auth.ok) {
+      return NextResponse.json({ success: false, message: auth.message }, { status: auth.status });
+    }
     const id = new URL(request.url).searchParams.get("id");
     if (id) {
       const method = await getPaymentMethodById(id);
@@ -53,6 +58,10 @@ export async function GET(request) {
 
 export async function POST(request) {
   try {
+    const auth = await requireAdminSection(request, "payment_methods", "create", "create payment methods");
+    if (!auth.ok) {
+      return NextResponse.json({ success: false, message: auth.message }, { status: auth.status });
+    }
     const body = await request.json();
     const { type } = body;
 
@@ -92,6 +101,10 @@ export async function POST(request) {
 
 export async function PUT(request) {
   try {
+    const auth = await requireAdminSection(request, "payment_methods", "update", "update payment methods");
+    if (!auth.ok) {
+      return NextResponse.json({ success: false, message: auth.message }, { status: auth.status });
+    }
     const body = await request.json();
     const { id, ...updates } = body;
 
@@ -126,6 +139,10 @@ export async function PUT(request) {
 
 export async function DELETE(request) {
   try {
+    const auth = await requireAdminSection(request, "payment_methods", "delete", "delete payment methods");
+    if (!auth.ok) {
+      return NextResponse.json({ success: false, message: auth.message }, { status: auth.status });
+    }
     const { searchParams } = new URL(request.url);
     const id = searchParams.get("id");
 

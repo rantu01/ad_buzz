@@ -1,8 +1,13 @@
 import { NextResponse } from "next/server";
+import { requireAdminSection } from "@/lib/apiAuth";
 import { assignPaymentMethodToUsers } from "@/lib/paymentMethodModel";
 
 export async function POST(request) {
   try {
+    const auth = await requireAdminSection(request, "payment_methods", "update", "assign payment methods");
+    if (!auth.ok) {
+      return NextResponse.json({ success: false, message: auth.message }, { status: auth.status });
+    }
     const body = await request.json();
     const { methodId, uids } = body;
 

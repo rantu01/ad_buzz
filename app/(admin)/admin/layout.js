@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { useRouter, usePathname } from "next/navigation";
 import { ShieldAlert } from "lucide-react";
 import { useAuth } from "@/app/Component/Auth/AuthProvider";
-import { isStaffRole, canAccessAdminPath, getAdminRouteKey } from "@/lib/permissions";
+import { isStaffRole, canAccessAdminPath } from "@/lib/permissions";
 import { useLoginSession } from "@/app/Component/Hooks/useLoginSession";
 import AdminProvider, { useAdmin } from "./components/AdminProvider";
 import TicketAlertProvider from "./components/TicketAlertProvider";
@@ -66,13 +66,8 @@ function DashboardLayoutInner({ children }) {
   if (!profile || !isStaffRole(profile.role)) return null;
 
   // Per-route RBAC enforcement: block direct URL access to any admin page
-  // the current role is not permitted to see. Unmapped paths and the
-  // overview (/admin) remain accessible to all staff.
-  const routeKey = getAdminRouteKey(pathname);
-  const allowed =
-    !routeKey || routeKey === "overview"
-      ? true
-      : canAccessAdminPath(profile.role, pathname, access?.permissions);
+  // the current role is not permitted to see (including the overview).
+  const allowed = canAccessAdminPath(profile.role, pathname, access?.permissions);
 
   const isOverview = pathname === "/admin" || pathname === "/admin/";
 

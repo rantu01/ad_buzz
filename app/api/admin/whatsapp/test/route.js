@@ -1,8 +1,13 @@
 import { NextResponse } from "next/server";
+import { requireAdminSection } from "@/lib/apiAuth";
 import { sendWhatsAppMessage } from "@/lib/whatsappService";
 
 export async function POST(request) {
   try {
+    const auth = await requireAdminSection(request, "whatsapp", "create", "send WhatsApp test messages");
+    if (!auth.ok) {
+      return NextResponse.json({ success: false, message: auth.message }, { status: auth.status });
+    }
     const body = await request.json();
     const { phone, message } = body;
 

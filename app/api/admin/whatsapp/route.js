@@ -1,9 +1,14 @@
 import { NextResponse } from "next/server";
+import { requireAdminSection } from "@/lib/apiAuth";
 import { getWhatsAppSettings, updateWhatsAppSettings, getNotificationLogs } from "@/lib/whatsappSettingsModel";
 import { testWhatsAppConnection } from "@/lib/whatsappService";
 
-export async function GET() {
+export async function GET(request) {
   try {
+    const auth = await requireAdminSection(request, "whatsapp", "read", "view WhatsApp settings");
+    if (!auth.ok) {
+      return NextResponse.json({ success: false, message: auth.message }, { status: auth.status });
+    }
     const settings = await getWhatsAppSettings();
     const safe = settings
       ? {
@@ -25,6 +30,10 @@ export async function GET() {
 
 export async function PUT(request) {
   try {
+    const auth = await requireAdminSection(request, "whatsapp", "update", "update WhatsApp settings");
+    if (!auth.ok) {
+      return NextResponse.json({ success: false, message: auth.message }, { status: auth.status });
+    }
     const body = await request.json();
     const { enabled, phoneNumberId, businessAccountId, accessToken, notifyOnDeposit, notifyOnBalanceFreeze } = body;
 

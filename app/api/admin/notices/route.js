@@ -1,6 +1,5 @@
 import { NextResponse } from "next/server";
-import { requireAdmin } from "@/lib/apiAuth";
-import { PERMISSIONS } from "@/lib/permissions";
+import { requireAdminSection } from "@/lib/apiAuth";
 import { validateNoticeInput } from "@/lib/noticeConstants";
 import {
   createNotice,
@@ -26,7 +25,7 @@ function serverError(error, fallback) {
 
 export async function GET(request) {
   try {
-    const auth = await requireAdmin(request, PERMISSIONS.VIEW_NOTICES);
+    const auth = await requireAdminSection(request, "notices", "read", "view notices");
     if (!auth.ok) return unauth(auth);
 
     const { searchParams } = new URL(request.url);
@@ -61,7 +60,7 @@ export async function GET(request) {
 
 export async function POST(request) {
   try {
-    const auth = await requireAdmin(request, PERMISSIONS.MANAGE_NOTICES);
+    const auth = await requireAdminSection(request, "notices", "create", "create notices");
     if (!auth.ok) return unauth(auth);
 
     const body = await request.json().catch(() => ({}));

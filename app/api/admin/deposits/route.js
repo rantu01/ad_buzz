@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { requireAdminSection } from "@/lib/apiAuth";
 import { getAllDeposits, updateDepositStatus, getDepositById, getPendingDepositState } from "@/lib/depositModel";
 import { creditUserBalance, getUserByUid, getStaffUids } from "@/lib/userModel";
 import { createBalanceLog } from "@/lib/balanceLog";
@@ -19,6 +20,10 @@ import {
 
 export async function GET(request) {
   try {
+    const auth = await requireAdminSection(request, "deposits", "read", "view deposits");
+    if (!auth.ok) {
+      return NextResponse.json({ success: false, message: auth.message }, { status: auth.status });
+    }
     const { searchParams } = new URL(request.url);
     const status = searchParams.get("status");
     const page = searchParams.get("page");
@@ -57,6 +62,10 @@ export async function GET(request) {
 
 export async function PATCH(request) {
   try {
+    const auth = await requireAdminSection(request, "deposits", "update", "verify deposits");
+    if (!auth.ok) {
+      return NextResponse.json({ success: false, message: auth.message }, { status: auth.status });
+    }
     const body = await request.json();
     const { depositId, status, approverUid, approverRole, approverEmail, rejectionReason, rejectionFile } = body;
 

@@ -2,7 +2,8 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import useSSE from "@/app/Component/Hooks/useSSE";
-import { hasPermission } from "@/lib/permissions";
+import { hasSectionPermission } from "@/lib/permissions";
+import { adminFetch } from "@/lib/adminFetch";
 import { useAdmin } from "./AdminProvider";
 
 // Single source of truth for the badge is the server (`supportTicketReads`
@@ -37,9 +38,7 @@ export default function TicketAlertProvider({ children }) {
   const { profile, access } = useAdmin();
   const role = profile?.role || "customer";
   const uid = profile?.uid || null;
-  const canView =
-    hasPermission(role, "view_tickets", access?.permissions) ||
-    hasPermission(role, "manage_tickets", access?.permissions);
+  const canView = hasSectionPermission(role, "support_tickets", "read", access?.permissions);
 
   const [unread, setUnread] = useState(0);
   const [items, setItems] = useState([]);
@@ -62,9 +61,9 @@ export default function TicketAlertProvider({ children }) {
 
   // Authoritative refresh: badge = server-computed unread for this admin.
   const refresh = useCallback(async () => {
-    if (!uid) return;
+    if (!uid || !canView) return;
     try {
-      const res = await fetch(
+      const res = await adminFetch(
         `/api/admin/support-tickets/count?uid=${encodeURIComponent(uid)}`,
         { cache: "no-store" }
       );
@@ -73,7 +72,7 @@ export default function TicketAlertProvider({ children }) {
     } catch {
       // Keep last known values; the next event/poll/focus retries.
     }
-  }, [uid, applyState]);
+  }, [uid, canView, applyState]);
 
   // Initial load + safety-net polling (SSE is the primary live feed;
   // polling + focus-refresh cover dropped streams).
@@ -108,11 +107,11 @@ export default function TicketAlertProvider({ children }) {
   // Mark every currently-unresolved ticket as seen by this admin.
   // Clears the badge instantly, then reconciles with the server response.
   const markAllRead = useCallback(async () => {
-    if (!uid) return;
+    if (!uid || !canView) return;
     setUnread(0);
     setItems([]);
     try {
-      const res = await fetch("/api/admin/support-tickets/read", {
+      const res = await adminFetch("/api/admin/support-tickets/read", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ uid, all: true }),
@@ -121,18 +120,18 @@ export default function TicketAlertProvider({ children }) {
     } catch {
       refresh();
     }
-  }, [uid, applyState, refresh]);
+  }, [uid, canView, applyState, refresh]);
 
   // Mark one ticket as seen by this admin (opening it from the bell or
   // the list). Other admins are unaffected. The item disappears instantly;
   // the count itself always comes from the server response (never decremented
   // locally, so double-invokes or concurrent events cannot drift it).
   const markRead = useCallback(async (ticketDbId) => {
-    if (!uid || !ticketDbId) return;
+    if (!uid || !ticketDbId || !canView) return;
     const id = String(ticketDbId);
     setItems((prev) => prev.filter((n) => String(n._id) !== id));
     try {
-      const res = await fetch("/api/admin/support-tickets/read", {
+      const res = await adminFetch("/api/admin/support-tickets/read", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ uid, ticketIds: [id] }),
@@ -141,7 +140,7 @@ export default function TicketAlertProvider({ children }) {
     } catch {
       refresh();
     }
-  }, [uid, applyState, refresh]);
+  }, [uid, canView, applyState, refresh]);
 
   // Memoized: identical values, but consumers only re-render when a badge
   // field actually changes instead of on every provider re-render.

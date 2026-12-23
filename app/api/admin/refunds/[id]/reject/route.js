@@ -1,6 +1,5 @@
 import { NextResponse } from "next/server";
-import { requireAdmin } from "@/lib/apiAuth";
-import { PERMISSIONS } from "@/lib/permissions";
+import { requireAdminSection } from "@/lib/apiAuth";
 import { rejectRefundClaim } from "@/lib/refundModel";
 import { notifyRefundDecision } from "@/lib/refundNotifications";
 
@@ -21,9 +20,10 @@ function errorResponse(error, fallbackMessage) {
 
 export async function POST(request, { params }) {
   try {
-    const auth = await requireAdmin(
+    const auth = await requireAdminSection(
       request,
-      PERMISSIONS.REJECT_DEPOSITS,
+      "refund_verifications",
+      "update",
       "reject refund requests"
     );
     if (!auth.ok) {

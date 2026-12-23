@@ -24,6 +24,7 @@ import {
   YAxis,
 } from "recharts";
 import { useSettings } from "@/app/Component/Settings/SettingsProvider";
+import { adminFetch } from "@/lib/adminFetch";
 import { formatDateTime, formatMonthYear } from "@/lib/dateFormat";
 
 function formatMonthName(month, year) {
@@ -134,7 +135,7 @@ export default function TopUpSummaryPage() {
   const insightsQuery = useQuery({
     queryKey: ["admin", "top-up-insights", "summary", "monthly", months],
     queryFn: async () => {
-      const res = await fetch(
+      const res = await adminFetch(
         `/api/admin/top-up-insights?uid=all&breakdown=monthly&months=${months}`,
         { cache: "no-store" }
       );
@@ -153,7 +154,7 @@ export default function TopUpSummaryPage() {
   const summaryQuery = useQuery({
     queryKey: ["admin", "dashboard-summary", "top-up-summary"],
     queryFn: async () => {
-      const res = await fetch("/api/admin/dashboard-summary", { cache: "no-store" });
+      const res = await adminFetch("/api/admin/dashboard-summary", { cache: "no-store" });
       const data = await res.json().catch(() => ({}));
       if (!res.ok || !data.success) {
         throw new Error(data.message || "Failed to load top-up summary.");

@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { ObjectId } from "mongodb";
+import { requireAdminSection } from "@/lib/apiAuth";
 import { getAllTickets, getTicketById, updateTicketStatus, addTicketReply, countAttentionTickets, markTicketsRead, clearTicketReadsForUid, attachTicketUnread, getTicketReadSet, sortTicketsUnreadFirst, isTicketUnreadFor, getUnreadTicketsPage } from "@/lib/supportTicketModel";
 import { createNotificationsForUids, createNotification } from "@/lib/notificationModel";
 import { getStaffUids } from "@/lib/userModel";
@@ -67,6 +68,10 @@ async function notifyTicketEvent({ ticket, type, title, body, actorUid }) {
 
 export async function GET(request) {
   try {
+    const auth = await requireAdminSection(request, "support_tickets", "read", "view support tickets");
+    if (!auth.ok) {
+      return NextResponse.json({ success: false, message: auth.message }, { status: auth.status });
+    }
     const { searchParams } = new URL(request.url);
     const status = searchParams.get("status");
     const ticketId = searchParams.get("ticketId");
@@ -132,6 +137,18 @@ export async function PATCH(request) {
 
     if (!ticketId || !action) {
       return NextResponse.json({ success: false, message: "ticketId and action required" }, { status: 400 });
+    }
+
+    const requiredAction = action === "reply" ? "create" : "update";
+    const auth = await requireAdminSection(
+      request,
+      "support_tickets",
+      requiredAction,
+      action === "reply" ? "reply to support tickets" : "update support tickets",
+      { legacyUid: actorUid }
+    );
+    if (!auth.ok) {
+      return NextResponse.json({ success: false, message: auth.message }, { status: auth.status });
     }
 
     if (action === "reply") {

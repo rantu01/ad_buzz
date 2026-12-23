@@ -29,7 +29,8 @@ export async function POST(request) {
     const auth = await requireAdmin(
       request,
       AD_ACCOUNT_TOPUP_PERMISSIONS,
-      "top up ad accounts"
+      "top up ad accounts",
+      { section: "ad_account_topup", action: "create" }
     );
     if (!auth.ok) return authFailure(auth);
     const body = await request.json();

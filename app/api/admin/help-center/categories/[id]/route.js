@@ -1,21 +1,16 @@
 import { NextResponse } from "next/server";
-import { getUserByUid } from "@/lib/userModel";
-import { ROLES } from "@/lib/permissions";
+import { requireAdminSection } from "@/lib/apiAuth";
 import { updateCategory, deleteCategory } from "@/lib/helpCenterModel";
-
-async function requireAdmin(request, body) {
-  const callerUid = request.headers.get("x-user-id") || body?.callerUid;
-  if (!callerUid) return { error: NextResponse.json({ success: false, message: "Unauthorized" }, { status: 401 }) };
-  const user = await getUserByUid(callerUid);
-  if (user?.role !== ROLES.ADMIN) return { error: NextResponse.json({ success: false, message: "Forbidden" }, { status: 403 }) };
-  return { user };
-}
 
 export async function PUT(request, { params }) {
   try {
     const body = await request.json();
-    const auth = await requireAdmin(request, body);
-    if (auth.error) return auth.error;
+    const auth = await requireAdminSection(request, "help_center_categories", "update", "update help center categories", {
+      legacyUid: body?.callerUid,
+    });
+    if (!auth.ok) {
+      return NextResponse.json({ success: false, message: auth.message }, { status: auth.status });
+    }
     const { id } = await params;
     const cat = await updateCategory(id, body);
     if (!cat) return NextResponse.json({ success: false, message: "Not found" }, { status: 404 });
@@ -28,8 +23,12 @@ export async function PUT(request, { params }) {
 export async function DELETE(request, { params }) {
   try {
     const body = await request.json().catch(() => ({}));
-    const auth = await requireAdmin(request, body);
-    if (auth.error) return auth.error;
+    const auth = await requireAdminSection(request, "help_center_categories", "delete", "delete help center categories", {
+      legacyUid: body?.callerUid,
+    });
+    if (!auth.ok) {
+      return NextResponse.json({ success: false, message: auth.message }, { status: auth.status });
+    }
     const { id } = await params;
     const res = await deleteCategory(id);
     if (!res.ok) {

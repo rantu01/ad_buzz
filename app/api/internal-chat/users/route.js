@@ -5,7 +5,7 @@ import { ROLE_LABELS } from "@/lib/rbacCatalog";
 import { isUidOnline } from "@/lib/sseManager";
 
 export async function GET(request) {
-  const auth = await requireInternalChatUser(request);
+  const auth = await requireInternalChatUser(request, "read");
   if (!auth.ok) return NextResponse.json({ success: false, message: auth.message }, { status: auth.status });
 
   const { searchParams } = new URL(request.url);

@@ -1,13 +1,13 @@
 import { NextResponse } from "next/server";
-import { requireAdmin } from "@/lib/apiAuth";
-import { PERMISSIONS } from "@/lib/permissions";
+import { requireAdminSection } from "@/lib/apiAuth";
 import { getAdminRefundDetail } from "@/lib/refundModel";
 
 export async function GET(request, { params }) {
   try {
-    const auth = await requireAdmin(
+    const auth = await requireAdminSection(
       request,
-      [PERMISSIONS.VIEW_DEPOSITS, PERMISSIONS.APPROVE_DEPOSITS],
+      "refund_verifications",
+      "read",
       "view refund verifications"
     );
     if (!auth.ok) {

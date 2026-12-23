@@ -1,6 +1,5 @@
 import { NextResponse } from "next/server";
-import { getUserByUid } from "@/lib/userModel";
-import { isStaffRole } from "@/lib/permissions";
+import { requireChatStaff } from "@/lib/chatAuth";
 import clientPromise from "@/lib/mongodb";
 
 const DB_NAME = process.env.MONGODB_DB_NAME || "ad_buzz";
@@ -16,9 +15,9 @@ export async function GET(request) {
       return NextResponse.json({ success: false, message: "uid required" }, { status: 400 });
     }
 
-    const user = await getUserByUid(uid);
-    if (!user || !isStaffRole(user.role)) {
-      return NextResponse.json({ success: false, message: "Unauthorized" }, { status: 403 });
+    const auth = await requireChatStaff(request, "read", uid);
+    if (!auth.ok) {
+      return NextResponse.json({ success: false, message: auth.message }, { status: auth.status });
     }
 
     const client = await clientPromise;

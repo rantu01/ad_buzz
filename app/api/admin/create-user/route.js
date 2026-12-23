@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { requireAdminSection } from "@/lib/apiAuth";
 import clientPromise from "@/lib/mongodb";
 import { getNextNumericId, formatUserId } from "@/lib/userModel";
 import { CUSTOMER_TYPE_BDT, isValidCustomerType } from "@/lib/currency";
@@ -10,6 +11,13 @@ export async function POST(request) {
   try {
     const body = await request.json();
     const { email, password, displayName, role, groupName, customerType } = body;
+
+    const auth = await requireAdminSection(request, "user_management", "create", "create users", {
+      legacyUid: body?.callerUid,
+    });
+    if (!auth.ok) {
+      return NextResponse.json({ success: false, message: auth.message }, { status: auth.status });
+    }
 
     if (!email || !password) {
       return NextResponse.json(

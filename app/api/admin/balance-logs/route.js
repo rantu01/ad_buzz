@@ -1,8 +1,13 @@
 import { NextResponse } from "next/server";
+import { requireAdminSection } from "@/lib/apiAuth";
 import { getBalanceLogs } from "@/lib/balanceLog";
 
 export async function GET(request) {
   try {
+    const auth = await requireAdminSection(request, "balance_logs", "read", "view portal activity logs");
+    if (!auth.ok) {
+      return NextResponse.json({ success: false, message: auth.message }, { status: auth.status });
+    }
     const { searchParams } = new URL(request.url);
     const uid = searchParams.get("uid") || "all";
     const type = searchParams.get("type") || "all";

@@ -3,6 +3,7 @@
 import { createContext, useContext, useEffect, useMemo, useState } from "react";
 import { useAuth } from "@/app/Component/Auth/AuthProvider";
 import { isStaffRole } from "@/lib/permissions";
+import { adminFetch } from "@/lib/adminFetch";
 
 const AdminContext = createContext(null);
 
@@ -23,8 +24,8 @@ export default function AdminProvider({ children }) {
       if (!user?.uid) { setLoading(false); return; }
       try {
         const [dashRes, rolesRes] = await Promise.all([
-          fetch(`/api/user/dashboard?uid=${encodeURIComponent(user.uid)}`),
-          fetch("/api/admin/roles"),
+          adminFetch(`/api/user/dashboard?uid=${encodeURIComponent(user.uid)}`, {}, user),
+          adminFetch("/api/admin/roles?scope=access", {}, user),
         ]);
         const data = await dashRes.json();
         if (mounted && data.success) {

@@ -1,8 +1,13 @@
 import { NextResponse } from "next/server";
+import { requireAdminSection } from "@/lib/apiAuth";
 import { getOverviewReport, getFinancialReport, getUserActivityReport, getAdSpendReport } from "@/lib/reportService";
 
 export async function GET(request) {
   try {
+    const auth = await requireAdminSection(request, "reports", "read", "view reports");
+    if (!auth.ok) {
+      return NextResponse.json({ success: false, message: auth.message }, { status: auth.status });
+    }
     const { searchParams } = new URL(request.url);
     const type = searchParams.get("type") || "overview";
     const period = searchParams.get("period") || "daily";

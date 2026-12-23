@@ -1,6 +1,5 @@
 import { NextResponse } from "next/server";
-import { requireAdmin } from "@/lib/apiAuth";
-import { PERMISSIONS } from "@/lib/permissions";
+import { requireAdminSection } from "@/lib/apiAuth";
 import {
   buildProofResponseHeaders,
   findAdminRefundClaim,
@@ -10,9 +9,10 @@ import {
 
 export async function GET(request, { params }) {
   try {
-    const auth = await requireAdmin(
+    const auth = await requireAdminSection(
       request,
-      [PERMISSIONS.VIEW_DEPOSITS, PERMISSIONS.APPROVE_DEPOSITS],
+      "refund_verifications",
+      "read",
       "view refund payment proofs"
     );
     if (!auth.ok) {

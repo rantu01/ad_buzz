@@ -8,6 +8,9 @@ import { getClientCount, getChannelSubscriberCount } from "@/lib/sseManager";
 import { requireAdmin } from "@/lib/apiAuth";
 import { PERMISSIONS } from "@/lib/permissions";
 
+const META_SYNC_READ_PERMISSIONS = ["meta_api_read", "ad_accounts_read"];
+const META_SYNC_WRITE_PERMISSIONS = ["meta_api_update", "ad_accounts_update"];
+
 // Manual refresh throttle window: collapses rapid clicks (one or many
 // clients) into a single Meta sync. Client keeps its own 5-min guard too.
 const MANUAL_THROTTLE_MS = 60000;
@@ -35,7 +38,7 @@ export async function POST(request) {
   try {
     const auth = await requireAdmin(
       request,
-      [...WRITE_META_SYNC_PERMISSIONS, PERMISSIONS.VIEW_META_API],
+      META_SYNC_READ_PERMISSIONS,
       "access Meta API sync"
     );
     if (!auth.ok) return authFailureResponse(auth);
@@ -44,7 +47,7 @@ export async function POST(request) {
     const { action } = body;
 
     if (action !== "test-connection") {
-      const writeAuth = await requireAdmin(request, WRITE_META_SYNC_PERMISSIONS, "run Meta API sync");
+      const writeAuth = await requireAdmin(request, META_SYNC_WRITE_PERMISSIONS, "run Meta API sync");
       if (!writeAuth.ok) return authFailureResponse(writeAuth);
     }
 
@@ -108,7 +111,7 @@ export async function POST(request) {
 
 export async function GET(request) {
   try {
-    const auth = await requireAdmin(request, READ_META_SYNC_PERMISSIONS, "view Meta API sync status");
+    const auth = await requireAdmin(request, META_SYNC_READ_PERMISSIONS, "view Meta API sync status");
     if (!auth.ok) return authFailureResponse(auth);
 
     const { searchParams } = new URL(request.url);

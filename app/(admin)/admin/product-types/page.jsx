@@ -3,8 +3,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useAuth } from "@/app/Component/Auth/AuthProvider";
 import { useAdmin } from "../components/AdminProvider";
-import { authJson } from "@/lib/authFetch";
-import { hasPermission, PERMISSIONS } from "@/lib/permissions";
+import { adminJson } from "@/lib/adminFetch";
+import { hasSectionPermission } from "@/lib/permissions";
 import { AlertCircle, Loader2, Plus, Pencil, Trash2 } from "lucide-react";
 import Swal from "sweetalert2";
 
@@ -12,8 +12,25 @@ export default function AdminProductTypesPage() {
   const { user } = useAuth();
   const { profile, access } = useAdmin();
   const role = profile?.role || "customer";
-  const canManage = role === "admin" || role === "director" ||
-    hasPermission(role, PERMISSIONS.MANAGE_AD_ACCOUNT_REQUESTS, access?.permissions);
+
+  // Section-based permissions
+  const canRead = hasSectionPermission(role, "product_types", "read", access?.permissions);
+  const canCreate = hasSectionPermission(role, "product_types", "create", access?.permissions);
+  const canUpdate = hasSectionPermission(role, "product_types", "update", access?.permissions);
+  const canDelete = hasSectionPermission(role, "product_types", "delete", access?.permissions);
+
+  // Page visibility: require product_types_read
+  if (!canRead) {
+    return (
+      <div className="flex items-center justify-center h-[60vh]">
+        <div className="text-center">
+          <p className="text-lg font-semibold text-slate-700">Access Denied</p>
+          <p className="mt-2 text-sm text-slate-500">You do not have permission to view Product Types.</p>
+        </div>
+      </div>
+    );
+  }
+
   const [productTypes, setProductTypes] = useState([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -30,7 +47,7 @@ export default function AdminProductTypesPage() {
     setLoading(true);
     setError("");
     try {
-      const { ok, data } = await authJson("/api/admin/product-types", {}, user);
+      const { ok, data } = await adminJson("/api/admin/product-types", {}, user);
       if (!ok || !data.success) throw new Error(data.message || "Unable to load product types.");
       setProductTypes(data.productTypes || []);
     } catch (loadError) {
@@ -60,7 +77,7 @@ export default function AdminProductTypesPage() {
     setSaving(true);
     setError("");
     try {
-      const { ok, data } = await authJson("/api/admin/product-types", {
+      const { ok, data } = await adminJson("/api/admin/product-types", {
         method: editing.id ? "PUT" : "POST",
         body: JSON.stringify({
           ...(editing.id ? { id: editing.id } : {}),
@@ -93,7 +110,7 @@ export default function AdminProductTypesPage() {
     if (!confirmation.isConfirmed) return;
     setDeletingId(productType.id);
     try {
-      const { ok, data } = await authJson(`/api/admin/product-types?id=${encodeURIComponent(productType.id)}`, {
+      const { ok, data } = await adminJson(`/api/admin/product-types?id=${encodeURIComponent(productType.id)}`, {
         method: "DELETE",
       }, user);
       if (!ok || !data.success) throw new Error(data.message || "Unable to delete product type.");
@@ -105,10 +122,6 @@ export default function AdminProductTypesPage() {
     }
   };
 
-  if (!canManage) {
-    return <p className="p-6 text-center text-slate-600">You do not have permission to manage product types.</p>;
-  }
-
   return (
     <div className="space-y-6 sm:space-y-8">
       <header className="flex flex-wrap items-start justify-between gap-3 sm:gap-4">
@@ -116,13 +129,15 @@ export default function AdminProductTypesPage() {
           <h1 className="mb-1 text-xl font-semibold sm:text-2xl text-slate-900">Product Type Management</h1>
           <p className="text-sm text-slate-500">Manage the product types available in customer ad account requests.</p>
         </div>
-        <button
-          type="button"
-          onClick={() => setEditing({ name: "", status: "active" })}
-          className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-amber-500 px-3 py-2 text-xs font-semibold text-white transition hover:bg-amber-600 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-700 sm:px-4 sm:py-2.5"
-        >
-          <Plus size={14} aria-hidden="true" /> Add product type
-        </button>
+        {canCreate && (
+          <button
+            type="button"
+            onClick={() => setEditing({ name: "", status: "active" })}
+            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-amber-500 px-3 py-2 text-xs font-semibold text-white transition hover:bg-amber-600 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-700 sm:px-4 sm:py-2.5"
+          >
+            <Plus size={14} aria-hidden="true" /> Add product type
+          </button>
+        )}
       </header>
 
       <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-2.5 sm:gap-4">
@@ -191,26 +206,30 @@ export default function AdminProductTypesPage() {
                     </span>
                   </div>
                   <div className="flex shrink-0 items-center gap-1">
-                    <button
-                      type="button"
-                      onClick={() => setEditing({ id: productType.id, name: productType.name, status: productType.status })}
-                      className="min-h-[36px] shrink-0 rounded-lg border border-slate-200 px-2.5 py-1.5 text-[11px] font-semibold text-slate-700 hover:bg-slate-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-700"
-                    >
-                      <Pencil size={12} className="mr-1" aria-hidden="true" /> Edit
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => deleteProductType(productType)}
-                      disabled={deletingId === productType.id}
-                      className="min-h-[36px] shrink-0 rounded-lg border border-rose-200 px-2.5 py-1.5 text-[11px] font-semibold text-rose-700 hover:bg-rose-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-rose-700 disabled:opacity-60"
-                    >
-                      {deletingId === productType.id ? (
-                        <Loader2 size={12} className="mr-1 animate-spin" aria-hidden="true" />
-                      ) : (
-                        <Trash2 size={12} className="mr-1" aria-hidden="true" />
-                      )}
-                      Delete
-                    </button>
+                    {canUpdate && (
+                      <button
+                        type="button"
+                        onClick={() => setEditing({ id: productType.id, name: productType.name, status: productType.status })}
+                        className="min-h-[36px] shrink-0 rounded-lg border border-slate-200 px-2.5 py-1.5 text-[11px] font-semibold text-slate-700 hover:bg-slate-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-700"
+                      >
+                        <Pencil size={12} className="mr-1" aria-hidden="true" /> Edit
+                      </button>
+                    )}
+                    {canDelete && (
+                      <button
+                        type="button"
+                        onClick={() => deleteProductType(productType)}
+                        disabled={deletingId === productType.id}
+                        className="min-h-[36px] shrink-0 rounded-lg border border-rose-200 px-2.5 py-1.5 text-[11px] font-semibold text-rose-700 hover:bg-rose-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-rose-700 disabled:opacity-60"
+                      >
+                        {deletingId === productType.id ? (
+                          <Loader2 size={12} className="mr-1 animate-spin" aria-hidden="true" />
+                        ) : (
+                          <Trash2 size={12} className="mr-1" aria-hidden="true" />
+                        )}
+                        Delete
+                      </button>
+                    )}
                   </div>
                 </div>
               </article>
@@ -253,22 +272,26 @@ export default function AdminProductTypesPage() {
                     </td>
                     <td className="px-4 sm:px-5 py-3.5 sm:py-4">
                       <div className="flex justify-end gap-2">
-                        <button
-                          type="button"
-                          onClick={() => setEditing({ id: productType.id, name: productType.name, status: productType.status })}
-                          className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-slate-200 px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-700"
-                        >
-                          <Pencil size={14} aria-hidden="true" /> Edit
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => deleteProductType(productType)}
-                          disabled={deletingId === productType.id}
-                          className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-rose-200 px-3 text-xs font-semibold text-rose-700 hover:bg-rose-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-rose-700 disabled:opacity-60"
-                        >
-                          {deletingId === productType.id ? <Loader2 size={14} className="animate-spin" aria-hidden="true" /> : <Trash2 size={14} aria-hidden="true" />}
-                          Delete
-                        </button>
+                        {canUpdate && (
+                          <button
+                            type="button"
+                            onClick={() => setEditing({ id: productType.id, name: productType.name, status: productType.status })}
+                            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-slate-200 px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-700"
+                          >
+                            <Pencil size={14} aria-hidden="true" /> Edit
+                          </button>
+                        )}
+                        {canDelete && (
+                          <button
+                            type="button"
+                            onClick={() => deleteProductType(productType)}
+                            disabled={deletingId === productType.id}
+                            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-rose-200 px-3 text-xs font-semibold text-rose-700 hover:bg-rose-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-rose-700 disabled:opacity-60"
+                          >
+                            {deletingId === productType.id ? <Loader2 size={14} className="animate-spin" aria-hidden="true" /> : <Trash2 size={14} aria-hidden="true" />}
+                            Delete
+                          </button>
+                        )}
                       </div>
                     </td>
                   </tr>

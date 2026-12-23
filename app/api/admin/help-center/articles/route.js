@@ -1,21 +1,14 @@
 import { NextResponse } from "next/server";
-import { getUserByUid } from "@/lib/userModel";
-import { ROLES } from "@/lib/permissions";
+import { requireAdminSection } from "@/lib/apiAuth";
 import { listArticles, createArticle, listCategories } from "@/lib/helpCenterModel";
 import { sanitizeHtml } from "@/lib/sanitizeHtml";
 
-async function requireAdmin(request, body) {
-  const callerUid = request.headers.get("x-user-id") || body?.callerUid;
-  if (!callerUid) return { error: NextResponse.json({ success: false, message: "Unauthorized" }, { status: 401 }) };
-  const user = await getUserByUid(callerUid);
-  if (user?.role !== ROLES.ADMIN) return { error: NextResponse.json({ success: false, message: "Forbidden" }, { status: 403 }) };
-  return { user };
-}
-
 export async function GET(request) {
   try {
-    const auth = await requireAdmin(request);
-    if (auth.error) return auth.error;
+    const auth = await requireAdminSection(request, "help_center_articles", "read", "view help center articles");
+    if (!auth.ok) {
+      return NextResponse.json({ success: false, message: auth.message }, { status: auth.status });
+    }
     const { searchParams } = new URL(request.url);
     const status = searchParams.get("status");
     const category = searchParams.get("category");
@@ -55,8 +48,12 @@ export async function GET(request) {
 export async function POST(request) {
   try {
     const body = await request.json();
-    const auth = await requireAdmin(request, body);
-    if (auth.error) return auth.error;
+    const auth = await requireAdminSection(request, "help_center_articles", "create", "create help center articles", {
+      legacyUid: body?.callerUid,
+    });
+    if (!auth.ok) {
+      return NextResponse.json({ success: false, message: auth.message }, { status: auth.status });
+    }
 
     const { title, slug, categoryId, contentType, description, content, featuredImage, status, authorName } = body;
     if (!title || !title.trim()) {

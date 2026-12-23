@@ -73,7 +73,8 @@ export default function AdminAdAccountRequestsPage() {
   const loadPlatforms = useCallback(async () => {
     if (!user?.uid) return;
     try {
-      const { ok, data } = await authJson("/api/admin/platforms", {}, user);
+      // Use lookup=1 for cross-section access (ad_account_requests_read allows platforms lookup)
+      const { ok, data } = await authJson("/api/admin/platforms?lookup=1", {}, user);
       if (ok && data.success) setPlatforms(data.platforms || []);
     } catch { /* platform filter simply stays empty */ }
   }, [user]);

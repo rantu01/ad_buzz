@@ -1,12 +1,11 @@
 import { NextResponse } from "next/server";
 import { assignAdAccount, unassignAdAccount } from "@/lib/adAccountModel";
 import { getUserByUid } from "@/lib/userModel";
-import { requireAdmin } from "@/lib/apiAuth";
-import { PERMISSIONS } from "@/lib/permissions";
+import { requireAdminSection } from "@/lib/apiAuth";
 
 export async function POST(request) {
   try {
-    const auth = await requireAdmin(request, PERMISSIONS.MANAGE_AD_ACCOUNTS);
+    const auth = await requireAdminSection(request, "ad_accounts", "update", "assign ad accounts");
     if (!auth.ok) return NextResponse.json({ success: false, message: auth.message }, { status: auth.status });
     const body = await request.json();
     const { accountIds, uid } = body;
@@ -66,7 +65,7 @@ export async function POST(request) {
 
 export async function DELETE(request) {
   try {
-    const auth = await requireAdmin(request, PERMISSIONS.MANAGE_AD_ACCOUNTS);
+    const auth = await requireAdminSection(request, "ad_accounts", "update", "unassign ad accounts");
     if (!auth.ok) return NextResponse.json({ success: false, message: auth.message }, { status: auth.status });
     const { searchParams } = new URL(request.url);
     const accountId = searchParams.get("accountId");

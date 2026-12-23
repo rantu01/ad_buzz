@@ -3,7 +3,7 @@ import { requireInternalChatUser } from "@/lib/internalChatAuth";
 import { getConversationForParticipant, getInternalSharedContentPage } from "@/lib/internalChatModel";
 
 export async function GET(request, { params }) {
-  const auth = await requireInternalChatUser(request);
+  const auth = await requireInternalChatUser(request, "read");
   if (!auth.ok) return NextResponse.json({ success: false, message: auth.message }, { status: auth.status });
   const { id } = await params;
   const conversation = await getConversationForParticipant(id, auth.uid);

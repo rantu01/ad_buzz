@@ -1,11 +1,10 @@
 import { NextResponse } from "next/server";
-import { requireAdmin } from "@/lib/apiAuth";
-import { PERMISSIONS } from "@/lib/permissions";
+import { requireAdminSection } from "@/lib/apiAuth";
 import { getNoticeById, getRecipientStats, listRecipients } from "@/lib/noticeModel";
 
 export async function GET(request, context) {
   try {
-    const auth = await requireAdmin(request, PERMISSIONS.VIEW_NOTICES);
+    const auth = await requireAdminSection(request, "notices", "read", "view notices");
     if (!auth.ok) return NextResponse.json({ success: false, message: auth.message }, { status: auth.status });
 
     const params = context?.params ? await context.params : null;

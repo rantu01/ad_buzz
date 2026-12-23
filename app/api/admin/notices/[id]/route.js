@@ -1,6 +1,5 @@
 import { NextResponse } from "next/server";
-import { requireAdmin } from "@/lib/apiAuth";
-import { PERMISSIONS } from "@/lib/permissions";
+import { requireAdminSection } from "@/lib/apiAuth";
 import { validateNoticeInput, validateSafePublishedUpdate } from "@/lib/noticeConstants";
 import {
   createNoticeDocuments,
@@ -127,7 +126,7 @@ async function prepareDraftFields(body, notice, nextStatus) {
 
 export async function GET(request, context) {
   try {
-    const auth = await requireAdmin(request, PERMISSIONS.VIEW_NOTICES);
+    const auth = await requireAdminSection(request, "notices", "read", "view notices");
     if (!auth.ok) return unauth(auth);
     const { searchParams } = new URL(request.url);
     const params = context?.params ? await context.params : null;
@@ -146,7 +145,7 @@ export async function GET(request, context) {
 
 export async function PATCH(request, context) {
   try {
-    const auth = await requireAdmin(request, PERMISSIONS.MANAGE_NOTICES);
+    const auth = await requireAdminSection(request, "notices", "update", "update notices");
     if (!auth.ok) return unauth(auth);
 
     const body = await request.json().catch(() => ({}));
@@ -310,7 +309,7 @@ export async function PATCH(request, context) {
 
 export async function DELETE(request, context) {
   try {
-    const auth = await requireAdmin(request, PERMISSIONS.MANAGE_NOTICES);
+    const auth = await requireAdminSection(request, "notices", "delete", "delete notices");
     if (!auth.ok) return unauth(auth);
     const params = context?.params ? await context.params : null;
     const id = params?.id || request.nextUrl.pathname.split("/").pop();

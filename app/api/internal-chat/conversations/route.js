@@ -42,7 +42,7 @@ function withPeer(conv, uid, currentUsers = new Map()) {
 }
 
 export async function GET(request) {
-  const auth = await requireInternalChatUser(request);
+  const auth = await requireInternalChatUser(request, "read");
   if (!auth.ok) return NextResponse.json({ success: false, message: auth.message }, { status: auth.status });
 
   const { searchParams } = new URL(request.url);
@@ -59,7 +59,7 @@ export async function GET(request) {
 }
 
 export async function POST(request) {
-  const auth = await requireInternalChatUser(request);
+  const auth = await requireInternalChatUser(request, "create");
   if (!auth.ok) return NextResponse.json({ success: false, message: auth.message }, { status: auth.status });
 
   let peerUid;

@@ -30,8 +30,8 @@ import {
 } from "lucide-react";
 import { useAuth } from "@/app/Component/Auth/AuthProvider";
 import { useAdmin } from "../components/AdminProvider";
-import { hasPermission, ROLES } from "@/lib/permissions";
-import { authFetch } from "@/lib/authFetch";
+import { hasSectionPermission, ROLES } from "@/lib/permissions";
+import { adminJson } from "@/lib/adminFetch";
 import useAdAccountRealtime from "@/app/Component/Hooks/useAdAccountRealtime";
 import { formatDate, formatDateTime } from "@/lib/dateFormat";
 import { HighlightedName } from "@/app/Component/UserIdentity";
@@ -303,11 +303,17 @@ function AccountSkeletonRow({ showUser }) {
 
 export default function AdminAdAccountsPage() {
   const { user } = useAuth();
-  const { profile } = useAdmin();
+  const { profile, access } = useAdmin();
   const role = profile?.role || "customer";
-  const isAdmin = role === ROLES.ADMIN;
-  const canManage = hasPermission(role, "manage_ad_accounts");
-  const canAssign = hasPermission(role, "assign_ad_accounts");
+  const isAdmin = role === ROLES.ADMIN || role === ROLES.DIRECTOR;
+
+  // Section-based permissions
+  const canRead = hasSectionPermission(role, "ad_accounts", "read", access?.permissions);
+  const canCreate = hasSectionPermission(role, "ad_accounts", "create", access?.permissions);
+  const canUpdate = hasSectionPermission(role, "ad_accounts", "update", access?.permissions);
+  const canDelete = hasSectionPermission(role, "ad_accounts", "delete", access?.permissions);
+  const canTopUp = hasSectionPermission(role, "ad_account_topup", "create", access?.permissions);
+
   const queryClient = useQueryClient();
 
   const [search, setSearch] = useState("");
@@ -338,9 +344,8 @@ export default function AdminAdAccountsPage() {
   const adAccountsQuery = useQuery({
     queryKey: ["admin", "ad-accounts", "list", user?.uid || ""],
     queryFn: async () => {
-      const res = await authFetch("/api/admin/ad-accounts?includeUnassigned=true", {}, user);
-      const data = await res.json();
-      if (!res.ok || !data.success) throw new Error(data.message || "Failed to load ad accounts");
+      const { ok, data } = await adminJson("/api/admin/ad-accounts?includeUnassigned=true", {}, user);
+      if (!ok || !data.success) throw new Error(data.message || "Failed to load ad accounts");
       return data.adAccounts || [];
     },
     enabled: Boolean(user?.uid),
@@ -354,9 +359,8 @@ export default function AdminAdAccountsPage() {
   const metaAccountsQuery = useQuery({
     queryKey: ["admin", "meta-accounts", user?.uid || ""],
     queryFn: async () => {
-      const res = await authFetch("/api/admin/meta-api/sync?type=meta-accounts", {}, user);
-      const data = await res.json();
-      if (data.success) return data.accounts || [];
+      const { ok, data } = await adminJson("/api/admin/meta-api/sync?type=meta-accounts", {}, user);
+      if (ok && data.success) return data.accounts || [];
       return [];
     },
     enabled: Boolean(user?.uid) && !!importModal,
@@ -365,14 +369,15 @@ export default function AdminAdAccountsPage() {
   const metaAccounts = metaAccountsQuery.data ?? EMPTY_ARRAY;
 
   const usersQuery = useQuery({
-    queryKey: ["admin", "users"],
+    queryKey: ["admin", "users", "options"],
     queryFn: async () => {
-      const res = await fetch("/api/admin/users?limit=1000");
-      const data = await res.json();
-      if (data.success) return data.users || [];
+      // Use scope=options for minimal user list (cross-section lookup allowed for ad_accounts_update)
+      const { ok, data } = await adminJson("/api/admin/users?scope=options", {}, user);
+      if (ok && data.success) return data.users || [];
       return [];
     },
     enabled: !!assignModal,
+    staleTime: 5 * 60 * 1000,
   });
   const users = usersQuery.data ?? EMPTY_ARRAY;
   const loading = adAccountsQuery.isLoading;
@@ -401,14 +406,13 @@ export default function AdminAdAccountsPage() {
   const updateAccount = async (_id, updates) => {
     setSavingAccounts((prev) => ({ ...prev, [_id]: true }));
     try {
-      const res = await authFetch("/api/admin/ad-accounts", {
+      const { ok, data } = await adminJson("/api/admin/ad-accounts", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ _id, ...updates }),
       }, user);
-      const result = await res.json();
-      if (!res.ok || !result.success) {
-        await Swal.fire({ icon: "error", title: "Update failed", text: result.message || "Try again." });
+      if (!ok || !data.success) {
+        await Swal.fire({ icon: "error", title: "Update failed", text: data.message || "Try again." });
         return;
       }
       await Swal.fire({ icon: "success", title: "Updated", timer: 1000, showConfirmButton: false });
@@ -428,10 +432,9 @@ export default function AdminAdAccountsPage() {
       confirmButtonText: "Delete",
     });
     if (!isConfirmed) return;
-    const res = await authFetch(`/api/admin/ad-accounts?id=${_id}`, { method: "DELETE" }, user);
-    const result = await res.json();
-    if (!res.ok || !result.success) {
-      await Swal.fire({ icon: "error", title: "Delete failed", text: result.message || "Try again." });
+    const { ok, data } = await adminJson(`/api/admin/ad-accounts?id=${_id}`, { method: "DELETE" }, user);
+    if (!ok || !data.success) {
+      await Swal.fire({ icon: "error", title: "Delete failed", text: data.message || "Try again." });
       return;
     }
     await Swal.fire({ icon: "success", title: "Deleted", timer: 1000, showConfirmButton: false });
@@ -878,15 +881,20 @@ export default function AdminAdAccountsPage() {
   const renderActions = (acc, layout = "desktop") => {
     const adsManagerUrl = getAdsManagerUrl(acc);
     const isAssigned = Boolean(acc.uid);
-    const isMobile = layout === "mobile";
+    const isMobile = layout === "desktop" ? false : layout === "mobile";
 
     const baseBtn = isMobile
       ? "inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-1"
       : "inline-flex w-full items-center justify-center gap-1.5 whitespace-nowrap rounded-lg px-3 py-1.5 text-xs font-semibold shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-1";
 
+    // Assign/Unassign requires ad_accounts_update
+    const canAssignUpdate = canUpdate;
+    // Delete requires ad_accounts_delete (or admin/director bypass)
+    const canDeleteAccount = canDelete;
+
     return (
       <div className={isMobile ? "grid grid-cols-2 gap-2" : "flex flex-col items-stretch gap-1.5 min-w-[150px]"}>
-        {canAssign && (
+        {canAssignUpdate && (
           <button
             type="button"
             onClick={() => openAssignModalForAccount(acc)}
@@ -897,7 +905,7 @@ export default function AdminAdAccountsPage() {
             <span>Assign</span>
           </button>
         )}
-        {canAssign && (
+        {canAssignUpdate && (
           <button
             type="button"
             onClick={() => handleUnassign(acc._id, acc.name)}
@@ -935,7 +943,7 @@ export default function AdminAdAccountsPage() {
             <span>View Ad Manager</span>
           </button>
         )}
-        {isAdmin && (
+        {canDeleteAccount && (
           <button
             type="button"
             onClick={() => deleteAccount(acc._id)}
@@ -949,6 +957,18 @@ export default function AdminAdAccountsPage() {
       </div>
     );
   };
+
+  // Render access denied if no read permission
+  if (!canRead) {
+    return (
+      <div className="flex items-center justify-center h-[60vh]">
+        <div className="text-center">
+          <p className="text-lg font-semibold text-slate-700">Access Denied</p>
+          <p className="mt-2 text-sm text-slate-500">You do not have permission to view Ad Accounts.</p>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="min-w-0 space-y-5 sm:space-y-6">
@@ -988,7 +1008,7 @@ export default function AdminAdAccountsPage() {
             </div>
           </div>
           <div className="flex flex-wrap items-center gap-2 shrink-0">
-            {canManage && (
+            {canUpdate && (
               <button
                 type="button"
                 onClick={handleImportFromMeta}
@@ -997,7 +1017,7 @@ export default function AdminAdAccountsPage() {
                 <ExternalLink size={15} /> Import from Meta
               </button>
             )}
-            {canManage && (
+            {canRead && (
               <button
                 type="button"
                 onClick={handleRefresh}
@@ -1008,7 +1028,7 @@ export default function AdminAdAccountsPage() {
                 {syncing ? "Refreshing…" : "Refresh"}
               </button>
             )}
-            {canAssign && (
+            {canUpdate && (
               <button
                 type="button"
                 onClick={openAssignModal}
@@ -1248,7 +1268,7 @@ export default function AdminAdAccountsPage() {
                   <th className="py-3.5 px-4 sm:px-5">Status</th>
                   <th className="py-3.5 px-4 sm:px-5">Overview</th>
                   <th className="py-3.5 px-4 sm:px-5">Meta Balance</th>
-                  {isAdmin && <th className="py-3.5 px-4 sm:px-5">User</th>}
+                  {canRead && <th className="py-3.5 px-4 sm:px-5">User</th>}
                   <th className="py-3.5 px-4 sm:px-5">Sync Info</th>
                   <th className="py-3.5 px-4 sm:px-5">Actions</th>
                 </tr>
@@ -1277,7 +1297,7 @@ export default function AdminAdAccountsPage() {
                         defaultValue={acc.name || ""}
                         className="w-full rounded-md border border-transparent bg-transparent px-1.5 py-0.5 text-sm font-semibold text-slate-900 transition hover:border-slate-200 focus:border-primary focus:bg-white focus:outline-none"
                         onBlur={(e) => { if (e.target.value !== acc.name) updateAccount(acc._id, { name: e.target.value }); }}
-                        disabled={!canManage || savingAccounts[acc._id]}
+                        disabled={!canUpdate || savingAccounts[acc._id]}
                       />
                       <p className="mt-0.5 px-1.5 text-xs font-mono text-primary-700 truncate">
                         ID: {actId || EM_DASH}
@@ -1338,7 +1358,7 @@ export default function AdminAdAccountsPage() {
                     </div>
                   </div>
 
-                  {isAdmin && (
+                  {canRead && (
                     <div className="rounded-xl border border-slate-100 bg-slate-50/50 p-2.5">
                       <p className="mb-1.5 text-[10px] font-semibold uppercase tracking-wider text-slate-400">User</p>
                       {renderUserCell(acc)}
@@ -1360,7 +1380,7 @@ export default function AdminAdAccountsPage() {
                   <th className="py-3.5 px-4 sm:px-5">Account Status</th>
                   <th className="py-3.5 px-4 sm:px-5">Overview</th>
                   <th className="py-3.5 px-4 sm:px-5">Meta Balance</th>
-                  {isAdmin && <th className="py-3.5 px-4 sm:px-5">User</th>}
+                  {canRead && <th className="py-3.5 px-4 sm:px-5">User</th>}
                   <th className="py-3.5 px-4 sm:px-5">Sync Info</th>
                   <th className="py-3.5 px-4 sm:px-5 text-center">Actions</th>
                 </tr>
@@ -1377,7 +1397,7 @@ export default function AdminAdAccountsPage() {
                           defaultValue={acc.name || ""}
                           className="w-full rounded-md border border-transparent bg-transparent px-1.5 py-0.5 text-sm font-semibold text-slate-900 transition hover:border-slate-200 focus:border-primary focus:bg-white focus:outline-none"
                           onBlur={(e) => { if (e.target.value !== acc.name) updateAccount(acc._id, { name: e.target.value }); }}
-                          disabled={!canManage || savingAccounts[acc._id]}
+                          disabled={!canUpdate || savingAccounts[acc._id]}
                         />
                         <div className="mt-1 px-1.5 flex items-center gap-1.5">
                           <span className="inline-flex items-center rounded-md bg-primary-100 px-2 py-0.5 font-mono text-xs font-medium text-primary-700 ring-1 ring-inset ring-primary-200">
@@ -1431,7 +1451,7 @@ export default function AdminAdAccountsPage() {
                           ${formatMoney(Number(acc.metaBalance || 0))}
                         </span>
                       </td>
-                      {isAdmin && (
+                      {canRead && (
                         <td className="py-4 px-4 sm:px-5 min-w-[200px]">
                           {renderUserCell(acc)}
                         </td>

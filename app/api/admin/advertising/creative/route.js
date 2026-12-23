@@ -1,12 +1,12 @@
-import { requireStaff, authFailure, handleError, fail, ok } from "@/lib/advertising/http";
-import { PERMISSIONS } from "@/lib/permissions";
+import { authFailure, handleError, fail, ok } from "@/lib/advertising/http";
+import { requireAdminSection } from "@/lib/apiAuth";
 import { getAdCreativeView } from "@/lib/advertising/service";
 
 export const dynamic = "force-dynamic";
 
 export async function GET(request) {
   try {
-    const auth = await requireStaff(request, PERMISSIONS.VIEW_AD_INSIGHTS);
+    const auth = await requireAdminSection(request, "advertising_campaigns", "read", "view ad creative");
     if (!auth.ok) return authFailure(auth);
     const { searchParams } = new URL(request.url);
     const data = await getAdCreativeView({

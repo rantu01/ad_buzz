@@ -1,5 +1,6 @@
-import { requireStaff, authFailure, handleError, readParams, ok } from "@/lib/advertising/http";
-import { PERMISSIONS } from "@/lib/permissions";
+import { NextResponse } from "next/server";
+import { authFailure, handleError, readParams, ok } from "@/lib/advertising/http";
+import { requireAdminSection } from "@/lib/apiAuth";
 import { getAdminAccounts } from "@/lib/advertising/service";
 import { getAssignmentsView } from "@/lib/advertising/service";
 
@@ -24,8 +25,31 @@ function project(account) {
 
 export async function GET(request) {
   try {
-    const auth = await requireStaff(request, PERMISSIONS.VIEW_AD_ACCOUNTS);
-    if (!auth.ok) return authFailure(auth);
+    const searchParams = request ? new URL(request.url).searchParams : null;
+    const isLookup = searchParams?.get("lookup") === "1";
+
+    // lookup=1 allows cross-section access for campaigns/performance pages that need the account selector
+    // Allowed for: advertising_accounts_read OR advertising_campaigns_read OR advertising_performance_read
+    let auth;
+    if (isLookup) {
+      auth = await requireAdminSection(request, "advertising_accounts", "read", "view advertising accounts");
+      if (!auth.ok) {
+        const campaignsAuth = await requireAdminSection(request, "advertising_campaigns", "read", "view advertising campaigns");
+        if (!campaignsAuth.ok) {
+          const perfAuth = await requireAdminSection(request, "advertising_performance", "read", "view advertising performance");
+          if (!perfAuth.ok) {
+            return NextResponse.json({ success: false, message: auth.message }, { status: auth.status });
+          }
+          auth = perfAuth;
+        } else {
+          auth = campaignsAuth;
+        }
+      }
+    } else {
+      auth = await requireAdminSection(request, "advertising_accounts", "read", "view advertising accounts");
+      if (!auth.ok) return authFailure(auth);
+    }
+
     const params = readParams(request);
     const includeAssignments = new URL(request.url).searchParams.get("includeAssignments") === "1";
 

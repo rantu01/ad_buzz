@@ -4,8 +4,8 @@ import clientPromise from "@/lib/mongodb";
 import { META_AD_ACCOUNT_PROJECTION } from "@/lib/projections";
 import { computeRemainingBalance, remainingBalanceSource } from "@/lib/accountMath";
 import { latestSyncTimestamp } from "@/lib/syncMath";
-import { requireCustomer, requireAdmin } from "@/lib/apiAuth";
-import { PERMISSIONS, isStaffRole, hasPermission } from "@/lib/permissions";
+import { requireCustomer, requireAdminSection } from "@/lib/apiAuth";
+import { isStaffRole, hasSectionPermission } from "@/lib/permissions";
 
 const DB_NAME = process.env.MONGODB_DB_NAME || "ad_buzz";
 
@@ -56,9 +56,7 @@ export async function GET(request) {
     if (requestedUid && requestedUid !== auth.uid) {
       const canInspectOther =
         isStaffRole(auth.role) &&
-        (auth.role === "admin" ||
-          auth.role === "director" ||
-          hasPermission(auth.role, PERMISSIONS.VIEW_AD_ACCOUNTS, auth.overrides));
+        hasSectionPermission(auth.role, "ad_accounts", "read", auth.overrides);
       if (!canInspectOther) {
         return NextResponse.json({ success: false, message: "Forbidden" }, { status: 403 });
       }
@@ -160,7 +158,7 @@ export async function GET(request) {
 
 export async function POST(request) {
   try {
-    const auth = await requireAdmin(request, PERMISSIONS.MANAGE_AD_ACCOUNTS, "create user ad accounts");
+    const auth = await requireAdminSection(request, "ad_accounts", "create", "create user ad accounts");
     if (!auth.ok) return authFailureResponse(auth);
 
     const body = await request.json();

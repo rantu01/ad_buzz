@@ -7,7 +7,7 @@ import { META_AD_ACCOUNT_PROJECTION } from "@/lib/projections";
 import { initializeIndexes } from "@/lib/indexes";
 import { computeRemainingBalance, remainingBalanceSource, roundCurrency2 } from "@/lib/accountMath";
 import { withTopUpLock } from "@/lib/topUpGuard";
-import { requireAdmin } from "@/lib/apiAuth";
+import { requireAdminSection } from "@/lib/apiAuth";
 import { PERMISSIONS, AD_ACCOUNT_TOPUP_PERMISSIONS } from "@/lib/permissions";
 import { emitMetaAccountEvent } from "@/lib/metaEvents";
 import { latestSyncTimestamp } from "@/lib/syncMath";
@@ -85,7 +85,7 @@ function authFailureResponse(auth) {
 
 export async function GET(request) {
   try {
-    const auth = await requireAdmin(request, READ_AD_ACCOUNT_PERMISSIONS, "view ad accounts");
+    const auth = await requireAdminSection(request, "ad_accounts", "read", "view ad accounts");
     if (!auth.ok) return authFailureResponse(auth);
 
     const { searchParams } = new URL(request.url);
@@ -263,7 +263,7 @@ export async function GET(request) {
 
 export async function POST(request) {
   try {
-    const auth = await requireAdmin(request, PERMISSIONS.MANAGE_AD_ACCOUNTS, "create ad accounts");
+    const auth = await requireAdminSection(request, "ad_accounts", "create", "create ad accounts");
     if (!auth.ok) return authFailureResponse(auth);
 
     const body = await request.json();
@@ -291,7 +291,7 @@ export async function POST(request) {
 
 export async function PATCH(request) {
   try {
-    const auth = await requireAdmin(request, PERMISSIONS.MANAGE_AD_ACCOUNTS, "update ad accounts");
+    const auth = await requireAdminSection(request, "ad_accounts", "update", "update ad accounts");
     if (!auth.ok) return authFailureResponse(auth);
 
     const body = await request.json();
@@ -360,7 +360,7 @@ export async function PATCH(request) {
 
 export async function DELETE(request) {
   try {
-    const auth = await requireAdmin(request, PERMISSIONS.MANAGE_AD_ACCOUNTS, "delete ad accounts");
+    const auth = await requireAdminSection(request, "ad_accounts", "delete", "delete ad accounts");
     if (!auth.ok) return authFailureResponse(auth);
 
     const { searchParams } = new URL(request.url);

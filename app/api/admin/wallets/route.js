@@ -1,12 +1,11 @@
 import { NextResponse } from "next/server";
-import { requireAdmin } from "@/lib/apiAuth";
-import { PERMISSIONS } from "@/lib/permissions";
+import { requireAdminSection } from "@/lib/apiAuth";
 import { listWallets } from "@/lib/walletModel";
 
 export async function GET(request) {
   try {
     // Authorization: admin/director or explicit wallet permissions
-    const auth = await requireAdmin(request, [PERMISSIONS.VIEW_WALLETS, PERMISSIONS.MANAGE_WALLETS], "view wallets");
+    const auth = await requireAdminSection(request, "wallets", "read", "view wallets");
     if (!auth.ok) {
       return NextResponse.json({ success: false, message: auth.message, code: auth.code }, { status: auth.status });
     }

@@ -2,8 +2,9 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useAdmin } from "./components/AdminProvider";
+import { adminFetch } from "@/lib/adminFetch";
 import { useSettings } from "@/app/Component/Settings/SettingsProvider";
-import { hasPermission } from "@/lib/permissions";
+import { hasPermission, hasSectionPermission } from "@/lib/permissions";
 import { formatMonthYear, formatTime } from "@/lib/dateFormat";
 import {
   Bar,
@@ -541,7 +542,7 @@ export default function DashboardPage() {
       setLoading(true);
       setError("");
       try {
-        const res = await fetch("/api/admin/dashboard-summary", { cache: "no-store" });
+        const res = await adminFetch("/api/admin/dashboard-summary", { cache: "no-store" });
         const json = await res.json();
         if (!res.ok || !json.success) throw new Error(json.message || "Failed to load dashboard summary.");
         if (!cancelled) {
@@ -568,6 +569,13 @@ export default function DashboardPage() {
   const canPayments = can("view_payment_methods");
   const canDeposits = can("view_deposits") || can("approve_deposits");
   const canTickets = can("view_tickets") || can("manage_tickets");
+
+  // Dashboard sub-section permissions (view-only)
+  const canViewTodaySellInsights = hasSectionPermission(role, "dashboard_today_sell_insights", "view", overrides);
+  const canViewPlatformOperations = hasSectionPermission(role, "dashboard_platform_operations", "view", overrides);
+  const canViewTopupPerformance = hasSectionPermission(role, "dashboard_topup_performance", "view", overrides);
+  const canViewTopupGraph = hasSectionPermission(role, "dashboard_topup_graph", "view", overrides);
+  const canViewTopAdAccounts = hasSectionPermission(role, "dashboard_top_ad_accounts", "view", overrides);
 
   const s = data?.summary || null;
 
@@ -693,7 +701,7 @@ export default function DashboardPage() {
   const monthTrend =
     lastMonthAmt > 0 ? ((currentMonthAmt - lastMonthAmt) / lastMonthAmt) * 100 : null;
 
-  const roleCards = canTopup
+  const roleCards = canViewTopupPerformance
     ? [
         {
           key: "topup-client",
@@ -730,7 +738,7 @@ export default function DashboardPage() {
       ]
     : [];
 
-  const hasAnyMetric = platformCards.length > 0 || canTopup;
+  const hasAnyMetric = platformCards.length > 0 || canViewTopupPerformance || canViewTopupGraph || canViewTopAdAccounts || canViewTodaySellInsights;
 
   return (
     <div className="space-y-5 sm:space-y-6">
@@ -790,7 +798,7 @@ export default function DashboardPage() {
       ) : null}
 
       {/* Today Sell Insights Section */}
-      {canTopup && !isInitialLoading ? (
+      {canViewTodaySellInsights && !isInitialLoading ? (
         <section aria-label="Today's sell insights">
           <SectionHeading
             title="Today Sell Insights"
@@ -874,7 +882,7 @@ export default function DashboardPage() {
       ) : (
         <div className={`space-y-6 sm:space-y-8 transition-opacity duration-200 ${loading ? "opacity-75" : "opacity-100"}`}>
           {/* Section 1: Platform & Operations KPIs */}
-          {platformCards.length > 0 ? (
+          {canViewPlatformOperations && platformCards.length > 0 ? (
             <section aria-label="Platform and operations metrics">
               <SectionHeading
                 title="Platform & Operations"
@@ -897,7 +905,7 @@ export default function DashboardPage() {
           ) : null}
 
           {/* Section 2: Top-Up Revenue & Role Breakdown */}
-          {canTopup ? (
+          {canViewTopupPerformance ? (
             <section aria-label="Top-up performance and role attribution">
               <SectionHeading
                 title="Top-Up Performance"
@@ -950,7 +958,7 @@ export default function DashboardPage() {
           ) : null}
 
           {/* Section 3: Top-Up Graph */}
-          {canTopup ? (
+          {canViewTopupGraph ? (
             <section
               aria-label="Top-up 12 month trend chart"
               className="bg-white rounded-xl sm:rounded-2xl border border-slate-200/90 p-4 sm:p-6 shadow-sm"
@@ -1066,7 +1074,7 @@ export default function DashboardPage() {
           ) : null}
 
           {/* Section 4: Top 30 Ad Accounts Leaderboards (equal height across all viewports) */}
-          {canTopup ? (
+          {canViewTopAdAccounts ? (
             <section aria-label="Top 30 ad accounts leaderboards">
               <SectionHeading
                 title="Top Ad Accounts"

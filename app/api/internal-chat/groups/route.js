@@ -12,7 +12,7 @@ import { emitToUser, isUidOnline } from "@/lib/sseManager";
 // with a verified Firebase token and every member uid is checked against the
 // users collection before a record is created.
 export async function POST(request) {
-  const auth = await requireInternalChatUser(request);
+  const auth = await requireInternalChatUser(request, "create");
   if (!auth.ok) return NextResponse.json({ success: false, message: auth.message }, { status: auth.status });
   let body;
   try { body = await request.json(); } catch {
@@ -54,7 +54,7 @@ export async function POST(request) {
 }
 
 export async function GET(request) {
-  const auth = await requireInternalChatUser(request);
+  const auth = await requireInternalChatUser(request, "read");
   if (!auth.ok) return NextResponse.json({ success: false, message: auth.message }, { status: auth.status });
   try {
     const groups = (await listInternalGroups(auth.uid)).map(withOnline);

@@ -13,9 +13,6 @@ import { emitToUser, isUidOnline, claimCall, setCallClaimStatus } from "@/lib/ss
 import { buildCallUpdates, isTerminalCallStatus } from "@/lib/callState";
 
 export async function POST(request) {
-  const auth = await requireInternalChatUser(request);
-  if (!auth.ok) return NextResponse.json({ success: false, message: auth.message }, { status: auth.status });
-
   let body;
   try {
     body = await request.json();
@@ -23,6 +20,8 @@ export async function POST(request) {
     return NextResponse.json({ success: false, message: "Invalid request" }, { status: 400 });
   }
   const { action, callId, status, duration } = body || {};
+  const auth = await requireInternalChatUser(request, action === "update" ? "update" : "create");
+  if (!auth.ok) return NextResponse.json({ success: false, message: auth.message }, { status: auth.status });
 
   try {
     if (action === "create") {
@@ -170,7 +169,7 @@ async function recordCallEvent(call, actor, label, status, duration) {
 }
 
 export async function GET(request) {
-  const auth = await requireInternalChatUser(request);
+  const auth = await requireInternalChatUser(request, "read");
   if (!auth.ok) return NextResponse.json({ success: false, message: auth.message }, { status: auth.status });
 
   const { searchParams } = new URL(request.url);

@@ -37,7 +37,16 @@ export async function GET(request) {
     const db = client.db(DB_NAME);
 
     if (isStaffRole(auth.role)) {
-      const staffAuth = await requireAdmin(request, STAFF_HISTORY_PERMISSIONS, "view ad account top-up history");
+      const staffAuth = await requireAdmin(
+        request,
+        [
+          "ad_account_topup_read",
+          "ad_accounts_read",
+          "top_up_insights_read",
+          "balance_logs_read",
+        ],
+        "view ad account top-up history"
+      );
       if (!staffAuth.ok) return authFailureResponse(staffAuth);
     } else {
       const idClauses = [{ accountId }, { metaAccountId: accountId }];

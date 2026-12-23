@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { requireAdminSection } from "@/lib/apiAuth";
 import {
   markTicketsRead,
   markAllTicketsRead,
@@ -16,6 +17,12 @@ export async function POST(request) {
   try {
     const body = await request.json();
     const { uid, ticketIds, all } = body;
+    const auth = await requireAdminSection(request, "support_tickets", "read", "update support ticket read state", {
+      legacyUid: uid,
+    });
+    if (!auth.ok) {
+      return NextResponse.json({ success: false, message: auth.message }, { status: auth.status });
+    }
     if (!uid) {
       return NextResponse.json({ success: false, message: "uid required" }, { status: 400 });
     }

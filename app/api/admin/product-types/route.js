@@ -1,8 +1,7 @@
 import { NextResponse } from "next/server";
 import { ObjectId } from "mongodb";
-import { getAuthenticatedUser, requireAdmin } from "@/lib/apiAuth";
+import { requireAdminSection } from "@/lib/apiAuth";
 import { getAllProductTypes, findProductType, getCollection } from "@/lib/productTypeModel";
-import { hasPermission, isStaffRole, PERMISSIONS } from "@/lib/permissions";
 
 function unauthorized(auth) {
   return NextResponse.json({ success: false, message: auth.message }, { status: auth.status });
@@ -15,19 +14,8 @@ function normalizedStatus(value) {
 
 export async function GET(request) {
   try {
-    const auth = await getAuthenticatedUser(request);
+    const auth = await requireAdminSection(request, "product_types", "read", "view product types");
     if (!auth.ok) return unauthorized(auth);
-    if (!isStaffRole(auth.role)) {
-      return NextResponse.json({ success: false, message: "Admin access required." }, { status: 403 });
-    }
-    if (
-      auth.role !== "admin" &&
-      auth.role !== "director" &&
-      !hasPermission(auth.role, PERMISSIONS.VIEW_AD_ACCOUNT_REQUESTS, auth.overrides) &&
-      !hasPermission(auth.role, PERMISSIONS.MANAGE_AD_ACCOUNT_REQUESTS, auth.overrides)
-    ) {
-      return NextResponse.json({ success: false, message: "You do not have permission to manage product types." }, { status: 403 });
-    }
     return NextResponse.json({ success: true, productTypes: await getAllProductTypes() });
   } catch (error) {
     return NextResponse.json({ success: false, message: error.message || "Failed to load product types." }, { status: 500 });
@@ -36,7 +24,7 @@ export async function GET(request) {
 
 export async function POST(request) {
   try {
-    const auth = await requireAdmin(request, PERMISSIONS.MANAGE_AD_ACCOUNT_REQUESTS);
+    const auth = await requireAdminSection(request, "product_types", "create", "create product types");
     if (!auth.ok) return unauthorized(auth);
     const body = await request.json().catch(() => ({}));
     const name = String(body.name || "").trim();
@@ -61,7 +49,7 @@ export async function POST(request) {
 
 export async function PUT(request) {
   try {
-    const auth = await requireAdmin(request, PERMISSIONS.MANAGE_AD_ACCOUNT_REQUESTS);
+    const auth = await requireAdminSection(request, "product_types", "update", "update product types");
     if (!auth.ok) return unauthorized(auth);
     const body = await request.json().catch(() => ({}));
     const id = String(body.id || "");
@@ -90,7 +78,7 @@ export async function PUT(request) {
 
 export async function DELETE(request) {
   try {
-    const auth = await requireAdmin(request, PERMISSIONS.MANAGE_AD_ACCOUNT_REQUESTS);
+    const auth = await requireAdminSection(request, "product_types", "delete", "delete product types");
     if (!auth.ok) return unauthorized(auth);
     const id = new URL(request.url).searchParams.get("id") || "";
     if (!ObjectId.isValid(id)) {

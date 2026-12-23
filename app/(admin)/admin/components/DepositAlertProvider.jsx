@@ -2,7 +2,8 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import useSSE from "@/app/Component/Hooks/useSSE";
-import { hasPermission } from "@/lib/permissions";
+import { hasSectionPermission } from "@/lib/permissions";
+import { adminFetch } from "@/lib/adminFetch";
 import { useAdmin } from "./AdminProvider";
 
 // Badge = deposits currently in "pending" status, computed in MongoDB.
@@ -28,10 +29,7 @@ export default function DepositAlertProvider({ children }) {
   const { profile, access } = useAdmin();
   const role = profile?.role || "customer";
   const uid = profile?.uid || null;
-  const canView =
-    hasPermission(role, "view_deposits", access?.permissions) ||
-    hasPermission(role, "approve_deposits", access?.permissions) ||
-    hasPermission(role, "reject_deposits", access?.permissions);
+  const canView = hasSectionPermission(role, "deposits", "read", access?.permissions);
 
   const [pending, setPending] = useState(0);
   const [items, setItems] = useState([]);
@@ -44,14 +42,15 @@ export default function DepositAlertProvider({ children }) {
   }, []);
 
   const refresh = useCallback(async () => {
+    if (!canView) return;
     try {
-      const res = await fetch("/api/admin/deposits/count", { cache: "no-store" });
+      const res = await adminFetch("/api/admin/deposits/count", { cache: "no-store" });
       const data = await res.json();
       applyState(data);
     } catch {
       // Keep last known values; the next event/poll/focus retries.
     }
-  }, [applyState]);
+  }, [applyState, canView]);
 
   useEffect(() => {
     if (!uid || !canView) return;

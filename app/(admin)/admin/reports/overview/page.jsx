@@ -29,6 +29,7 @@ import {
 } from "recharts";
 import { useSettings } from "@/app/Component/Settings/SettingsProvider";
 import { useAdmin } from "../../components/AdminProvider";
+import { adminFetch } from "@/lib/adminFetch";
 import { getAllowedRoutes } from "@/lib/permissions";
 import { formatDateTime, formatMonthYear } from "@/lib/dateFormat";
 
@@ -124,8 +125,8 @@ export default function ReportInsightsOverviewPage() {
     queryKey: ["admin", "reports", "overview"],
     queryFn: async () => {
       const [summaryRes, reportRes] = await Promise.all([
-        fetch("/api/admin/dashboard-summary", { cache: "no-store" }),
-        fetch("/api/admin/reports?type=overview", { cache: "no-store" }),
+        adminFetch("/api/admin/dashboard-summary", { cache: "no-store" }),
+        adminFetch("/api/admin/reports?type=overview", { cache: "no-store" }),
       ]);
       const [summaryJson, reportJson] = await Promise.all([
         summaryRes.json().catch(() => ({})),

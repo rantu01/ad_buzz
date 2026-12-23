@@ -4,7 +4,8 @@ import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import Swal from "sweetalert2";
 import { useAdmin } from "../components/AdminProvider";
-import { hasPermission } from "@/lib/permissions";
+import { hasSectionPermission } from "@/lib/permissions";
+import { adminFetch } from "@/lib/adminFetch";
 import { Plus, X, Edit3, Trash2, ShieldCheck, Search, LayoutGrid, Table2 } from "lucide-react";
 import { HighlightedName, HighlightedGroupNo } from "@/app/Component/UserIdentity";
 import { useSettings } from "@/app/Component/Settings/SettingsProvider";
@@ -13,12 +14,42 @@ import Pagination from "@/app/Component/Pagination";
 
 const ITEMS_PER_PAGE = 10;
 
+function RoleSkeletonBlock({ className = "" }) {
+  return <div className={`rounded bg-slate-200 ${className}`} />;
+}
+
+function RoleSkeletonCard() {
+  return (
+    <div className="animate-pulse rounded-xl border border-slate-200 bg-white p-5 motion-reduce:animate-none">
+      <div className="flex items-start justify-between gap-2">
+        <div className="flex min-w-0 items-center gap-2">
+          <RoleSkeletonBlock className="h-9 w-9 shrink-0 rounded-xl" />
+          <div className="min-w-0 flex-1 space-y-2">
+            <RoleSkeletonBlock className="h-4 w-32 max-w-full" />
+            <RoleSkeletonBlock className="h-3 w-24 max-w-full" />
+          </div>
+        </div>
+        <RoleSkeletonBlock className="h-5 w-16 shrink-0 rounded-full" />
+      </div>
+      <div className="mt-3 flex gap-2">
+        <RoleSkeletonBlock className="h-6 w-24 rounded-full" />
+        <RoleSkeletonBlock className="h-6 w-20 rounded-full" />
+      </div>
+      <div className="mt-3 flex gap-2 border-t border-slate-100 pt-3">
+        <RoleSkeletonBlock className="h-8 flex-1 rounded-lg" />
+        <RoleSkeletonBlock className="h-8 flex-1 rounded-lg" />
+      </div>
+    </div>
+  );
+}
+
 export default function RolesPage() {
   const { profile, access } = useAdmin();
   const role = profile?.role || "customer";
   const livePerms = access?.permissions;
-  const canManage = hasPermission(role, "manage_roles", livePerms) || role === "admin";
-  const canView = canManage || hasPermission(role, "view_roles", livePerms);
+  const canView = hasSectionPermission(role, "roles", "read", livePerms);
+  const canCreate = hasSectionPermission(role, "roles", "create", livePerms);
+  const canDelete = hasSectionPermission(role, "roles", "delete", livePerms);
 
   const [roles, setRoles] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -36,8 +67,8 @@ export default function RolesPage() {
   const loadData = async () => {
     setLoading(true);
     try {
-      const res = await fetch("/api/admin/roles");
-      const data = await res.json();
+      const res = await adminFetch("/api/admin/roles");
+      const data = await res.json().catch(() => ({}));
       setRoles(data.roles || []);
     } catch {
       setRoles([]);
@@ -76,7 +107,7 @@ export default function RolesPage() {
     }
     setSaving(true);
     try {
-      const res = await fetch("/api/admin/roles", {
+      const res = await adminFetch("/api/admin/roles", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -110,7 +141,7 @@ export default function RolesPage() {
     }
     setSystemUserSaving(true);
     try {
-      const res = await fetch("/api/admin/roles", {
+      const res = await adminFetch("/api/admin/roles", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -155,7 +186,7 @@ export default function RolesPage() {
     });
     if (!result.isConfirmed) return;
     try {
-      const res = await fetch("/api/admin/roles", {
+      const res = await adminFetch("/api/admin/roles", {
         method: "DELETE",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ callerUid: profile?.uid, key: target.key }),
@@ -187,10 +218,10 @@ export default function RolesPage() {
         <div className="min-w-0">
           <h1 className="text-xl sm:text-2xl font-semibold text-slate-900">Manage Roles</h1>
           <p className="text-xs sm:text-sm text-slate-500 mt-1">
-            {roles.length} roles · permissions apply to Level 1 and Level 2 instantly
+            {loading ? "Loading roles…" : `${roles.length} roles · permissions apply to Level 1 and Level 2 instantly`}
           </p>
         </div>
-        {canManage && (
+        {canCreate && (
           <div className="ml-auto flex shrink-0 items-center gap-2 sm:gap-3">
             <button
               onClick={() => setShowCreate(true)}
@@ -253,35 +284,77 @@ export default function RolesPage() {
 
         <div className="p-4 sm:p-5">
           {loading ? (
-            <div className="space-y-3 md:hidden divide-y divide-slate-100">
-              {[...Array(5)].map((_, i) => (
-                <div key={i} className="p-5 space-y-3 animate-pulse">
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="flex items-center gap-2">
-                      <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-orange-50 text-orange-600">
-                        <ShieldCheck className="h-4 w-4" />
-                      </div>
-                      <div className="space-y-1">
-                        <div className="h-4 w-40 bg-slate-200 rounded" />
-                        <div className="h-3 w-32 bg-slate-200 rounded" />
-                      </div>
+            <div role="status" aria-busy="true" className="space-y-3">
+              <span className="sr-only">Loading roles</span>
+              <div aria-hidden="true">
+                {view === "table" ? (
+                  <>
+                    <div className="divide-y divide-slate-100 md:hidden">
+                      {Array.from({ length: 5 }, (_, i) => (
+                        <div key={i} className="space-y-3 p-5 animate-pulse motion-reduce:animate-none">
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="flex min-w-0 items-center gap-2">
+                              <RoleSkeletonBlock className="h-9 w-9 shrink-0 rounded-xl" />
+                              <div className="min-w-0 flex-1 space-y-2">
+                                <RoleSkeletonBlock className="h-4 w-36 max-w-full" />
+                                <RoleSkeletonBlock className="h-3 w-28 max-w-full" />
+                              </div>
+                            </div>
+                            <RoleSkeletonBlock className="h-5 w-16 shrink-0 rounded-full" />
+                          </div>
+                          <div className="flex gap-2">
+                            <RoleSkeletonBlock className="h-6 w-24 rounded-full" />
+                            <RoleSkeletonBlock className="h-6 w-20 rounded-full" />
+                          </div>
+                          <div className="flex gap-2 border-t border-slate-100 pt-3">
+                            <RoleSkeletonBlock className="h-8 flex-1 rounded-lg" />
+                            <RoleSkeletonBlock className="h-8 flex-1 rounded-lg" />
+                          </div>
+                        </div>
+                      ))}
                     </div>
-                    <div className="h-5 w-20 bg-slate-200 rounded-full shrink-0" />
-                  </div>
-                  <div className="flex gap-2 text-xs">
-                    <div className="h-5 w-24 bg-slate-200 rounded-full" />
-                    <div className="h-5 w-20 bg-slate-200 rounded-full" />
-                  </div>
-                  <div className="flex flex-wrap gap-1.5">
-                    <div className="h-5 w-20 bg-slate-200 rounded-full" />
-                    <div className="h-5 w-20 bg-slate-200 rounded-full" />
-                  </div>
-                  <div className="flex gap-2 border-t border-slate-100 pt-3">
-                    <div className="h-8 w-28 bg-slate-200 rounded-lg flex-1" />
-                    <div className="h-8 w-28 bg-slate-200 rounded-lg flex-1" />
-                  </div>
-                </div>
-              ))}
+                    <div className="hidden overflow-x-auto md:block">
+                      <table className="w-full min-w-[760px] text-left text-sm">
+                        <thead>
+                          <tr className="border-b border-slate-100 bg-slate-50/70 text-xs uppercase tracking-wide text-slate-500">
+                            <th className="px-4 py-3 font-semibold">Role Name</th>
+                            <th className="px-4 py-3 font-semibold">Label</th>
+                            <th className="px-4 py-3 font-semibold">Permissions</th>
+                            <th className="px-4 py-3 font-semibold">Users</th>
+                            <th className="px-4 py-3 font-semibold text-right">Actions</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100">
+                          {Array.from({ length: 5 }, (_, i) => (
+                            <tr key={i} className="animate-pulse motion-reduce:animate-none">
+                              <td className="px-4 py-4">
+                                <RoleSkeletonBlock className="h-4 w-40" />
+                                <RoleSkeletonBlock className="mt-2 h-3 w-24" />
+                              </td>
+                              <td className="px-4 py-4"><RoleSkeletonBlock className="h-6 w-24 rounded-full" /></td>
+                              <td className="px-4 py-4">
+                                <RoleSkeletonBlock className="h-6 w-28 rounded-full" />
+                                <RoleSkeletonBlock className="mt-2 h-3 w-24" />
+                              </td>
+                              <td className="px-4 py-4"><RoleSkeletonBlock className="h-6 w-32 rounded-full" /></td>
+                              <td className="px-4 py-4"><RoleSkeletonBlock className="ml-auto h-8 w-28 rounded-lg" /></td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <div className="grid gap-4 sm:grid-cols-2 md:hidden">
+                      {Array.from({ length: 4 }, (_, i) => <RoleSkeletonCard key={i} />)}
+                    </div>
+                    <div className="hidden gap-4 md:grid md:grid-cols-2 xl:grid-cols-3">
+                      {Array.from({ length: 6 }, (_, i) => <RoleSkeletonCard key={i} />)}
+                    </div>
+                  </>
+                )}
+              </div>
             </div>
           ) : !filtered.length ? (
             <div className="rounded-xl border border-dashed border-slate-300 bg-white p-10 text-center">
@@ -328,7 +401,7 @@ export default function RolesPage() {
                       </Link>
                       <button
                         onClick={() => handleDelete(r)}
-                        disabled={!canManage || r.isSystem}
+                        disabled={!canDelete || r.isSystem}
                         className="flex flex-1 items-center justify-center gap-1 rounded-lg border border-red-200 px-3 py-2 text-xs font-medium text-red-600 hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-40"
                       >
                         <Trash2 className="h-3.5 w-3.5" /> Delete
@@ -399,7 +472,7 @@ export default function RolesPage() {
                             </Link>
                             <button
                               onClick={() => handleDelete(r)}
-                              disabled={!canManage || r.isSystem}
+                              disabled={!canDelete || r.isSystem}
                               title={r.isSystem ? "System roles cannot be deleted" : "Delete role"}
                               className="flex items-center gap-1 rounded-lg border border-red-200 px-3 py-1.5 text-xs font-medium text-red-600 hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-40"
                             >
@@ -463,7 +536,7 @@ export default function RolesPage() {
                       </Link>
                       <button
                         onClick={() => handleDelete(r)}
-                        disabled={!canManage || r.isSystem}
+                        disabled={!canDelete || r.isSystem}
                         className="flex flex-1 items-center justify-center gap-1 rounded-lg border border-red-200 px-3 py-2 text-xs font-medium text-red-600 hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-40"
                       >
                         <Trash2 className="h-3.5 w-3.5" /> Delete
@@ -512,7 +585,7 @@ export default function RolesPage() {
                       </Link>
                       <button
                         onClick={() => handleDelete(r)}
-                        disabled={!canManage || r.isSystem}
+                        disabled={!canDelete || r.isSystem}
                         className="flex flex-1 items-center justify-center gap-1 rounded-lg border border-red-200 px-3 py-2 text-xs font-medium text-red-600 hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-40"
                       >
                         <Trash2 className="h-3.5 w-3.5" /> Delete

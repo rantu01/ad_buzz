@@ -1,11 +1,10 @@
 import { NextResponse } from "next/server";
-import { requireAdmin } from "@/lib/apiAuth";
-import { PERMISSIONS } from "@/lib/permissions";
+import { requireAdminSection } from "@/lib/apiAuth";
 import { getWalletDetail, adjustWalletBalance, updateWalletPermissions, setWalletFrozen } from "@/lib/walletModel";
 
 export async function GET(request, { params }) {
   try {
-    const auth = await requireAdmin(request, [PERMISSIONS.VIEW_WALLETS, PERMISSIONS.MANAGE_WALLETS], "view wallet details");
+    const auth = await requireAdminSection(request, "wallets", "read", "view wallet details");
     if (!auth.ok) {
       return NextResponse.json({ success: false, message: auth.message, code: auth.code }, { status: auth.status });
     }
@@ -31,7 +30,7 @@ export async function GET(request, { params }) {
 
 export async function PATCH(request, { params }) {
   try {
-    const auth = await requireAdmin(request, PERMISSIONS.MANAGE_WALLETS, "manage wallets");
+    const auth = await requireAdminSection(request, "wallets", "update", "manage wallets");
     if (!auth.ok) {
       return NextResponse.json({ success: false, message: auth.message, code: auth.code }, { status: auth.status });
     }

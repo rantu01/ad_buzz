@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
-import { getChatSharedContentPage, getConversationById, getUserByUid } from "@/lib/chatModel";
-import { isStaffRole } from "@/lib/permissions";
+import { getChatSharedContentPage, getConversationById } from "@/lib/chatModel";
+import { requireChatStaff } from "@/lib/chatAuth";
 
 export async function GET(request) {
   try {
@@ -10,10 +10,8 @@ export async function GET(request) {
     if (!uid || !conversationId) {
       return NextResponse.json({ success: false, message: "uid and conversationId required" }, { status: 400 });
     }
-    const user = await getUserByUid(uid);
-    if (!user || !isStaffRole(user.role)) {
-      return NextResponse.json({ success: false, message: "Unauthorized" }, { status: 403 });
-    }
+    const auth = await requireChatStaff(request, "read", uid);
+    if (!auth.ok) return NextResponse.json({ success: false, message: auth.message }, { status: auth.status });
     const conversation = await getConversationById(conversationId);
     if (!conversation) return NextResponse.json({ success: false, message: "Not found" }, { status: 404 });
     const page = await getChatSharedContentPage(conversationId, {

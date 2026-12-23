@@ -7,7 +7,7 @@ import { createNotification } from "@/lib/notificationModel";
 const ALLOWED_TYPES = new Set(["text", "image", "file", "voice"]);
 
 export async function POST(request) {
-  const auth = await requireInternalChatUser(request);
+  const auth = await requireInternalChatUser(request, "create");
   if (!auth.ok) return NextResponse.json({ success: false, message: auth.message }, { status: auth.status });
 
   let body;

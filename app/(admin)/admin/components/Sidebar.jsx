@@ -36,7 +36,8 @@ import { useAdmin } from "./AdminProvider";
 import { useTicketAlerts } from "./TicketAlertProvider";
 import { useDepositAlerts } from "./DepositAlertProvider";
 import { useNotifications } from "./NotificationProvider";
-import { getAllowedRoutes } from "@/lib/permissions";
+import { getAllowedRoutes, hasSectionPermission } from "@/lib/permissions";
+import { adminFetch } from "@/lib/adminFetch";
 import useSSE from "@/app/Component/Hooks/useSSE";
 import { useAdvertisingPrefetch } from "@/app/Component/Advertising/useAdvertising";
 
@@ -47,7 +48,6 @@ const NAV_STRUCTURE = [
     href: "/admin",
     key: "overview",
     icon: LayoutGrid,
-    always: true,
   },
   {
     type: "group",
@@ -56,7 +56,7 @@ const NAV_STRUCTURE = [
     icon: ShieldCheck,
     children: [
       { label: "Deposits Verifications", href: "/admin/deposits", key: "deposits", icon: DollarSign },
-      { label: "Refund Verifications", href: "/admin/refund-verifications", key: "refund-verifications", gateKey: "deposits", icon: History },
+      { label: "Refund Verifications", href: "/admin/refund-verifications", key: "refund-verifications", icon: History },
     ],
   },
   {
@@ -102,30 +102,62 @@ const NAV_STRUCTURE = [
       {
         label: "Overview",
         href: "/admin/advertising/overview",
+        key: "advertising-overview",
         prefix: true,
         variant: "dot",
         prefetchUrl: "/api/admin/advertising/overview?range=last_30d&section=summary",
       },
       {
-        label: "Campaigns",
-        href: "/admin/advertising/campaigns",
+        label: "Accounts",
+        href: "/admin/advertising/accounts",
+        key: "advertising-accounts",
         prefix: true,
         variant: "dot",
         prefetchUrl: "/api/admin/advertising/accounts?limit=500",
+      },
+      {
+        label: "Assignments",
+        href: "/admin/advertising/assignments",
+        key: "advertising-assignments",
+        prefix: true,
+        variant: "dot",
+        prefetchUrl: "/api/admin/advertising/accounts?limit=500",
+      },
+      {
+        label: "Campaigns",
+        href: "/admin/advertising/campaigns",
+        key: "advertising-campaigns",
+        prefix: true,
+        variant: "dot",
       },
       {
         label: "Performance",
         href: "/admin/advertising/performance",
+        key: "advertising-performance",
+        prefix: true,
+        variant: "dot",
+      },
+      {
+        label: "Settings",
+        href: "/admin/advertising/settings",
+        key: "advertising-settings",
         prefix: true,
         variant: "dot",
         prefetchUrl: "/api/admin/advertising/accounts?limit=500",
       },
       {
-        label: "Settings",
-        href: "/admin/advertising/settings",
+        label: "Integration",
+        href: "/admin/advertising/integration",
+        key: "advertising-integration",
         prefix: true,
         variant: "dot",
-        prefetchUrl: "/api/admin/advertising/accounts?limit=500",
+      },
+      {
+        label: "Sync Logs",
+        href: "/admin/advertising/sync-logs",
+        key: "advertising-sync-logs",
+        prefix: true,
+        variant: "dot",
       },
     ],
   },
@@ -135,7 +167,6 @@ const NAV_STRUCTURE = [
     href: "/admin/chat",
     key: "chat",
     icon: MessageCircle,
-    always: true,
   },
   {
     type: "link",
@@ -168,12 +199,11 @@ const NAV_STRUCTURE = [
       {
         label: "Help Center",
         href: "/admin/help-center",
-        adminOnly: true,
         children: [
-          { label: "All Articles", href: "/admin/help-center", prefix: true, variant: "dot" },
-          { label: "Create Article", href: "/admin/help-center/new", prefix: true, variant: "dot" },
-          { label: "Categories", href: "/admin/help-center/categories", prefix: true, variant: "dot" },
-          { label: "Feedback", href: "/admin/help-center/feedback", prefix: true, variant: "dot" },
+          { label: "All Articles", href: "/admin/help-center", key: "help-center-articles", prefix: true, variant: "dot" },
+          { label: "Create Article", href: "/admin/help-center/new", key: "help-center-articles", section: "help_center_articles", action: "create", prefix: true, variant: "dot" },
+          { label: "Categories", href: "/admin/help-center/categories", key: "help-center-categories", prefix: true, variant: "dot" },
+          { label: "Feedback", href: "/admin/help-center/feedback", key: "help-center-feedback", prefix: true, variant: "dot" },
         ],
       },
       { label: "Notices", href: "/admin/notices", key: "notices", icon: BellRing },
@@ -197,7 +227,6 @@ const NAV_STRUCTURE = [
     href: "/admin/notifications",
     key: "notifications",
     icon: Bell,
-    always: true,
   },
   {
     type: "link",
@@ -205,24 +234,20 @@ const NAV_STRUCTURE = [
     href: "/admin/my-account",
     key: "my-account",
     icon: User,
-    always: true,
   },
-  // Existing unlisted items are preserved after the requested order.
-  // {
-  //   type: "link",
-  //   label: "Internal Chat",
-  //   href: "/admin/internal-chat",
-  //   key: "internal-chat",
-  //   icon: MessageSquare,
-  //   always: true,
-  // },
+  {
+    type: "link",
+    label: "Internal Chat",
+    href: "/admin/internal-chat",
+    key: "internal-chat",
+    icon: MessageSquare,
+  },
   {
     type: "link",
     label: "Profile",
     href: "/admin/profile",
     key: "profile",
     icon: User,
-    always: true,
   },
 ];
 
@@ -459,40 +484,53 @@ export default function DashboardSidebar({ open, onClose, isOverview = false }) 
   const pathname = usePathname();
   const settings = useSettings();
   const { profile, access } = useAdmin();
-  const { user } = useAuth();
   const prefetchAdvertising = useAdvertisingPrefetch();
   const { unread } = useTicketAlerts();
   const { pending: pendingDeposits } = useDepositAlerts();
   const { unread: notifUnread, requestUnread } = useNotifications();
   const [chatUnread, setChatUnread] = React.useState(0);
   const [internalUnread, setInternalUnread] = React.useState(0);
+  const role = profile?.role || "customer";
+  const livePerms = access?.permissions;
+  const canChatRead = hasSectionPermission(role, "live_chat", "read", livePerms);
+  const canInternalChatRead = hasSectionPermission(role, "internal_chat", "read", livePerms);
 
   React.useEffect(() => {
     if (!profile?.uid) return;
-    const load = () =>
-      fetch(`/api/admin/chat/unread?uid=${encodeURIComponent(profile.uid)}`)
+    const loadChat = () => {
+      if (!canChatRead) {
+        setChatUnread(0);
+        return;
+      }
+      adminFetch(`/api/admin/chat/unread?uid=${encodeURIComponent(profile.uid)}`)
         .then((r) => r.json())
         .then((d) => {
           if (d.success) setChatUnread(d.unread || 0);
         })
         .catch(() => {});
+    };
     const loadInternal = async () => {
+      if (!canInternalChatRead) {
+        setInternalUnread(0);
+        return;
+      }
       try {
-        const res = await authFetch("/api/internal-chat/unread", {}, user);
+        const res = await adminFetch("/api/internal-chat/unread");
         const data = await res.json();
         if (data.success) setInternalUnread(data.unread || 0);
       } catch {}
     };
-    load();
+    loadChat();
     loadInternal();
-  }, [profile?.uid, user]);
+  }, [profile?.uid, canChatRead, canInternalChatRead]);
 
   useSSE({
     uid: profile?.uid,
     channels: [],
     onEvent: (type) => {
       if (type === "internal:message" || type === "internal:read" || type === "internal:call") {
-        authFetch("/api/internal-chat/unread", {}, user)
+        if (!canInternalChatRead) return;
+        adminFetch("/api/internal-chat/unread")
           .then((r) => r.json())
           .then((d) => {
             if (d.success) setInternalUnread(d.unread || 0);
@@ -501,7 +539,8 @@ export default function DashboardSidebar({ open, onClose, isOverview = false }) 
         return;
       }
       if (type !== "chat:message" && type !== "chat:read") return;
-      fetch(`/api/admin/chat/unread?uid=${encodeURIComponent(profile.uid)}`)
+      if (!canChatRead) return;
+      adminFetch(`/api/admin/chat/unread?uid=${encodeURIComponent(profile.uid)}`)
         .then((r) => r.json())
         .then((d) => {
           if (d.success) setChatUnread(d.unread || 0);
@@ -509,18 +548,22 @@ export default function DashboardSidebar({ open, onClose, isOverview = false }) 
         .catch(() => {});
     },
     onReconnect: () => {
-      fetch(`/api/admin/chat/unread?uid=${encodeURIComponent(profile.uid)}`)
-        .then((r) => r.json())
-        .then((d) => {
-          if (d.success) setChatUnread(d.unread || 0);
-        })
-        .catch(() => {});
-      authFetch("/api/internal-chat/unread", {}, user)
-        .then((r) => r.json())
-        .then((d) => {
-          if (d.success) setInternalUnread(d.unread || 0);
-        })
-        .catch(() => {});
+      if (canChatRead) {
+        adminFetch(`/api/admin/chat/unread?uid=${encodeURIComponent(profile.uid)}`)
+          .then((r) => r.json())
+          .then((d) => {
+            if (d.success) setChatUnread(d.unread || 0);
+          })
+          .catch(() => {});
+      }
+      if (canInternalChatRead) {
+        adminFetch("/api/internal-chat/unread")
+          .then((r) => r.json())
+          .then((d) => {
+            if (d.success) setInternalUnread(d.unread || 0);
+          })
+          .catch(() => {});
+      }
     },
   });
 
@@ -536,12 +579,16 @@ export default function DashboardSidebar({ open, onClose, isOverview = false }) 
 
   const logo = settings?.logo || "/logo.jpeg";
   const secondary = settings?.secondaryColor || "#F48E2B";
-  const role = profile?.role || "customer";
-  const allowed = getAllowedRoutes(role, access?.permissions);
+  const allowed = getAllowedRoutes(role, livePerms);
   const allowedSet = new Set(allowed);
 
+  const hasAction = (item) =>
+    !item.section ||
+    !item.action ||
+    hasSectionPermission(role, item.section, item.action, livePerms);
+
   const canSee = (item) => {
-    if (item.always) return true;
+    if (!hasAction(item)) return false;
     if (item.adminOnly) return role === "admin";
     if (item.gateKey) return allowedSet.has(item.gateKey);
     return item.key ? allowedSet.has(item.key) : true;
@@ -550,6 +597,7 @@ export default function DashboardSidebar({ open, onClose, isOverview = false }) 
   const filterEntries = (entries) =>
     entries
       .map((entry) => {
+        if (!hasAction(entry)) return null;
         if (entry.adminOnly && role !== "admin") return null;
         if (entry.gateKey && !allowedSet.has(entry.gateKey)) return null;
         if (entry.children) {

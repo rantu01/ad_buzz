@@ -6,7 +6,7 @@ import { emitToUser, getCallClaim } from "@/lib/sseManager";
 const SIGNAL_TYPES = new Set(["offer", "answer", "ice", "end", "cancel", "reject", "missed", "accepted", "media", "renegotiate", "renegotiate-answer"]);
 
 export async function POST(request) {
-  const auth = await requireInternalChatUser(request);
+  const auth = await requireInternalChatUser(request, "create");
   if (!auth.ok) return NextResponse.json({ success: false, message: auth.message }, { status: auth.status });
 
   let body;

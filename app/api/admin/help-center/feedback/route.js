@@ -1,20 +1,13 @@
 import { NextResponse } from "next/server";
-import { getUserByUid } from "@/lib/userModel";
-import { ROLES } from "@/lib/permissions";
+import { requireAdminSection } from "@/lib/apiAuth";
 import { getFeedbackStats, listArticles } from "@/lib/helpCenterModel";
-
-async function requireAdmin(request) {
-  const callerUid = request.headers.get("x-user-id");
-  if (!callerUid) return { error: NextResponse.json({ success: false, message: "Unauthorized" }, { status: 401 }) };
-  const user = await getUserByUid(callerUid);
-  if (user?.role !== ROLES.ADMIN) return { error: NextResponse.json({ success: false, message: "Forbidden" }, { status: 403 }) };
-  return { user };
-}
 
 export async function GET(request) {
   try {
-    const auth = await requireAdmin(request);
-    if (auth.error) return auth.error;
+    const auth = await requireAdminSection(request, "help_center_feedback", "read", "view help center feedback");
+    if (!auth.ok) {
+      return NextResponse.json({ success: false, message: auth.message }, { status: auth.status });
+    }
     const { searchParams } = new URL(request.url);
     const articleId = searchParams.get("articleId");
     const stats = await getFeedbackStats({ articleId: articleId || null });

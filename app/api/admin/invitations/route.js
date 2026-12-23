@@ -1,8 +1,13 @@
 import { NextResponse } from "next/server";
+import { requireAdminSection } from "@/lib/apiAuth";
 import clientPromise from "@/lib/mongodb";
 
-export async function GET() {
+export async function GET(request) {
   try {
+    const auth = await requireAdminSection(request, "user_management", "read", "view invitations");
+    if (!auth.ok) {
+      return NextResponse.json({ success: false, message: auth.message }, { status: auth.status });
+    }
     const client = await clientPromise;
     const db = client.db(process.env.MONGODB_DB_NAME || "ad_buzz");
     const invitations = await db.collection("invitationCodes").find().sort({ createdAt: -1 }).limit(100).toArray();
@@ -16,6 +21,13 @@ export async function POST(request) {
   try {
     const body = await request.json();
     const { createdByUid, createdByEmail, createdByName } = body || {};
+
+    const auth = await requireAdminSection(request, "user_management", "create", "create invitations", {
+      legacyUid: createdByUid || body?.callerUid,
+    });
+    if (!auth.ok) {
+      return NextResponse.json({ success: false, message: auth.message }, { status: auth.status });
+    }
 
     const client = await clientPromise;
     const db = client.db(process.env.MONGODB_DB_NAME || "ad_buzz");

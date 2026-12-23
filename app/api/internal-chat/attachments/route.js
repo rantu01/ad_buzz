@@ -7,7 +7,8 @@ import {
   getConversationForParticipant,
   getInternalUser,
 } from "@/lib/internalChatModel";
-import { isStaffRole } from "@/lib/permissions";
+import { hasSectionPermission, isStaffRole } from "@/lib/permissions";
+import { roleOverridesFor } from "@/lib/internalChatAuth";
 
 const ALLOWED_TYPES = [
   "image/jpeg", "image/png", "image/webp", "image/gif",
@@ -21,7 +22,7 @@ const ALLOWED_TYPES = [
 const MAX_FILE_SIZE = 15 * 1024 * 1024;
 
 export async function POST(request) {
-  const auth = await requireInternalChatUser(request);
+  const auth = await requireInternalChatUser(request, "create");
   if (!auth.ok) return NextResponse.json({ success: false, message: auth.message }, { status: auth.status });
 
   try {
@@ -61,13 +62,17 @@ export async function GET(request) {
   let viewerUid = null;
   const header = request.headers?.get ? request.headers.get("authorization") : "";
   if (/^Bearer\s+/i.test(String(header || "").trim())) {
-    const auth = await requireInternalChatUser(request);
+    const auth = await requireInternalChatUser(request, "read");
     if (auth.ok) viewerUid = auth.uid;
   }
   if (!viewerUid) {
     const uid = String(searchParams.get("uid") || "").trim();
     const user = uid ? await getInternalUser(uid) : null;
     if (!user || !isStaffRole(user.role)) {
+      return NextResponse.json({ success: false, message: "Unauthorized" }, { status: 403 });
+    }
+    const overrides = await roleOverridesFor(user.role);
+    if (!hasSectionPermission(user.role, "internal_chat", "read", overrides)) {
       return NextResponse.json({ success: false, message: "Unauthorized" }, { status: 403 });
     }
     viewerUid = uid;

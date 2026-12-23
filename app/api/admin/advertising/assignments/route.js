@@ -1,5 +1,5 @@
-import { requireStaff, authFailure, handleError, readParams, ok, fail } from "@/lib/advertising/http";
-import { PERMISSIONS } from "@/lib/permissions";
+import { authFailure, handleError, readParams, ok, fail } from "@/lib/advertising/http";
+import { requireAdminSection } from "@/lib/apiAuth";
 import { getAssignmentsView, getAdminAccounts, invalidateAdvertisingCaches } from "@/lib/advertising/service";
 import {
   getActiveAssignment,
@@ -14,7 +14,7 @@ export const dynamic = "force-dynamic";
 
 export async function GET(request) {
   try {
-    const auth = await requireStaff(request, PERMISSIONS.ASSIGN_AD_ACCOUNTS);
+    const auth = await requireAdminSection(request, "advertising_assignments", "read", "view advertising assignments");
     if (!auth.ok) return authFailure(auth);
     const params = readParams(request);
     return ok(await getAssignmentsView({
@@ -32,7 +32,7 @@ export async function GET(request) {
 // never modified by this endpoint.
 export async function POST(request) {
   try {
-    const auth = await requireStaff(request, PERMISSIONS.ASSIGN_AD_ACCOUNTS);
+    const auth = await requireAdminSection(request, "advertising_assignments", "create", "create advertising assignments");
     if (!auth.ok) return authFailure(auth);
     const body = await request.json().catch(() => ({}));
     const uid = String(body.uid || "").trim();
@@ -66,7 +66,7 @@ export async function POST(request) {
 
 export async function DELETE(request) {
   try {
-    const auth = await requireStaff(request, PERMISSIONS.ASSIGN_AD_ACCOUNTS);
+    const auth = await requireAdminSection(request, "advertising_assignments", "delete", "delete advertising assignments");
     if (!auth.ok) return authFailure(auth);
     const { searchParams } = new URL(request.url);
     const id = searchParams.get("id");

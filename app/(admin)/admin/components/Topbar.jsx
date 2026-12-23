@@ -12,6 +12,7 @@ import { useNotifications } from "./NotificationProvider";
 import NotificationBell from "@/app/Component/Notifications/NotificationBell";
 import { formatDateTime } from "@/lib/dateFormat";
 import { ROLE_LABELS } from "@/lib/rbacCatalog";
+import { adminFetch } from "@/lib/adminFetch";
 import { HighlightedName } from "@/app/Component/UserIdentity";
 import {
     formatAmount,
@@ -47,7 +48,7 @@ export default function DashboardTopbar({ onToggle, isOverview = false }) {
         let active = true;
         const load = async () => {
             try {
-                const res = await fetch(`/api/user/profile?uid=${encodeURIComponent(user.uid)}`);
+                const res = await adminFetch(`/api/user/profile?uid=${encodeURIComponent(user.uid)}`);
                 const data = await res.json();
                 if (active && res.ok && data.success) setAvatarState({ uid: user.uid, url: data.user?.avatar || "" });
             } catch { /* avatar is cosmetic; never block the shell */ }

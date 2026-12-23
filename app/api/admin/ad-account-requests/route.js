@@ -1,6 +1,5 @@
 import { NextResponse } from "next/server";
-import { getAuthenticatedUser, requireAdmin } from "@/lib/apiAuth";
-import { hasPermission, isStaffRole } from "@/lib/permissions";
+import { requireAdminSection } from "@/lib/apiAuth";
 import { PERMISSIONS } from "@/lib/permissions";
 import { validateAdminAction, statusLabel } from "@/lib/adAccountRequestConstants";
 import {
@@ -84,19 +83,8 @@ async function notifyStatusChange({ request, status, note, reason, reviewer }) {
 export async function GET(request) {
   try {
     // Authorized admin users must be able to open request details.
-    // Allow either VIEW_AD_ACCOUNT_REQUESTS or MANAGE_AD_ACCOUNT_REQUESTS permission.
-    const auth = await getAuthenticatedUser(request);
+    const auth = await requireAdminSection(request, "ad_account_requests", "read", "view ad account requests");
     if (!auth.ok) return unauth(auth);
-    if (!isStaffRole(auth.role)) {
-      return unauth({ ok: false, status: 403, message: "Admin access required." });
-    }
-    if (auth.role !== "admin" && auth.role !== "director") {
-      const hasViewPerm = await hasPermission(auth.role, PERMISSIONS.VIEW_AD_ACCOUNT_REQUESTS, auth.overrides);
-      const hasManagePerm = await hasPermission(auth.role, PERMISSIONS.MANAGE_AD_ACCOUNT_REQUESTS, auth.overrides);
-      if (!hasViewPerm && !hasManagePerm) {
-        return unauth({ ok: false, status: 403, message: "You do not have permission to manage ad account requests." });
-      }
-    }
 
     const { searchParams } = new URL(request.url);
     const id = searchParams.get("id");
@@ -127,7 +115,7 @@ export async function GET(request) {
 
 export async function PATCH(request) {
   try {
-    const auth = await requireAdmin(request, PERMISSIONS.MANAGE_AD_ACCOUNT_REQUESTS, "manage ad account requests");
+    const auth = await requireAdminSection(request, "ad_account_requests", "update", "manage ad account requests");
     if (!auth.ok) return unauth(auth);
 
     const body = await request.json().catch(() => ({}));

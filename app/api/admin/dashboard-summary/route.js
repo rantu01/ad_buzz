@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { requireAdmin } from "@/lib/apiAuth";
 import clientPromise from "@/lib/mongodb";
 import { ObjectId } from "mongodb";
 import { initializeIndexes } from "@/lib/indexes";
@@ -44,7 +45,15 @@ let dashboardCache = null;
 let dashboardCachedAt = 0;
 let dashboardInflight = null;
 
-export async function GET() {
+export async function GET(request) {
+  const auth = await requireAdmin(
+    request,
+    ["overview_read", "reports_read", "top_up_insights_read"],
+    "view dashboard summary"
+  );
+  if (!auth.ok) {
+    return NextResponse.json({ success: false, message: auth.message }, { status: auth.status });
+  }
   // Return fresh cached data immediately if available
   if (dashboardCache && Date.now() - dashboardCachedAt < DASHBOARD_TTL_MS) {
     return NextResponse.json(dashboardCache);

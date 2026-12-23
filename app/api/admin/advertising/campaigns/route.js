@@ -1,12 +1,12 @@
-import { requireStaff, authFailure, handleError, readParams, dateInput, ok, fail } from "@/lib/advertising/http";
-import { PERMISSIONS } from "@/lib/permissions";
+import { authFailure, handleError, readParams, dateInput, ok, fail } from "@/lib/advertising/http";
+import { requireAdminSection } from "@/lib/apiAuth";
 import { getCampaignView } from "@/lib/advertising/service";
 
 export const dynamic = "force-dynamic";
 
 export async function GET(request) {
   try {
-    const auth = await requireStaff(request, PERMISSIONS.VIEW_AD_INSIGHTS);
+    const auth = await requireAdminSection(request, "advertising_campaigns", "read", "view advertising campaigns");
     if (!auth.ok) return authFailure(auth);
     const params = readParams(request);
     // accountId is optional: the service resolves the first accessible account,

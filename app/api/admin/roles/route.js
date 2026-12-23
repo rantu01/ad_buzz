@@ -2,18 +2,27 @@ import { NextResponse } from "next/server";
 import {
   getRolesWithUserStats,
   getRoleByKey,
+  getStoredRole,
   createRole,
   updateRoleByKey,
   deleteRoleByKey,
 } from "@/lib/roleModel";
-import { getUserByUid } from "@/lib/userModel";
-import { ROLES } from "@/lib/permissions";
+import { getAuthenticatedUser, requireAdmin, requireAdminSection } from "@/lib/apiAuth";
+import { isStaffRole, ROLES } from "@/lib/permissions";
 import {
   PERMISSION_GROUPS,
+  RBAC_SECTION_GROUPS,
+  RBAC_SECTIONS,
+  SECTION_ACTIONS,
+  RBAC_SECTIONS_V2_MARKER,
+  ROLE_LABELS,
   LEVEL2_ROUTE_GROUPS,
   LEVEL2_ROUTES,
   isValidPermission,
   isValidLevel2Route,
+  isV2Permissions,
+  normalizeRolePermissions,
+  getRoleDefault,
 } from "@/lib/rbacCatalog";
 
 const KEY_RE = /^[a-z0-9_]{2,40}$/;
@@ -22,17 +31,112 @@ const KEY_RE = /^[a-z0-9_]{2,40}$/;
 // collection from the shared `ad_buzz` database, so every change saved here
 // is enforced on Level 2 immediately (next session/profile refresh).
 
-export async function GET() {
+function catalogPayload() {
+  return {
+    permissionGroups: PERMISSION_GROUPS,
+    sectionGroups: RBAC_SECTION_GROUPS,
+    sections: RBAC_SECTIONS,
+    actions: SECTION_ACTIONS,
+    marker: RBAC_SECTIONS_V2_MARKER,
+    level2RouteGroups: LEVEL2_ROUTE_GROUPS,
+    level2Routes: LEVEL2_ROUTES,
+  };
+}
+
+// Any staff member needs their own role's permission list to drive the admin
+// UI. This scope deliberately returns only the caller's role (not every role
+// or user statistic) and requires only a valid staff account.
+async function getAccessPayload(request) {
+  const auth = await getAuthenticatedUser(request, { allowLegacyUid: true });
+  if (!auth.ok) {
+    return NextResponse.json(
+      { success: false, message: auth.message, ...(auth.code ? { code: auth.code } : {}) },
+      { status: auth.status }
+    );
+  }
+  if (!isStaffRole(auth.role)) {
+    return NextResponse.json(
+      { success: false, message: "Admin access required." },
+      { status: 403 }
+    );
+  }
+
+  const stored = await getStoredRole(auth.role);
+  const fallback = getRoleDefault(auth.role);
+  const permissions =
+    stored && Array.isArray(stored.permissions)
+      ? stored.permissions
+      : fallback?.permissions || [];
+  const level2Routes =
+    stored && (Array.isArray(stored.level2Routes) || stored.level2Routes === null)
+      ? stored.level2Routes
+      : fallback?.level2Routes ?? null;
+  const label = stored?.label || stored?.name || ROLE_LABELS[auth.role] || auth.role;
+  const name = stored?.name || fallback?.name || label;
+
+  return NextResponse.json({
+    success: true,
+    role: auth.role,
+    roles: [
+      {
+        key: auth.role,
+        name,
+        label,
+        permissions,
+        level2Routes,
+      },
+    ],
+    permissions: { [auth.role]: permissions },
+    level2Routes: { [auth.role]: level2Routes },
+    roleLabels: { ...ROLE_LABELS, [auth.role]: label },
+  });
+}
+
+async function getOptionsPayload(request) {
+  const auth = await requireAdmin(
+    request,
+    ["user_management_read", "roles_read"],
+    "view role options"
+  );
+  if (!auth.ok) {
+    return NextResponse.json(
+      { success: false, message: auth.message, ...(auth.code ? { code: auth.code } : {}) },
+      { status: auth.status }
+    );
+  }
+  const roles = await getRolesWithUserStats();
+  return NextResponse.json({
+    success: true,
+    roles: roles.map((role) => ({
+      key: role.key,
+      name: role.name,
+      label: role.label,
+      description: role.description || "",
+      isSystem: Boolean(role.isSystem),
+      userCount: role.userCount || 0,
+    })),
+  });
+}
+
+export async function GET(request) {
   try {
+    const { searchParams } = new URL(request.url || "http://localhost/api/admin/roles");
+    const scope = searchParams.get("scope");
+    if (scope === "access") return await getAccessPayload(request);
+    if (scope === "options") return await getOptionsPayload(request);
+
+    const auth = await requireAdminSection(request, "roles", "read", "view roles");
+    if (!auth.ok) {
+      return NextResponse.json(
+        { success: false, message: auth.message, ...(auth.code ? { code: auth.code } : {}) },
+        { status: auth.status }
+      );
+    }
     const roles = await getRolesWithUserStats();
     return NextResponse.json({
       success: true,
       roles,
-      catalog: {
-        permissionGroups: PERMISSION_GROUPS,
-        level2RouteGroups: LEVEL2_ROUTE_GROUPS,
-        level2Routes: LEVEL2_ROUTES,
-      },
+      catalog: catalogPayload(),
     });
   } catch (error) {
     return NextResponse.json(
@@ -42,22 +146,24 @@ export async function GET() {
   }
 }
 
-async function requireRoleManager(callerUid) {
-  if (!callerUid) return { ok: false, message: "callerUid is required.", status: 400 };
-  const caller = await getUserByUid(callerUid);
-  if (!caller) return { ok: false, message: "Caller not found.", status: 403 };
-  const callerRole = caller.role || "customer";
-  if (callerRole === ROLES.ADMIN) return { ok: true, caller };
-  const { getEffectivePermissions } = await import("@/lib/roleModel");
-  const perms = await getEffectivePermissions(callerRole);
-  if (perms.includes("manage_roles")) return { ok: true, caller };
-  return { ok: false, message: "You do not have permission to manage roles.", status: 403 };
-}
-
 function sanitisePermissions(permissions) {
   if (!Array.isArray(permissions)) return null;
-  const clean = [...new Set(permissions.filter((p) => typeof p === "string" && isValidPermission(p)))];
+  const clean = [
+    ...new Set(
+      permissions.filter(
+        (p) => typeof p === "string" && p !== RBAC_SECTIONS_V2_MARKER && isValidPermission(p)
+      )
+    ),
+  ];
   return clean;
+}
+
+function resolveRolePermissions(inputPermissions, previousPermissions = []) {
+  if (!Array.isArray(inputPermissions)) return null;
+  if (isV2Permissions(inputPermissions)) {
+    return normalizeRolePermissions(inputPermissions, { previousPermissions });
+  }
+  return sanitisePermissions(inputPermissions);
 }
 
 function sanitiseRoutes(level2Routes) {
@@ -68,12 +174,17 @@ function sanitiseRoutes(level2Routes) {
 
 export async function POST(request) {
   try {
-    const body = await request.json();
+    const body = await request.json().catch(() => ({}));
     const { callerUid, key, name, label, description, permissions, level2Routes } = body;
 
-    const auth = await requireRoleManager(callerUid);
+    const auth = await requireAdminSection(request, "roles", "create", "create roles", {
+      legacyUid: callerUid,
+    });
     if (!auth.ok) {
-      return NextResponse.json({ success: false, message: auth.message }, { status: auth.status });
+      return NextResponse.json(
+        { success: false, message: auth.message, ...(auth.code ? { code: auth.code } : {}) },
+        { status: auth.status }
+      );
     }
 
     const slug = String(key || "").trim().toLowerCase().replace(/[^a-z0-9_]/g, "_");
@@ -94,7 +205,7 @@ export async function POST(request) {
       return NextResponse.json({ success: false, message: "A role with this key already exists." }, { status: 409 });
     }
 
-    const cleanPerms = sanitisePermissions(permissions) || [];
+    const cleanPerms = resolveRolePermissions(permissions, []) || [];
     const cleanRoutes = sanitiseRoutes(level2Routes);
     const isSystem = body.isSystem === true;
     const role = await createRole({
@@ -117,12 +228,17 @@ export async function POST(request) {
 
 export async function PUT(request) {
   try {
-    const body = await request.json();
+    const body = await request.json().catch(() => ({}));
     const { callerUid, key, name, label, description, permissions, level2Routes } = body;
 
-    const auth = await requireRoleManager(callerUid);
+    const auth = await requireAdminSection(request, "roles", "update", "update roles", {
+      legacyUid: callerUid,
+    });
     if (!auth.ok) {
-      return NextResponse.json({ success: false, message: auth.message }, { status: auth.status });
+      return NextResponse.json(
+        { success: false, message: auth.message, ...(auth.code ? { code: auth.code } : {}) },
+        { status: auth.status }
+      );
     }
     if (!key) {
       return NextResponse.json({ success: false, message: "key is required." }, { status: 400 });
@@ -134,7 +250,7 @@ export async function PUT(request) {
 
     const updates = {};
     if (permissions !== undefined) {
-      const clean = sanitisePermissions(permissions);
+      const clean = resolveRolePermissions(permissions, existing.permissions || []);
       if (clean === null) {
         return NextResponse.json({ success: false, message: "permissions must be an array." }, { status: 400 });
       }
@@ -177,12 +293,17 @@ export async function PUT(request) {
 
 export async function DELETE(request) {
   try {
-    const body = await request.json();
+    const body = await request.json().catch(() => ({}));
     const { callerUid, key } = body;
 
-    const auth = await requireRoleManager(callerUid);
+    const auth = await requireAdminSection(request, "roles", "delete", "delete roles", {
+      legacyUid: callerUid,
+    });
     if (!auth.ok) {
-      return NextResponse.json({ success: false, message: auth.message }, { status: auth.status });
+      return NextResponse.json(
+        { success: false, message: auth.message, ...(auth.code ? { code: auth.code } : {}) },
+        { status: auth.status }
+      );
     }
     if (!key) {
       return NextResponse.json({ success: false, message: "key is required." }, { status: 400 });

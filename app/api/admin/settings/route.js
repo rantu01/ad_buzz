@@ -1,36 +1,14 @@
 import { NextResponse } from "next/server";
+import { requireAdminSection } from "@/lib/apiAuth";
 import { getSettings, upsertSettings } from "@/lib/siteSettingsModel";
-import { getUserByUid } from "@/lib/userModel";
-import { ROLES } from "@/lib/permissions";
 import { validateUsdtRate } from "@/lib/currency";
-
-async function isAdmin(callerUid) {
-  if (!callerUid) return false;
-  const user = await getUserByUid(callerUid);
-  return user?.role === ROLES.ADMIN;
-}
-
-async function requireAdmin(request) {
-  const callerUid =
-    request.headers.get("x-user-id") ||
-    (await request.clone().json().catch(() => ({})))?.callerUid;
-
-  if (!callerUid) {
-    return NextResponse.json({ success: false, message: "Unauthorized" }, { status: 401 });
-  }
-
-  const admin = await isAdmin(callerUid);
-  if (!admin) {
-    return NextResponse.json({ success: false, message: "Forbidden" }, { status: 403 });
-  }
-
-  return null;
-}
 
 export async function GET(request) {
   try {
-    const authError = await requireAdmin(request);
-    if (authError) return authError;
+    const auth = await requireAdminSection(request, "settings", "read", "view settings");
+    if (!auth.ok) {
+      return NextResponse.json({ success: false, message: auth.message }, { status: auth.status });
+    }
 
     const settings = await getSettings();
     return NextResponse.json({
@@ -44,8 +22,10 @@ export async function GET(request) {
 
 export async function PUT(request) {
   try {
-    const authError = await requireAdmin(request);
-    if (authError) return authError;
+    const auth = await requireAdminSection(request, "settings", "update", "update settings");
+    if (!auth.ok) {
+      return NextResponse.json({ success: false, message: auth.message }, { status: auth.status });
+    }
 
     const body = await request.json();
     const { siteName, primaryColor, secondaryColor, logo, dollarRate, usdtRate } = body;

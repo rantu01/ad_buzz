@@ -1,5 +1,5 @@
-import { requireStaff, authFailure, handleError, ok, fail } from "@/lib/advertising/http";
-import { PERMISSIONS } from "@/lib/permissions";
+import { authFailure, handleError, ok, fail } from "@/lib/advertising/http";
+import { requireAdminSection } from "@/lib/apiAuth";
 import { findAdminAccount, invalidateAdvertisingCaches } from "@/lib/advertising/service";
 import { updateCampaignStatus } from "@/lib/advertising/metaClient";
 import { createAdvertisingSyncLog } from "@/lib/advertising/models";
@@ -12,7 +12,7 @@ const CAMPAIGN_STATUS_THROTTLE_MS = 5000;
 export async function POST(request) {
   const startedAt = new Date();
   try {
-    const auth = await requireStaff(request, PERMISSIONS.MANAGE_AD_ACCOUNTS);
+    const auth = await requireAdminSection(request, "advertising_campaigns", "update", "update campaign status");
     if (!auth.ok) return authFailure(auth);
     const body = await request.json().catch(() => ({}));
     const access = await findAdminAccount(body.accountId);

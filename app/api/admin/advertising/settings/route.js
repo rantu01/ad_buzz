@@ -1,12 +1,12 @@
-import { requireStaff, authFailure, handleError, ok, fail } from "@/lib/advertising/http";
-import { PERMISSIONS } from "@/lib/permissions";
+import { authFailure, handleError, ok, fail } from "@/lib/advertising/http";
+import { requireAdminSection } from "@/lib/apiAuth";
 import { getAdvertisingConfig, updateAdvertisingConfig } from "@/lib/advertising/service";
 
 export const dynamic = "force-dynamic";
 
 export async function GET(request) {
   try {
-    const auth = await requireStaff(request, PERMISSIONS.VIEW_META_API);
+    const auth = await requireAdminSection(request, "advertising_settings", "read", "view advertising settings");
     if (!auth.ok) return authFailure(auth);
     return ok({ settings: await getAdvertisingConfig() });
   } catch (error) {
@@ -16,7 +16,7 @@ export async function GET(request) {
 
 export async function PUT(request) {
   try {
-    const auth = await requireStaff(request, PERMISSIONS.MANAGE_SETTINGS);
+    const auth = await requireAdminSection(request, "advertising_settings", "update", "update advertising settings");
     if (!auth.ok) return authFailure(auth);
     const body = await request.json().catch(() => ({}));
     if (!body || typeof body !== "object") return fail("Invalid settings payload.", 400);

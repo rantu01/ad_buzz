@@ -4,7 +4,7 @@ import { getConversationForParticipant, markInternalRead } from "@/lib/internalC
 import { emitToUser } from "@/lib/sseManager";
 
 export async function POST(request) {
-  const auth = await requireInternalChatUser(request);
+  const auth = await requireInternalChatUser(request, "update");
   if (!auth.ok) return NextResponse.json({ success: false, message: auth.message }, { status: auth.status });
 
   let body;

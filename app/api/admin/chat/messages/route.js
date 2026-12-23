@@ -1,6 +1,6 @@
 ﻿import { NextResponse } from "next/server";
-import { getConversationById, getMessagesPage, createMessage, markRead, getUserByUid, getUsersByUids, attachCurrentAvatars } from "@/lib/chatModel";
-import { isStaffRole } from "@/lib/permissions";
+import { getConversationById, getMessagesPage, createMessage, markRead, getUsersByUids, attachCurrentAvatars } from "@/lib/chatModel";
+import { requireChatStaff } from "@/lib/chatAuth";
 import { emitToUser, emitToChannel } from "@/lib/sseManager";
 import { ROLE_LABELS } from "@/lib/rbacCatalog";
 import { createNotification } from "@/lib/notificationModel";
@@ -13,8 +13,8 @@ export async function GET(request) {
     const before = searchParams.get("before") || null;
     const limit = Number(searchParams.get("limit") || 40);
     if (!uid || !conversationId) return NextResponse.json({ success: false, message: "uid and conversationId required" }, { status: 400 });
-    const user = await getUserByUid(uid);
-    if (!user || !isStaffRole(user.role)) return NextResponse.json({ success: false, message: "Unauthorized" }, { status: 403 });
+    const auth = await requireChatStaff(request, "read", uid);
+    if (!auth.ok) return NextResponse.json({ success: false, message: auth.message }, { status: auth.status });
     const conv = await getConversationById(conversationId);
     if (!conv) return NextResponse.json({ success: false, message: "Not found" }, { status: 404 });
     const { messages, hasMore, nextCursor } = await getMessagesPage(conversationId, { before, limit });
@@ -30,8 +30,10 @@ export async function POST(request) {
     const body = await request.json();
     const { uid, conversationId, content, messageType = "text", attachments = [], voiceMetadata = null, callMetadata = null, clientId = null, replyToMessageId = null } = body || {};
     if (!uid || !conversationId) return NextResponse.json({ success: false, message: "uid and conversationId required" }, { status: 400 });
-    const user = await getUserByUid(uid);
-    if (!user || !isStaffRole(user.role)) return NextResponse.json({ success: false, message: "Unauthorized" }, { status: 403 });
+    const auth = await requireChatStaff(request, "create", uid);
+    if (!auth.ok) return NextResponse.json({ success: false, message: auth.message }, { status: auth.status });
+    const user = auth.user;
+    const staffUid = auth.uid;
     const conv = await getConversationById(conversationId);
     if (!conv) return NextResponse.json({ success: false, message: "Not found" }, { status: 404 });
     if (messageType === "text" && (!content || !String(content).trim())) {
@@ -40,7 +42,7 @@ export async function POST(request) {
     const roleLabel = (ROLE_LABELS && ROLE_LABELS[user.role]) || user.role;
     const msg = await createMessage({
       conversationId,
-      senderId: uid,
+      senderId: staffUid,
       senderType: "staff",
       senderRole: user.role,
       senderNameSnapshot: user.displayName || user.email || "Staff",

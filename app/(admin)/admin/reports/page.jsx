@@ -4,6 +4,7 @@ import { useEffect, useState, useCallback } from "react";
 import Swal from "sweetalert2";
 import { BarChart3, TrendingUp, DollarSign, Users, Download, Calendar, FileText, RefreshCw, Target, Wallet } from "lucide-react";
 import Pagination from "@/app/Component/Pagination";
+import { adminFetch } from "@/lib/adminFetch";
 import { formatDate } from "@/lib/dateFormat";
 import { HighlightedName, HighlightedGroupNo } from "@/app/Component/UserIdentity";
 
@@ -32,21 +33,21 @@ export default function ReportsPage() {
   };
 
   const loadOverview = useCallback(async () => {
-    try { const res = await fetch("/api/admin/reports?type=overview"); const data = await res.json(); if (data.success) setOverview(data.data); } catch {}
+    try { const res = await adminFetch("/api/admin/reports?type=overview"); const data = await res.json(); if (data.success) setOverview(data.data); } catch {}
   }, []);
 
   const loadFinancial = useCallback(async (period, start, end) => {
     try {
       let url = `/api/admin/reports?type=financial&period=${period}`;
       if (start) url += `&startDate=${start}`; if (end) url += `&endDate=${end}`;
-      const res = await fetch(url); const data = await res.json(); if (data.success) setFinancial(data.data);
+      const res = await adminFetch(url); const data = await res.json(); if (data.success) setFinancial(data.data);
     } catch {}
   }, []);
 
   const loadUserActivity = useCallback(async (start, end, pageNum = 1) => {
     try {
       let url = `/api/admin/reports?type=users&page=${pageNum}&limit=${ITEMS_PER_PAGE}`; if (start) url += `&startDate=${start}`; if (end) url += `&endDate=${end}`;
-      const res = await fetch(url); const data = await res.json();
+      const res = await adminFetch(url); const data = await res.json();
       if (data.success) {
         setUserActivity({ rows: data.data.rows || [], total: data.data.total || 0 });
         setUsersTotalPages(data.data.totalPages || 1);
@@ -57,7 +58,7 @@ export default function ReportsPage() {
   const loadAdSpend = useCallback(async (start, end, pageNum = 1) => {
     try {
       let url = `/api/admin/reports?type=ad-spend&page=${pageNum}&limit=${ITEMS_PER_PAGE}`; if (start) url += `&startDate=${start}`; if (end) url += `&endDate=${end}`;
-      const res = await fetch(url); const data = await res.json();
+      const res = await adminFetch(url); const data = await res.json();
       if (data.success) {
         setAdSpend({ rows: data.data.rows || [], summary: data.data.summary || null });
         setAdSpendTotalPages(data.data.totalPages || 1);
@@ -127,7 +128,7 @@ export default function ReportsPage() {
     const range = dateRange.start && dateRange.end ? dateRange : getDefaultRange();
     try {
       let url = `/api/admin/reports/export?type=${type}&format=${format}&period=${financialPeriod}&startDate=${range.start}&endDate=${range.end}`;
-      const res = await fetch(url);
+      const res = await adminFetch(url);
       if (format === "csv") {
         const blob = await res.blob(); const link = document.createElement("a");
         link.href = URL.createObjectURL(blob); link.download = `${type}_report_${range.start}_to_${range.end}.csv`; link.click(); URL.revokeObjectURL(link.href);
