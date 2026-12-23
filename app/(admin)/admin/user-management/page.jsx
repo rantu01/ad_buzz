@@ -21,6 +21,7 @@ import { ROLE_LABELS, hasPermission } from "@/lib/permissions";
 import ModalFrame from "@/app/Component/ModalFrame";
 import { HighlightedName, HighlightedGroupNo, isSystemUserRole } from "@/app/Component/UserIdentity";
 import { useSettings } from "@/app/Component/Settings/SettingsProvider";
+import { adminFetch } from "@/lib/adminFetch";
 import {
   CUSTOMER_TYPE_BDT,
   CUSTOMER_TYPE_GROUPS,
@@ -194,6 +195,7 @@ export default function UserManagementPage() {
   const canCreateUsers = hasPermission(role, "create_users", livePerms);
   const [users, setUsers] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
   const [search, setSearch] = useState("");
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [editingUser, setEditingUser] = useState(null);
@@ -219,8 +221,11 @@ export default function UserManagementPage() {
       if ((q || "").trim()) params.set("search", q.trim());
       params.set("page", String(targetPage));
       params.set("limit", String(ITEMS_PER_PAGE));
-      const usersRes = await fetch(`/api/admin/users?${params}`);
+      const usersRes = await adminFetch(`/api/admin/users?${params}`);
       const data = await usersRes.json();
+      if (!usersRes.ok || !data.success) {
+        throw new Error(data.message || "Failed to load users.");
+      }
       setUsers(data.users || []);
       setTotalUsers(typeof data.total === "number" ? data.total : (data.users || []).length);
       setTotalPages(
@@ -228,6 +233,9 @@ export default function UserManagementPage() {
           ? data.totalPages
           : Math.ceil((data.users || []).length / ITEMS_PER_PAGE)
       );
+      setLoadError("");
+    } catch (error) {
+      setLoadError(error.message || "Failed to load users.");
     } finally {
       setLoading(false);
     }
@@ -237,7 +245,7 @@ export default function UserManagementPage() {
     let active = true;
     (async () => {
       try {
-        const rolesRes = await fetch("/api/admin/roles");
+        const rolesRes = await adminFetch("/api/admin/roles");
         const rolesData = await rolesRes.json().catch(() => ({}));
         if (active && Array.isArray(rolesData.roles) && rolesData.roles.length) {
           setRoleOptions(
@@ -254,7 +262,7 @@ export default function UserManagementPage() {
   }, []);
 
   const updateUser = async (uid, updateFields, silent = false) => {
-    const response = await fetch("/api/admin/users", {
+    const response = await adminFetch("/api/admin/users", {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ uid, callerUid: profile?.uid, ...updateFields }),
@@ -307,7 +315,7 @@ export default function UserManagementPage() {
     }
     setSaving(true);
     try {
-      const res = await fetch("/api/admin/create-user", {
+      const res = await adminFetch("/api/admin/create-user", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -471,7 +479,7 @@ export default function UserManagementPage() {
 
     setSaving(true);
     try {
-      const res = await fetch("/api/admin/users", {
+      const res = await adminFetch("/api/admin/users", {
         method: "DELETE",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ uid: editingUser.uid, callerUid: profile?.uid }),
@@ -881,14 +889,16 @@ export default function UserManagementPage() {
             <span className="flex h-12 w-12 items-center justify-center rounded-full bg-slate-100 text-slate-400">
               {search ? <SearchX size={22} /> : <Users size={22} />}
             </span>
-            <p className="mt-3 text-sm font-semibold text-slate-700">
-              {search ? "No matching users found" : "No users found"}
+            <p className={`mt-3 text-sm font-semibold ${loadError ? "text-red-700" : "text-slate-700"}`} role={loadError ? "alert" : undefined}>
+              {loadError || (search ? "No matching users found" : "No users found")}
             </p>
-            <p className="mt-1 max-w-sm text-xs text-slate-400">
-              {search
-                ? `We couldn't find any user matching "${search}". Try a different name, email, or UID.`
-                : "Users will appear here once accounts are registered or created."}
-            </p>
+            {!loadError && (
+              <p className="mt-1 max-w-sm text-xs text-slate-400">
+                {search
+                  ? `We couldn't find any user matching "${search}". Try a different name, email, or UID.`
+                  : "Users will appear here once accounts are registered or created."}
+              </p>
+            )}
             {search && (
               <button
                 type="button"

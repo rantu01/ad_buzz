@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { ChevronLeft, ChevronRight, Download, RefreshCw, Search } from "lucide-react";
 import { formatDate, formatTime } from "@/lib/dateFormat";
 import { HighlightedName, HighlightedGroupNo } from "@/app/Component/UserIdentity";
+import { adminFetch } from "@/lib/adminFetch";
 
 const TYPE_LABELS = {
   ad_account_topup: "Ad Account Topup",
@@ -272,7 +273,7 @@ export default function AdminPortalActivityLogPage() {
       });
       if (search) params.append("search", search);
 
-      const res = await fetch(`/api/admin/balance-logs?${params.toString()}`);
+      const res = await adminFetch(`/api/admin/balance-logs?${params.toString()}`);
       const data = await res.json();
       if (data.success) {
         setLogs(data.logs || []);

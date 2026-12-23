@@ -235,13 +235,13 @@ const NAV_STRUCTURE = [
     key: "my-account",
     icon: User,
   },
-  {
-    type: "link",
-    label: "Internal Chat",
-    href: "/admin/internal-chat",
-    key: "internal-chat",
-    icon: MessageSquare,
-  },
+  // {
+  //   type: "link",
+  //   label: "Internal Chat",
+  //   href: "/admin/internal-chat",
+  //   key: "internal-chat",
+  //   icon: MessageSquare,
+  // },
   {
     type: "link",
     label: "Profile",

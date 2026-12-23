@@ -5,6 +5,7 @@ import { useAdmin } from "../components/AdminProvider";
 import { useDepositAlerts } from "../components/DepositAlertProvider";
 import { useSettings } from "@/app/Component/Settings/SettingsProvider";
 import { hasPermission } from "@/lib/permissions";
+import { adminFetch } from "@/lib/adminFetch";
 import Swal from "sweetalert2";
 import Pagination from "@/app/Component/Pagination";
 import { formatDate, formatDateTime, formatTime } from "@/lib/dateFormat";
@@ -426,7 +427,7 @@ export default function AdminDepositsPage() {
     if (background) setRefreshing(true);
     else setLoading(true);
 
-    const promise = fetch(`/api/admin/deposits?${params}`).then((res) => res.json());
+    const promise = adminFetch(`/api/admin/deposits?${params}`).then((res) => res.json());
     inflightRef.current = { key, promise };
 
     try {
@@ -469,7 +470,7 @@ export default function AdminDepositsPage() {
 
   const loadStats = async () => {
     try {
-      const res = await fetch("/api/admin/deposits/stats", { cache: "no-store" });
+      const res = await adminFetch("/api/admin/deposits/stats", { cache: "no-store" });
       const data = await res.json().catch(() => ({}));
       if (data && data.success && data.stats) {
         setStats(data.stats);
@@ -577,7 +578,7 @@ export default function AdminDepositsPage() {
     setDetailError("");
     setDetailDeposit(null);
     try {
-      const res = await fetch(`/api/admin/deposits?id=${encodeURIComponent(key)}`);
+      const res = await adminFetch(`/api/admin/deposits?id=${encodeURIComponent(key)}`);
       const data = await res.json().catch(() => ({}));
       if (detailSeqRef.current !== seq) return;
       if (!res.ok || !data.success || !data.deposit) {
@@ -637,7 +638,7 @@ export default function AdminDepositsPage() {
     setPreviewLoading(true);
     setPreviewImg({ src: null, label });
     try {
-      const res = await fetch(`/api/admin/deposits?id=${encodeURIComponent(deposit._id)}`);
+      const res = await adminFetch(`/api/admin/deposits?id=${encodeURIComponent(deposit._id)}`);
       const data = await res.json();
       if (!res.ok || !data.success || !data.deposit?.[field]) {
         throw new Error("The file is no longer available.");
@@ -746,7 +747,7 @@ export default function AdminDepositsPage() {
 
     setProcessingId(depositId);
     try {
-      const res = await fetch("/api/admin/deposits", {
+      const res = await adminFetch("/api/admin/deposits", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -819,7 +820,7 @@ export default function AdminDepositsPage() {
 
     setProcessingId(depositId);
     try {
-      const res = await fetch("/api/admin/deposits", {
+      const res = await adminFetch("/api/admin/deposits", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ depositId, status: "rejected", rejectionReason: result.reason, rejectionFile: result.rejectionFile || null }),

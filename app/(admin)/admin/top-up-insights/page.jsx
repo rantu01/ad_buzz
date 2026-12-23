@@ -11,6 +11,7 @@ import { HighlightedName, HighlightedGroupNo } from "@/app/Component/UserIdentit
 import { ChevronLeft, ChevronRight, CalendarDays, CalendarRange, ChartColumn, Table, AlertCircle } from "lucide-react";
 import CalendarMonthPicker from "@/app/Component/CalendarPicker/CalendarMonthPicker";
 import CalendarDayPicker from "@/app/Component/CalendarPicker/CalendarDayPicker";
+import { adminFetch } from "@/lib/adminFetch";
 
 const ITEMS_PER_PAGE = 20;
 
@@ -121,13 +122,56 @@ function SummaryCard({ label, value, sub, icon, accentColor }) {
   );
 }
 
-function StatCard({ label, value, sub, accentColor }) {
+function StatCard({ label, value, sub, accentColor, loading = false, error = false }) {
   return (
-    <article className="rounded-xl sm:rounded-2xl border border-slate-200 bg-white p-3 sm:p-4 lg:p-5 min-w-0 shrink-0">
+    <article
+      className="rounded-xl sm:rounded-2xl border border-slate-200 bg-white p-3 sm:p-4 lg:p-5 min-w-0 shrink-0"
+      aria-busy={loading}
+    >
       <p className="text-[11px] sm:text-[13px] lg:text-sm text-slate-500 truncate">{label}</p>
-      <p className="text-base sm:text-xl lg:text-2xl font-bold text-slate-900 tabular-nums break-words mt-1" style={{ color: accentColor }}>{value}</p>
-      {sub ? <p className="text-[11px] sm:text-[13px] text-slate-400 mt-1 truncate">{sub}</p> : null}
+      {loading ? (
+        <div className="mt-2 h-6 w-2/3 rounded bg-slate-100 animate-pulse" aria-label="Loading statistic" />
+      ) : (
+        <p className={`text-base sm:text-xl lg:text-2xl font-bold tabular-nums break-words mt-1 ${error ? "text-slate-400" : "text-slate-900"}`} style={!error ? { color: accentColor } : undefined}>
+          {error ? "—" : value}
+        </p>
+      )}
+      {loading ? (
+        <div className="mt-2 h-3 w-1/2 rounded bg-slate-100 animate-pulse" />
+      ) : sub ? (
+        <p className="text-[11px] sm:text-[13px] text-slate-400 mt-1 truncate">{error ? "Unavailable" : sub}</p>
+      ) : null}
     </article>
+  );
+}
+
+function InsightsListSkeleton() {
+  return (
+    <div className="rounded-xl border border-slate-200 bg-white shadow-sm" aria-busy="true" aria-label="Loading selected-month transactions">
+      <div className="md:hidden divide-y divide-slate-100">
+        {Array.from({ length: 5 }).map((_, index) => (
+          <div key={index} className="p-3.5 space-y-2.5 animate-pulse">
+            <div className="flex justify-between gap-3">
+              <div className="h-4 w-2/3 rounded bg-slate-200" />
+              <div className="h-4 w-16 rounded bg-slate-200" />
+            </div>
+            <div className="h-3 w-1/2 rounded bg-slate-100" />
+            <div className="h-3 w-full rounded bg-slate-100" />
+          </div>
+        ))}
+      </div>
+      <div className="hidden md:block divide-y divide-slate-100">
+        {Array.from({ length: 5 }).map((_, index) => (
+          <div key={index} className="flex items-center gap-4 px-4 py-4 animate-pulse">
+            <div className="h-4 w-1/4 rounded bg-slate-200" />
+            <div className="h-4 w-1/5 rounded bg-slate-100" />
+            <div className="h-4 w-20 rounded bg-slate-200" />
+            <div className="h-4 w-1/5 rounded bg-slate-100" />
+            <div className="h-4 flex-1 rounded bg-slate-100" />
+          </div>
+        ))}
+      </div>
+    </div>
   );
 }
 
@@ -180,6 +224,7 @@ function TopUpInsightsPageInner() {
 
   const [selectedDay, setSelectedDay] = useState(() => startOfDay(today));
   const [selectedMonth, setSelectedMonth] = useState(() => startOfMonth(today));
+  const [monthRequestId, setMonthRequestId] = useState(0);
   const [tableView, setTableView] = useState("day");
   const [page, setPage] = useState(1);
   const [datePage, setDatePage] = useState(1);
@@ -189,17 +234,23 @@ function TopUpInsightsPageInner() {
   const [monthlyData, setMonthlyData] = useState([]);
   const [monthlyLoading, setMonthlyLoading] = useState(true);
   const [dayItems, setDayItems] = useState([]);
-  const [monthItems, setMonthItems] = useState([]);
+  const [monthQuery, setMonthQuery] = useState(null);
   const [loading, setLoading] = useState(true);
 
   const inflightRef = useRef({});
+  const monthKey = `${selectedMonth.getFullYear()}-${String(selectedMonth.getMonth() + 1).padStart(2, "0")}`;
+  const monthRequestKey = `${monthKey}:${monthRequestId}`;
+  const monthStatus = monthQuery?.key === monthRequestKey ? monthQuery.status : "loading";
+  const monthLoading = monthStatus === "loading";
+  const monthError = monthStatus === "error" ? monthQuery.error : "";
+  const monthItems = monthStatus === "success" ? monthQuery.items : [];
 
   const fetchInsights = useCallback(async (params) => {
     const key = JSON.stringify(params);
     if (inflightRef.current[key]) return inflightRef.current[key];
     try {
       const qs = new URLSearchParams(params);
-      const promise = fetch(`/api/admin/top-up-insights?${qs}`).then(async (res) => {
+      const promise = adminFetch(`/api/admin/top-up-insights?${qs}`).then(async (res) => {
         const data = await res.json();
         return data.success ? data : { insights: [], total: 0, totalAmount: 0 };
       });
@@ -219,7 +270,7 @@ function TopUpInsightsPageInner() {
     if (!canView) return;
     (async () => {
       try {
-        const res = await fetch(`/api/admin/top-up-insights?uid=all&breakdown=monthly&months=12`);
+        const res = await adminFetch(`/api/admin/top-up-insights?uid=all&breakdown=monthly&months=12`);
         const data = await res.json();
         if (data.success) {
           setMonthlyData(data.monthly || []);
@@ -249,13 +300,43 @@ function TopUpInsightsPageInner() {
   useEffect(() => {
     if (profileLoading) return;
     if (!canView) return;
+    let active = true;
     const from = startOfMonth(selectedMonth);
     const to = addMonths(from, 1);
     (async () => {
-      const res = await fetchInsights({ uid: "all", from: from.toISOString(), to: to.toISOString() });
-      setMonthItems(res.insights || []);
+      try {
+        const params = new URLSearchParams({
+          uid: "all",
+          from: from.toISOString(),
+          to: to.toISOString(),
+        });
+        const res = await adminFetch(`/api/admin/top-up-insights?${params}`);
+        const data = await res.json();
+        if (!res.ok || !data.success) {
+          throw new Error(data.message || "Failed to load selected-month insights.");
+        }
+        if (active) {
+          setMonthQuery({
+            key: monthRequestKey,
+            status: "success",
+            items: Array.isArray(data.insights) ? data.insights : [],
+          });
+        }
+      } catch (error) {
+        if (active) {
+          setMonthQuery({
+            key: monthRequestKey,
+            status: "error",
+            error: error.message || "Failed to load selected-month insights.",
+            items: [],
+          });
+        }
+      }
     })();
-  }, [profileLoading, canView, fetchInsights, selectedMonth]);
+    return () => {
+      active = false;
+    };
+  }, [profileLoading, canView, selectedMonth, monthRequestKey]);
 
   if (profileLoading || loading) {
     if (!profileLoading && !canView) {
@@ -521,16 +602,33 @@ function TopUpInsightsPageInner() {
           <div className="flex items-center gap-2 shrink-0">
             <CalendarMonthPicker
               value={selectedMonth}
-              onChange={(d) => { setSelectedMonth(d); setPage(1); setDatePage(1); }}
+              onChange={(d) => {
+                setSelectedMonth(d);
+                setMonthRequestId((id) => id + 1);
+                setPage(1);
+                setDatePage(1);
+              }}
               maxDate={currentMonthStart}
               label="Select month"
               className="w-auto"
             />
           </div>
         </div>
+        {monthError && (
+          <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+            <span>Couldn’t load top-up data for {fmtMonth(selectedMonth)}.</span>
+            <button
+              type="button"
+              onClick={() => setMonthRequestId((id) => id + 1)}
+              className="rounded-lg border border-red-200 bg-white px-3 py-1.5 text-xs font-semibold text-red-700 transition hover:bg-red-100"
+            >
+              Try again
+            </button>
+          </div>
+        )}
         <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-2.5 sm:gap-4">
-          <StatCard label="Total Transactions" value={monthItems.length.toLocaleString()} accentColor={accent} />
-          <StatCard label="Total Amount (USD)" value={`$${formatMoney(monthAmount)}`} accentColor={accent} />
+          <StatCard label="Total Transactions" value={monthItems.length.toLocaleString()} accentColor={accent} loading={monthLoading} error={Boolean(monthError)} />
+          <StatCard label="Total Amount (USD)" value={`$${formatMoney(monthAmount)}`} accentColor={accent} loading={monthLoading} error={Boolean(monthError)} />
           
           {/* Average Daily Sell moved to 3rd position */}
           <StatCard
@@ -538,6 +636,8 @@ function TopUpInsightsPageInner() {
             value={avgDailySell === null ? "—" : `$${formatMoney(avgDailySell)}`}
             sub={entryDays > 1 ? `${entryDays} active days` : entryDays === 1 ? "1 active day — needs 2+" : "No active days"}
             accentColor="#F48E2B"
+            loading={monthLoading}
+            error={Boolean(monthError)}
           />
 
           {/* Role breakdown cards */}
@@ -548,6 +648,8 @@ function TopUpInsightsPageInner() {
               value={`$${formatMoney(monthStats[m.key]?.amount || 0)}`}
               sub={`${monthStats[m.key]?.count || 0} transactions`}
               accentColor={m.color}
+              loading={monthLoading}
+              error={Boolean(monthError)}
             />
           ))}
         </div>
@@ -566,7 +668,20 @@ function TopUpInsightsPageInner() {
         <div className="rounded-xl border border-slate-200 bg-white shadow-sm">
           {/* Mobile Card View (< md) */}
           <div className="md:hidden divide-y divide-slate-100">
-            {paginatedDateRows.length === 0 ? (
+            {monthLoading ? (
+              Array.from({ length: 5 }).map((_, index) => (
+                <article key={index} className="p-3.5 space-y-2.5 animate-pulse" aria-hidden="true">
+                  <div className="flex justify-between gap-3">
+                    <div className="h-4 w-1/2 rounded bg-slate-200" />
+                    <div className="h-4 w-20 rounded bg-slate-200" />
+                  </div>
+                  <div className="h-3 w-1/3 rounded bg-slate-100" />
+                  <div className="h-10 rounded-lg bg-slate-100" />
+                </article>
+              ))
+            ) : monthError ? (
+              <div className="p-4 text-center text-sm text-red-600">Date summary unavailable.</div>
+            ) : paginatedDateRows.length === 0 ? (
               <div className="p-4 text-center text-sm text-slate-400">No data for this month</div>
             ) : (
               paginatedDateRows.map((row) => (
@@ -619,7 +734,21 @@ function TopUpInsightsPageInner() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {paginatedDateRows.map((row) => (
+                {monthLoading ? (
+                  Array.from({ length: 5 }).map((_, index) => (
+                    <tr key={index} aria-hidden="true" className="animate-pulse">
+                      {Array.from({ length: 7 }).map((__, cellIndex) => (
+                        <td key={cellIndex} className="px-3 sm:px-4 py-3">
+                          <div className="ml-auto h-4 w-20 rounded bg-slate-100" />
+                        </td>
+                      ))}
+                    </tr>
+                  ))
+                ) : monthError ? (
+                  <tr>
+                    <td colSpan={7} className="px-4 py-8 text-center text-sm text-red-600">Date summary unavailable.</td>
+                  </tr>
+                ) : paginatedDateRows.map((row) => (
                   <tr key={row.day} className="hover:bg-slate-50/50 transition-colors">
                     <td className="px-3 sm:px-4 py-2.5 sm:py-3 whitespace-nowrap">
                       <div className="font-medium text-slate-800">{formatDate(row.date)}</div>
@@ -634,7 +763,7 @@ function TopUpInsightsPageInner() {
                   </tr>
                 ))}
               </tbody>
-              <tfoot>
+              {!monthLoading && !monthError && <tfoot>
                 <tr className="bg-slate-50 border-t border-slate-200 font-semibold">
                   <td className="px-3 sm:px-4 py-2.5 sm:py-3 text-slate-800 whitespace-nowrap">Total ({fmtMonth(selectedMonth)})</td>
                   <td className="px-3 sm:px-4 py-2.5 sm:py-3 text-right text-slate-800 tabular-nums">{monthItems.length.toLocaleString()}</td>
@@ -644,7 +773,7 @@ function TopUpInsightsPageInner() {
                   <td className="px-3 sm:px-4 py-2.5 sm:py-3 text-right text-slate-800 tabular-nums whitespace-nowrap">${formatMoney(monthStats.accounts_manager?.amount || 0)}</td>
                   <td className="px-3 sm:px-4 py-2.5 sm:py-3 text-right text-slate-800 tabular-nums whitespace-nowrap">${formatMoney(monthStats.support_executive?.amount || 0)}</td>
                 </tr>
-              </tfoot>
+              </tfoot>}
             </table>
           </div>
         </div>
@@ -706,7 +835,20 @@ function TopUpInsightsPageInner() {
           </div>
         </div>
 
-        {isAdmin ? (
+        {tableView === "month" && monthLoading ? (
+          <InsightsListSkeleton />
+        ) : tableView === "month" && monthError ? (
+          <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-6 text-center text-sm text-red-700">
+            Transaction details for {fmtMonth(selectedMonth)} are unavailable.
+            <button
+              type="button"
+              onClick={() => setMonthRequestId((id) => id + 1)}
+              className="ml-2 font-semibold underline underline-offset-2"
+            >
+              Try again
+            </button>
+          </div>
+        ) : isAdmin ? (
           <>
             <div className="rounded-xl border border-slate-200 bg-white shadow-sm">
               {/* Mobile Card View (< md) */}
