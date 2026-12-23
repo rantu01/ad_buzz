@@ -6,7 +6,8 @@ import { useRouter } from "next/navigation";
 import Swal from "sweetalert2";
 import { useAdmin } from "../../components/AdminProvider";
 import { hasPermission } from "@/lib/permissions";
-import { ArrowLeft, Save, ShieldCheck, MonitorSmartphone } from "lucide-react";
+import { PERMISSIONS, ALL_PERMS } from "@/lib/rbacCatalog";
+import { ArrowLeft, Save, ShieldCheck, MonitorSmartphone, CheckSquare, Square } from "lucide-react";
 
 export default function EditRolePage({ params }) {
   const { key } = use(params);
@@ -24,6 +25,7 @@ export default function EditRolePage({ params }) {
   const [activeTab, setActiveTab] = useState(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [selectAllPermissions, setSelectAllPermissions] = useState(false);
 
   useEffect(() => {
     async function load() {
@@ -81,6 +83,22 @@ export default function EditRolePage({ params }) {
     const keys = group.permissions.map((p) => p.key);
     setPermissions((prev) => (on ? [...new Set([...prev, ...keys])] : prev.filter((p) => !keys.includes(p))));
   }
+
+  function toggleAllPermissions(on) {
+    if (on) {
+      setPermissions(ALL_PERMS);
+      setSelectAllPermissions(true);
+    } else {
+      setPermissions([]);
+      setSelectAllPermissions(false);
+    }
+  }
+
+  // Keep selectAllPermissions in sync with actual permissions
+  useEffect(() => {
+    const allPermsSelected = ALL_PERMS.length > 0 && ALL_PERMS.every((p) => permissions.includes(p));
+    setSelectAllPermissions(allPermsSelected);
+  }, [permissions]);
 
   function toggleRoute(path) {
     setLevel2Routes((prev) => (prev.includes(path) ? prev.filter((p) => p !== path) : [...prev, path]));
@@ -256,16 +274,23 @@ export default function EditRolePage({ params }) {
               <p className="text-sm text-slate-500">Controls Level 1 admin panel access for this module.</p>
             </div>
             <div className="flex gap-2">
-              <button onClick={() => toggleGroup(activeGroup, true)} disabled={!canManage} className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-50 disabled:opacity-40">Select all</button>
-              <button onClick={() => toggleGroup(activeGroup, false)} disabled={!canManage} className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-50 disabled:opacity-40">Clear</button>
+              <button onClick={() => toggleAllPermissions(!selectAllPermissions)} disabled={!canManage} className={`rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-50 disabled:opacity-40 ${selectAllPermissions ? "bg-red-500 text-white" : ""}`} title={selectAllPermissions ? "Deselect all permissions" : "Select all permissions"}>
+                {selectAllPermissions ? <CheckSquare className="h-3.5 w-3.5" /> : <Square className="h-3.5 w-3.5" />}
+                {selectAllPermissions ? "Deselect all" : "Select all"}
+              </button>
+              <button onClick={() => toggleGroup(activeGroup, true)} disabled={!canManage} className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-50 disabled:opacity-40">Select group</button>
+              <button onClick={() => toggleGroup(activeGroup, false)} disabled={!canManage} className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-50 disabled:opacity-40">Clear group</button>
             </div>
           </div>
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {activeGroup.permissions.map((p) => {
-              const on = permissions.includes(p.key);
+              const individualOn = permissions.includes(p.key);
+              const isCurrentlyAll = selectAllPermissions && ALL_PERMS.includes(p.key);
+              const on = isCurrentlyAll ? true : individualOn;
+              const disabled = !canManage || (selectAllPermissions && !individualOn);
               return (
                 <label key={p.key} className={`flex cursor-pointer items-start gap-3 rounded-xl border p-4 transition-colors ${on ? "border-orange-300 bg-orange-50/60" : "border-slate-200 bg-white hover:border-slate-300"}`}>
-                  <input type="checkbox" checked={on} onChange={() => togglePermission(p.key)} disabled={!canManage} className="mt-0.5 h-4 w-4 accent-orange-500" />
+                  <input type="checkbox" checked={on} onChange={() => togglePermission(p.key)} disabled={disabled} className="mt-0.5 h-4 w-4 accent-orange-500" />
                   <span>
                     <span className="block text-sm font-semibold text-slate-900">{p.label}</span>
                     <span className="mt-0.5 block font-mono text-[11px] text-slate-400">{p.key}</span>

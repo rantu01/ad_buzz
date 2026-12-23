@@ -96,6 +96,7 @@ export async function POST(request) {
 
     const cleanPerms = sanitisePermissions(permissions) || [];
     const cleanRoutes = sanitiseRoutes(level2Routes);
+    const isSystem = body.isSystem === true;
     const role = await createRole({
       key: slug,
       name: String(name || slug).trim(),
@@ -103,6 +104,7 @@ export async function POST(request) {
       description: String(description || "").trim(),
       permissions: cleanPerms,
       level2Routes: cleanRoutes === undefined ? [] : cleanRoutes,
+      isSystem,
     });
     return NextResponse.json({ success: true, message: "Role created.", role });
   } catch (error) {

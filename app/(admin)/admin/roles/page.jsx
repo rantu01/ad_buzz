@@ -7,6 +7,8 @@ import { useAdmin } from "../components/AdminProvider";
 import { hasPermission } from "@/lib/permissions";
 import { Plus, X, Edit3, Trash2, ShieldCheck, Search, LayoutGrid, Table2 } from "lucide-react";
 import { HighlightedName, HighlightedGroupNo } from "@/app/Component/UserIdentity";
+import { useSettings } from "@/app/Component/Settings/SettingsProvider";
+import { ROLES, ROLE_LABELS, STAFF_ROLES } from "@/lib/permissions";
 import Pagination from "@/app/Component/Pagination";
 
 const ITEMS_PER_PAGE = 10;
@@ -26,7 +28,9 @@ export default function RolesPage() {
   const [view, setView] = useState("table");
   const [showCreate, setShowCreate] = useState(false);
   const [createForm, setCreateForm] = useState({ key: "", name: "", description: "" });
-  const [saving, setSaving] = useState(false);
+  const [showCreateSystemUser, setShowCreateSystemUser] = useState(false);
+  const [systemUserForm, setSystemUserForm] = useState({ roleKey: "", name: "", description: "" });
+  const [systemUserSaving, setSystemUserSaving] = useState(false);
 
   const loadData = async () => {
     setLoading(true);
@@ -97,6 +101,41 @@ export default function RolesPage() {
     }
   }
 
+  async function handleCreateSystemUser(e) {
+    e.preventDefault();
+    if (!systemUserForm.roleKey.trim() || !systemUserForm.name.trim()) {
+      Swal.fire("Required", "System role and name are required.", "warning");
+      return;
+    }
+    setSystemUserSaving(true);
+    try {
+      const res = await fetch("/api/admin/roles", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          callerUid: profile?.uid,
+          key: systemUserForm.roleKey.trim(),
+          name: systemUserForm.name.trim(),
+          label: systemUserForm.name.trim(),
+          description: systemUserForm.description.trim(),
+          permissions: [], // System roles get default permissions from rbacCatalog
+          level2Routes: [], // System roles get default level2Routes from rbacCatalog
+          isSystem: true,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) throw new Error(data.message || "Failed to create system user role.");
+      await Swal.fire({ icon: "success", title: "System User Role Created", timer: 1500, showConfirmButton: false });
+      setShowCreateSystemUser(false);
+      setSystemUserForm({ roleKey: "", name: "", description: "" });
+      loadData();
+    } catch (err) {
+      Swal.fire("Error", err.message, "error");
+    } finally {
+      setSystemUserSaving(false);
+    }
+  }
+
   async function handleDelete(target) {
     if (target.isSystem) {
       Swal.fire("Protected", "System roles cannot be deleted. You can edit their permissions instead.", "info");
@@ -157,6 +196,15 @@ export default function RolesPage() {
             style={{ backgroundColor: "#F48E2B" }}
           >
             <Plus className="h-4 w-4" /> New Role
+          </button>
+        )}
+        {canManage && (
+          <button
+            onClick={() => setShowCreateSystemUser(true)}
+            className="flex shrink-0 items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition-opacity hover:opacity-90"
+            style={{ backgroundColor: "#3B82F6" }}
+          >
+            <ShieldCheck className="h-4 w-4" /> Create System User
           </button>
         )}
       </div>
@@ -529,6 +577,62 @@ export default function RolesPage() {
                 <button type="button" onClick={() => setShowCreate(false)} className="flex-1 rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-medium text-slate-600 hover:bg-slate-50">Cancel</button>
                 <button type="submit" disabled={saving} className="flex-1 rounded-xl px-4 py-2.5 text-sm font-semibold text-white hover:opacity-90 disabled:opacity-50" style={{ backgroundColor: "#F48E2B" }}>
                   {saving ? "Creating..." : "Create Role"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {showCreateSystemUser && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 px-4">
+          <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-xl">
+            <div className="mb-5 flex items-center justify-between">
+              <h3 className="text-lg font-bold text-slate-900">Create System User</h3>
+              <button onClick={() => setShowCreateSystemUser(false)} className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700">
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+            <form onSubmit={handleCreateSystemUser} className="space-y-4">
+              <div>
+                <label className="mb-1.5 block text-sm font-medium text-slate-700">System Role *</label>
+                <select
+                  value={systemUserForm.roleKey}
+                  onChange={(e) => setSystemUserForm((p) => ({ ...p, roleKey: e.target.value }))}
+                  className="w-full rounded-xl border border-slate-200 px-4 py-2.5 text-sm outline-none focus:border-orange-300 focus:ring-2 focus:ring-orange-200"
+                >
+                  <option value="">-- Select System Role --</option>
+                  {STAFF_ROLES.map((roleKey) => (
+                    <option key={roleKey} value={roleKey}>
+                      {ROLE_LABELS[roleKey] || roleKey}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="mb-1.5 block text-sm font-medium text-slate-700">Name *</label>
+                <input
+                  value={systemUserForm.name}
+                  onChange={(e) => setSystemUserForm((p) => ({ ...p, name: e.target.value }))}
+                  placeholder="e.g. Key Manager"
+                  className="w-full rounded-xl border border-slate-200 px-4 py-2.5 text-sm outline-none focus:border-orange-300 focus:ring-2 focus:ring-orange-200"
+                />
+              </div>
+              <div>
+                <label className="mb-1.5 block text-sm font-medium text-slate-700">Description</label>
+                <textarea
+                  value={systemUserForm.description}
+                  onChange={(e) => setSystemUserForm((p) => ({ ...p, description: e.target.value }))}
+                  placeholder="What is this system user for?"
+                  rows={3}
+                  className="w-full rounded-xl border border-slate-200 px-4 py-2.5 text-sm outline-none focus:border-orange-300 focus:ring-2 focus:ring-orange-200"
+                />
+              </div>
+              <p className="text-xs text-slate-400">System users are assigned the selected system role with its default permissions.</p>
+              <div className="flex gap-3 pt-1">
+                <button type="button" onClick={() => setShowCreateSystemUser(false)} className="flex-1 rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-medium text-slate-600 hover:bg-slate-50">Cancel</button>
+                <button type="submit" disabled={systemUserSaving} className="flex-1 rounded-xl px-4 py-2.5 text-sm font-semibold text-white hover:opacity-90 disabled:opacity-50" style={{ backgroundColor: "#F48E2B" }}>
+                  {systemUserSaving ? "Creating..." : "Create System User"}
                 </button>
               </div>
             </form>
