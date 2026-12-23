@@ -27,6 +27,7 @@ export default function RolesPage() {
   const [systemFilter, setSystemFilter] = useState("all");
   const [view, setView] = useState("table");
   const [showCreate, setShowCreate] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [createForm, setCreateForm] = useState({ key: "", name: "", description: "" });
   const [showCreateSystemUser, setShowCreateSystemUser] = useState(false);
   const [systemUserForm, setSystemUserForm] = useState({ roleKey: "", name: "", description: "" });
@@ -190,22 +191,22 @@ export default function RolesPage() {
           </p>
         </div>
         {canManage && (
-          <button
-            onClick={() => setShowCreate(true)}
-            className="flex shrink-0 items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition-opacity hover:opacity-90"
-            style={{ backgroundColor: "#F48E2B" }}
-          >
-            <Plus className="h-4 w-4" /> New Role
-          </button>
-        )}
-        {canManage && (
-          <button
-            onClick={() => setShowCreateSystemUser(true)}
-            className="flex shrink-0 items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition-opacity hover:opacity-90"
-            style={{ backgroundColor: "#3B82F6" }}
-          >
-            <ShieldCheck className="h-4 w-4" /> Create System User
-          </button>
+          <div className="ml-auto flex shrink-0 items-center gap-2 sm:gap-3">
+            <button
+              onClick={() => setShowCreate(true)}
+              className="flex items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition-opacity hover:opacity-90"
+              style={{ backgroundColor: "#F48E2B" }}
+            >
+              <Plus className="h-4 w-4" /> New Role
+            </button>
+            <button
+              onClick={() => setShowCreateSystemUser(true)}
+              className="flex items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition-opacity hover:opacity-90"
+              style={{ backgroundColor: "#3B82F6" }}
+            >
+              <ShieldCheck className="h-4 w-4" /> Create System User
+            </button>
+          </div>
         )}
       </div>
 
